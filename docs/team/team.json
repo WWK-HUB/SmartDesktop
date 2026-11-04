@@ -6,9 +6,39 @@
   "courseDeadline": null,
   "teacherRequirements": null,
   "members": [
-    { "role": "A", "name": null, "github": null, "reviewPartnerSuggested": "C", "acceptedRole": false, "onboardingPassed": false },
-    { "role": "B", "name": null, "github": null, "reviewPartnerSuggested": "D", "acceptedRole": false, "onboardingPassed": false },
-    { "role": "C", "name": null, "github": null, "reviewPartnerSuggested": "A", "acceptedRole": false, "onboardingPassed": false },
-    { "role": "D", "name": null, "github": null, "reviewPartnerSuggested": "B", "acceptedRole": false, "onboardingPassed": false }
-  ]
+    {
+      "role": "A",
+      "name": null,
+      "github": null,
+      "reviewPartnerSuggested": "C",
+      "acceptedRole": false,
+      "onboardingPassed": false
+    },
+    {
+      "role": "B",
+      "name": null,
+      "github": null,
+      "reviewPartnerSuggested": "D",
+      "acceptedRole": false,
+      "onboardingPassed": false
+    },
+    {
+      "role": "C",
+      "name": null,
+      "github": null,
+      "reviewPartnerSuggested": "A",
+      "acceptedRole": false,
+      "onboardingPassed": false
+    },
+    {
+      "role": "D",
+      "name": null,
+      "github": null,
+      "reviewPartnerSuggested": "B",
+      "acceptedRole": false,
+      "onboardingPassed": false
+    }
+  ],
+  "roleAssignmentConfirmed": true,
+  "roleAssignmentEvidence": "组长已在当前会话确认分配ABCD；姓名/账号映射未提供，未代填真人验机/审查。"
 }

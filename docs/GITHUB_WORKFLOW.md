@@ -1,87 +1,48 @@
-# GitHub 网页与 AI 本地开发流程
+# 分阶段GitHub协作流程
 
-本项目使用一个私有仓库、main、短期任务分支和 Pull Request。GitHub 网页用于任务、评审、合并；
-本地 Git 用于拉代码和提交，dotnet 用于构建。无需 GitHub Desktop。
+当前采用[阶段执行计划](phases/README.md)，第一阶段只做[12张并行任务](phases/PHASE_01.md)。
+ABCD已经分好；账号/姓名记录按实际信息补，不重新分配。GitHub网页管理Issue、PR、Review，本地Git/AI写代码。
 
-## 组长首次设置
+## 开工与分支
 
-仓库准备好后，给三位或四位实际参与者按账号邀请。用户名未知时不编造邀请。
-在 Settings → Collaborators / Manage access 添加成员，由成员登录各自账号接受。
-在 TEAM-01 中填写 A/B/C/D，审查搭档建议 A↔C、B↔D，遇到公共接口则四人共同检查。
-把 `docs/team/team.json` 中的 null 换成真实信息后提 PR；不要擅自假定组长就是 A。
-成员确定后复制 `.github/CODEOWNERS.example` 为 `CODEOWNERS`，替换全部占位名再启用。
+1. 全部成员从组长公布的同一个main提交SHA开始本阶段。各自验机，工作区保持干净。
+2. 用start-phase.ps1按角色建phase/01-a等分支。一个人本阶段多张卡按清单顺序在同一分支完成，提交一个阶段PR。
+3. 不从同阶段他人分支取实现，不为推进自己的第二张卡等待第一张卡单独合并。
+4. 同阶段跨角色实现依赖已排除；共享接口仅在指定的A-03阶段由A向后兼容扩展，其他人仍用旧基线API，新接口下一阶段使用。
 
-主分支规则目标：PR 合并、至少 1 位他人批准、解决讨论、最新 CI 通过、不允许 force push 和删除 main。
-首次 CI 完成后选择 `build-and-mock-tests` 为 required status check。
-GitHub 的私有仓库分支保护受账号套餐限制，见[官方说明](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)。
-如果界面或 API 提示不支持：保留仓库私有，由组长手动核对上述条件后合并；不要为启用保护自动公开仓库或升级付费。
-这时“手工约定”不能标记成“已由 GitHub 强制保护”。实际结果记录在 PREPARATION_REPORT。
-
-当前清单为54项，覆盖完整产品开发与验收，再到课程交付/演示；原19个Issue保留编号并修订，新增35项。
-组长维护任务时先改task-cards.json并运行validate-backlog；scripts/sync-backlog.ps1默认只预览，加-Apply才修改远端。
-publish-task-issues.ps1为兼容入口。同步工具依赖已登录GitHub CLI，普通组员无需安装，也无需重复创建任务。
-
-## 每个任务的完整步骤
-
-1. GitHub → Issues → 打开任务，确认范围、验收、依赖。开始时留言认领并设置自己为 assignee。
-2. 本地确保没有其他未处理变更，在根目录执行：
-
-   ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start-task.ps1 -TaskId A-01
-   ```
-
-   脚本会 fetch、切到 main、仅快进更新、创建 `task/a-01`。需要重新做同一任务时用新分支名，
-   不要用覆盖已有分支的参数。手工等价步骤：
-
-   ```powershell
-   git status --short
-   git fetch origin
-   git switch main
-   git merge --ff-only origin/main
-   git switch -c task/a-01
-   ```
-
-3. 用对应角色提示词让 AI 读取 AGENTS、Issue、Contracts。先确认改动目录和验证方法再编辑。
-4. 开发时频繁运行本模块测试；完成后执行全仓 `scripts/verify.ps1`。
-5. 查看差异并明确添加自己的文件，不直接把其他人的文件一起提交：
-
-   ```powershell
-   git status --short
-   git diff
-   git add src/SmartDesktop.App tests/SmartDesktop.App.Tests
-   git diff --cached
-   git commit -m "feat(A-01): implement scan and preview pages"
-   git push -u origin task/a-01
-   ```
-
-   示例路径和信息必须按实际任务更换。添加了其他必要文件时逐项列出。不要提交密钥、artifacts、bin、obj。
-6. GitHub 网页 → Compare & pull request，base 为 main，compare 为自己的任务分支。
-   未完成时用 Draft，完成时填写模板和 `Closes #真实Issue号`，附测试结果及明确的 Mock/实机标识。
-7. 请求另一名成员 Review。审查人读 Files changed、验收标准和 CI；有问题 Request changes，确认后 Approve。
-8. 由集成负责人检查 CI 和他人批准，Squash and merge，保留 Issue 关联。作者不能冒充审查人批准自己。
-9. 合并后回本地切 main 并快进更新；下一个任务从更新后的 main 开分支，不长期沿用旧功能分支。
-
-## 同步与冲突
-
-需要在任务中同步 main 时，先提交自己的有效工作，再：
+## 开发与PR
 
 ```powershell
-git fetch origin
-git merge origin/main
+git status --short
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify.ps1
+git diff
+git add 本角色明确修改的文件或目录
+git diff --cached
+git commit -m "feat: complete role work for current phase"
+git push -u origin phase/01-a
 ```
 
-按文件阅读冲突，接口冲突先请接口负责人协调，解决后运行 verify、git add 明确文件、git commit，再 push。
-不懂冲突时保留分支和现场，不用 `git reset --hard`、`git clean -fd` 或 `git push --force`。
-新手优先 merge；如团队另行采用 rebase，必须先讲清共享分支规则。
+替换为自己的角色分支和真实文件。不要直接复制示例目录或提交别人的修改。
+GitHub网页创建PR：base为main，head为本人阶段分支；可复制[阶段PR模板](phases/PR_TEMPLATE.md)。
+必须注明Phase-Base完整SHA，并用每行Closes #数字关联自己的阶段Issue。阶段未完成可先发Draft。
+不要将未通过的真实验证、他人审查或验机写成通过。
 
-## 网页操作的边界
+## 审查、合并、进入下一阶段
 
-网页小幅改文档也要 Create a new branch → Propose changes → PR。
-网页上传 ZIP 不能替代 Git 历史；不要把四份工程分别上传后再互相覆盖。
-GitHub 网页、浏览器 AI、Codespaces 不提供 Windows Explorer 实机能力；本地编程工具写代码后仍需 Windows 验证。
-不要让 AI 通过改测试预期、删负例或放宽 Contracts 来制造绿灯。
+A↔C、B↔D审查。只有单个实施角色的后期阶段按Issue指定审查角色执行，其余角色审查/支持，不提前开发后续卡。
+审查最终提交、解决问题、PR CI通过后可依次合并；本阶段其他人仍在自己的冻结基线上独立完成工作。
+所有本阶段任务和PR完成、最终main CI通过后，由组长核对证据、运行check-phase并统一开启下一阶段。
 
-## 回退
+单纯改Issue状态不算阶段完成；不允许自己代签审查。当前免费私有仓库无法强制分支保护，由组长按相同规则手工把关。
+不得为开启保护自动公开仓库或购买套餐。见[GitHub能力说明](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)。
 
-合并后发现回归，用 GitHub PR 的 Revert 或在新分支 `git revert 合并提交SHA`，重新验证并提 PR。
-保留可运行 main 和测试记录；不删除别人分支或重写共享历史来掩盖问题。
+## 同步、冲突与维护
+
+跨阶段从新的冻结main SHA重新开角色分支，不长期沿用旧阶段分支。
+合并冲突先保留修改并协调，在合并验证环节处理；不要reset --hard、clean -fd或force-push覆盖共享历史。
+网页改文档也走分支和PR；ZIP不能替代Git协作。网页/Codespaces不能代替Windows实机验证。
+独立Bug或文档任务可以用原start-task.ps1；阶段模块开发优先用start-phase.ps1，避免每张卡都等main合并。
+
+task-cards.json保留54项总需求，当前只排33项开发、4个阶段；18项暂缓、3项准备另列。阶段源在phases/phase-plan.json。修改后跑validate-backlog/validate-phase-plan。
+sync-backlog默认只预览，加-Apply才修改远端。保留Issue编号、真实评论/进度和已分配账号；普通组员无需GitHub CLI。
+AI只在当前Issue和阶段范围工作，不添加无关框架、不上传密钥/私人桌面数据。

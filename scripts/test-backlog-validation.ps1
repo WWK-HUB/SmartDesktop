@@ -11,12 +11,12 @@ Copy-Item -LiteralPath (Join-Path $root 'docs/tasks/backlog-meta.json') -Destina
 $original = [System.IO.File]::ReadAllText((Join-Path $root 'docs/tasks/task-cards.json'))
 $cases = @(
     @{ name='valid'; expected='PASS:'; exit=0; change={param($t)} },
-    @{ name='cycle'; expected='Dependency cycle'; exit=1; change={param($t) ($t | Where-Object id -eq 'A-01').dependencies=@('A-02')} },
+    @{ name='cycle'; expected='Dependency cycle'; exit=1; change={param($t) ($t | Where-Object id -eq 'A-01').dependencies=@('A-04')} },
     @{ name='missing-dependency'; expected='Unknown dependency'; exit=1; change={param($t) ($t | Where-Object id -eq 'A-01').dependencies=@('MISSING-99')} },
-    @{ name='premature-course'; expected='Course delivery bypasses product acceptance'; exit=1; change={param($t) ($t | Where-Object id -eq 'REL-01').dependencies=@('TEAM-02')} },
-    @{ name='optional-blocker'; expected='Optional AI blocks product'; exit=1; change={param($t) ($t | Where-Object id -eq 'ACC-01').dependencies+=@('AI-01')} },
+    @{ name='premature-course'; expected='Course delivery bypasses product acceptance'; exit=1; change={param($t) ($t | Where-Object id -eq 'A-15').dependencies=@('TEAM-02')} },
+    @{ name='optional-blocker'; expected='Optional AI blocks product'; exit=1; change={param($t) ($t | Where-Object id -eq 'A-14').dependencies+=@('A-17')} },
     @{ name='uncovered-area'; expected='Uncovered product area'; exit=1; change={param($t) $x=$t | Where-Object id -eq 'C-02'; $x.coverageAreas=@($x.coverageAreas | Where-Object {$_ -ne 'deterministic-layout'})} },
-    @{ name='orphan-product-task'; expected='Product task bypasses acceptance gate'; exit=1; change={param($t) $x=$t | Where-Object id -eq 'INT-02'; $x.dependencies=@($x.dependencies | Where-Object {$_ -ne 'C-06'})} }
+    @{ name='orphan-product-task'; expected='Product task bypasses acceptance gate'; exit=1; change={param($t) $x=$t | Where-Object id -eq 'A-11'; $x.dependencies=@($x.dependencies | Where-Object {$_ -ne 'C-06'})} }
 )
 foreach ($case in $cases) {
     $fixture = $original | ConvertFrom-Json

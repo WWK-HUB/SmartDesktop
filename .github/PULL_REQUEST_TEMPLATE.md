@@ -2,6 +2,9 @@
 
 关联任务：Closes #（填写 Issue 编号）
 模块：A / B / C / D / 集成
+阶段：
+Phase-Base: 填写组长公布的40位main SHA
+本角色阶段内每个Issue各写一行Closes #数字；使用docs/phases/PR_TEMPLATE.md。
 说明具体触发场景、修改后行为与未完成事项。
 
 ## 验证

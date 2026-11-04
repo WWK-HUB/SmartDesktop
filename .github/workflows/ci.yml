@@ -1,7 +1,7 @@
 name: Baseline CI
 on:
   push:
-    branches: [main, 'task/**', 'fix/**', 'docs/**']
+    branches: [main, 'task/**', 'phase/**', 'fix/**', 'docs/**']
   pull_request:
   workflow_dispatch:
 permissions:

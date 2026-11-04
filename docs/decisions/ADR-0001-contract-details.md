@@ -14,5 +14,6 @@
 9. 新增 NOT_IMPLEMENTED、BUSY、CANCELLED 作为脚手架错误码；保留全部 V2.0 错误码。
 10. 增加 Application 与 Mocks 项目，将无 UI 的编排和合成适配器与 Windows/WPF 分离。只有 App 组合根选择实现；生产适配器当前返回未实现，禁止静默回退成 Mock 成功。
 11. 预览变动、扫描、取消或失败重新预览均废弃旧确认；下发执行后异常/未知即锁住当前编排会话。纯隐藏视觉层仍可进行。真实 COM 是否结束必须由 B 明确，不能由重启应用简单推断。
+12. App、Shell.Windows、Zones、Windows.IntegrationTests 使用 net10.0-windows；App/Zones 预先启用 WPF。Contracts、Application、Mocks、Planning、Storage 和纯逻辑测试保持 net10.0，避免无关模块绑死平台窗口类型。
 
 本 ADR 未决定实际组员姓名、课程日期或开源许可，未增加真实文件操作、AI 调用、多显示器承诺。

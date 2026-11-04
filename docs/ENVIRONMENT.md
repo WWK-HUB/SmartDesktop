@@ -3,6 +3,7 @@
 统一使用 Windows 11 x64、.NET SDK 10.0.301 起的同一 10.0.3xx 补丁带、WPF、C# 14、Git。
 `global.json` 采用 `latestPatch`，不接受预览 SDK，不跨 feature band 自动切换。
 SDK 解析规则见 [微软 global.json 文档](https://learn.microsoft.com/en-us/dotnet/core/tools/global-json)。
+App/Shell.Windows/Zones/Windows.IntegrationTests 已预设 Windows 目标；App/Zones 已启用 WPF，B/D 不必先修改公共工程才能加入平台实现。
 
 安装入口：[.NET SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)、[Git for Windows](https://git-scm.com/downloads/win)。
 必须安装 SDK，只有 Runtime 不够；CLI 构建 WPF 不要求安装额外 workload。

@@ -1,7 +1,8 @@
 # SmartDesktop 开发约定
 
 先读 README.md、docs/START_HERE.md、docs/CONTRACTS.md 和你的 docs/members/ 任务说明。
-需求基线是根目录的 V2.0 DOCX；docs/decisions/ADR-0001-contract-details.md 补齐代码层细节。
+需求基线是根目录的 V2.0 DOCX；可直接读取 docs/design/V2.0-extracted.md 与其图示。
+docs/decisions/ADR-0001-contract-details.md 补齐代码层细节。
 
 - 首次建库允许写入已验证的初始化基线。此后按 Issue 在任务分支工作，不直接修改 main；禁止自动提交或推送未检查的其他成员变更。
 - Contracts 是公共边界。修改 DTO、枚举、摘要、接口时更新 ADR、样例、测试，并请受影响成员评审。

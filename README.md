@@ -32,6 +32,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start-demo.ps1
 | 当前准备状态与证据 | [准备报告](docs/PREPARATION_REPORT.md) |
 
 需求基线为根目录 `SmartDesktop_开发准入软件设计说明书_V2.0.docx`。
+供 Agent 直接阅读的[全文与图示导出](docs/design/V2.0-extracted.md)保留表格和原型图。
 代码层细节见 [ADR-0001](docs/decisions/ADR-0001-contract-details.md)，未改写原始文档。
 仓库不包含真实问卷原始数据；需求口径是 29 份真实样本，71 份模拟不得合并冒充真实调查。
 

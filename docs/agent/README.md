@@ -8,7 +8,7 @@
 1. 根目录 AGENTS.md。
 2. 本文件、PROJECT_CONTEXT、STATE。
 3. 对应模块的局部 AGENTS、docs/members/角色.md、当前 Issue。
-4. CONTRACTS、ADR-0001、相关 V2.0 章节。
+4. CONTRACTS、ADR-0001、docs/design/V2.0-extracted.md 中相关 V2.0 章节及图示。
 5. 最近的 docs/handoffs 记录，再检查当前 Git 状态与源码，不把旧记录当当前事实。
 
 使用 PROMPTS 中的角色提示词启动；工作结束按 HANDOFF_TEMPLATE 写交接。

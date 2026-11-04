@@ -5,6 +5,10 @@ Windows 桌面图标整理课程项目。当前版本是四人并行开发的起
 
 **第一次使用先读 [开发入口](docs/START_HERE.md)。AI 编程工具先读 [AGENTS.md](AGENTS.md)。**
 
+任务覆盖完整 P0+P1 产品的功能、联调、稳定性、无开发环境部署及最终验收。
+INT-01 只是基础闭环；全部必需工作汇入 ACC-01 后，才进入课程交付和演示。
+具体范围与责任见[完整开发计划](docs/PLAN.md)和[需求覆盖表](docs/tasks/COVERAGE.md)。
+
 ## 快速启动
 
 在 Windows 11 x64 安装 Git 和 `global.json` 指定的 .NET SDK，然后在仓库根目录运行：

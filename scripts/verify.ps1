@@ -11,6 +11,8 @@ try {
     $version = (& dotnet --version | Out-String).Trim()
     if ($LASTEXITCODE -ne 0) { throw 'Install the .NET SDK specified in global.json.' }
     Write-Host "SDK: $version; Mode: Mock only"
+    & (Join-Path $PSScriptRoot 'validate-backlog.ps1') -RequirePublished
+    & (Join-Path $PSScriptRoot 'test-backlog-validation.ps1')
     if ($UpdateLocks) { Invoke-DotNet @('restore', 'SmartDesktop.sln', '--force-evaluate') }
     else { Invoke-DotNet @('restore', 'SmartDesktop.sln', '--locked-mode') }
     Invoke-DotNet @('build', 'SmartDesktop.sln', '-c', 'Release', '--no-restore')

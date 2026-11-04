@@ -19,7 +19,7 @@
 
 已创建并推送 [WWK-HUB/SmartDesktop](https://github.com/WWK-HUB/SmartDesktop)，可见性 PRIVATE，默认 main。
 第一次 [GitHub Windows CI](https://github.com/WWK-HUB/SmartDesktop/actions/runs/41814228994) 已成功，包含相同的构建、自动化检查和九个 Mock 场景。
-已创建 [19 张任务 Issue](https://github.com/WWK-HUB/SmartDesktop/issues)、7 个角色/优先级标签、5 个无虚构截止日的里程碑；本地映射见 tasks/github-issues.json。
+初始创建19张Issue和5个里程碑。按完整工具目标现修订为[54张任务Issue](https://github.com/WWK-HUB/SmartDesktop/issues)、8个无虚构截止日的里程碑，保留旧编号并新增35项；映射见tasks/github-issues.json。
 已回读验证只允许 Squash merge，关闭 merge commit/rebase merge，合并后自动删除任务分支。
 
 账号为 GitHub Free。保护规则 API 实际返回 HTTP 403：私有仓库需升级 Pro 或改为公开才可启用该能力。
@@ -38,6 +38,7 @@ CODEOWNERS 仅提供 example，因为四人的实际账号未知，不能冒充�
 
 这些事项按用户要求推后，工程和任务无需因此等待重复搭建；尚不能称“全员已验机”。
 G1/G2/G3、生产模块开发、UAT 和最终课程验收均属于后续正式任务，当前没有伪造通过。
+此次只补齐完整工作分解、分工和交付依赖，未实现产品功能，也没有将新任务标成完成。完整产品以ACC-01为门槛，课程交付/演示置于其后。
 
 ## 资料来源
 

@@ -1,18 +1,31 @@
-# B Windows Shell 与恢复
+# B 完整开发责任
 
-先读 V2.0 第 3/5/8/9/10 章、CONTRACTS、ADR-0001、testing/G1-G3。
-生产入口 WindowsShellAdapter 当前返回 NOT_IMPLEMENTED；无任何真实 COM 调用。
+先读根/模块AGENTS、CONTRACTS、ADR-0001/0002、PLAN和当前Issue。
 
-- B-01：在独立 Windows 11 x64 测试账号或 VM 验证桌面获取链、全量枚举、身份、像素位置、间距与网格校准。仅只读，完成 G1-01/G1-02。
-- B-02：G1 通过后验证一个测试图标的移动→回读→恢复，再处理过期、自动排列、Explorer 变化、串行 STA、超时/结果未知。对应 G2-01–G2-04/T15。
-- B-03：实现严格持久身份匹配的恢复预览与受控恢复，对应 G2-05/G2-06/T16。恢复前保存当前布局，不按显示名猜测。
+在Shell.Windows完成只读探针→单图标→混合批量→严格历史恢复→环境变化→串行STA/超时诊断。真实写入先用已授权隔离环境，不改成员日常桌面。
 
-主线为官方 IFolderView/IFolderView2 和 SelectAndPositionItems；不改成鼠标模拟、注册表写入、窗口注入或文件移动。
-同一状态重扫复用当前 snapshotId/itemId，状态变化换新版本；跨会话唯一匹配 persistentKey。
-像素不是 WPF DIP；batch 不等于事务；HRESULT 成功不等于逐项成功。
-写入前重新核对 Approval、digest、SnapshotRef、全量占位和环境，写入后逐项回读。
-COM 调用超时不能假定取消，必须维持串行直到能确认状态。
+测试入口：Windows.IntegrationTests和G1/G2手动记录。生产入口目前未实现。持久身份、像素/DIP、写前快照、写后逐项回读和未知结果不能放宽。
 
-测试入口：`dotnet test tests/SmartDesktop.Windows.IntegrationTests`，当前 Skip 的 G1/G2 不代表通过。
-开始真实测试前填写环境记录；保存脱敏日志/截图/录制及恢复结果，PR 标明未覆盖的情形。
-其余成员先用 Mock，不需要等你完成全部 Shell 能力。
+## 主责任务
+
+| 任务 | 类型 / 阶段 | 协作 | 审查 |
+|---|---|---|---|
+| [B-01 实现只读 Shell probe 与 G1 扫描校准](https://github.com/WWK-HUB/SmartDesktop/issues/7) | 必需产品 / M1 基础模块开发 | A | D |
+| [B-02 验证单图标执行、回读和串行超时控制](https://github.com/WWK-HUB/SmartDesktop/issues/8) | 必需产品 / M2 原生整理闭环 | D,A | D |
+| [B-03 实现严格身份匹配的恢复预览与恢复](https://github.com/WWK-HUB/SmartDesktop/issues/9) | 必需产品 / M2 原生整理闭环 | D,A | D |
+| [QA-01 完成原生闭环 T01–T16/G1/G2 回归（中间检查点）](https://github.com/WWK-HUB/SmartDesktop/issues/17) | 必需产品 / M2 原生整理闭环 | A,C,D | D |
+| [B-04 完成 Explorer、显示环境和图标变化的状态失效机制](https://github.com/WWK-HUB/SmartDesktop/issues/26) | 必需产品 / M3 完整功能集成 | A,D | D |
+| [B-05 完善批量执行、坐标边界和逐项失败报告](https://github.com/WWK-HUB/SmartDesktop/issues/27) | 必需产品 / M3 完整功能集成 | A,C | D |
+| [B-06 完成串行 STA、超时诊断及未知写入的解锁条件](https://github.com/WWK-HUB/SmartDesktop/issues/28) | 必需产品 / M3 完整功能集成 | A,D | D |
+| [B-07 完成跨应用会话恢复与身份/环境边界验证](https://github.com/WWK-HUB/SmartDesktop/issues/29) | 必需产品 / M3 完整功能集成 | D,A | D |
+| [INT-04 验证安装后重启与多会话连续使用的完整闭环](https://github.com/WWK-HUB/SmartDesktop/issues/40) | 必需产品 / M3 完整功能集成 | A,D | D |
+| [PKG-02 完成无开发环境的部署、卸载和更新回退验证](https://github.com/WWK-HUB/SmartDesktop/issues/42) | 必需产品 / M4 候选包与质量验证 | A,D | C |
+| [QA-05 审计离线、隐私、文件边界与零写入阻断](https://github.com/WWK-HUB/SmartDesktop/issues/46) | 必需产品 / M4 候选包与质量验证 | A,D | C |
+
+## 协作与交接
+
+协作任务：[TEAM-01](https://github.com/WWK-HUB/SmartDesktop/issues/1)、[TEAM-02](https://github.com/WWK-HUB/SmartDesktop/issues/2)、[TEAM-03](https://github.com/WWK-HUB/SmartDesktop/issues/3)、[A-01](https://github.com/WWK-HUB/SmartDesktop/issues/4)、[C-02](https://github.com/WWK-HUB/SmartDesktop/issues/11)、[CON-01](https://github.com/WWK-HUB/SmartDesktop/issues/20)、[D-01](https://github.com/WWK-HUB/SmartDesktop/issues/13)、[D-02](https://github.com/WWK-HUB/SmartDesktop/issues/14)、[A-03](https://github.com/WWK-HUB/SmartDesktop/issues/6)、[INT-01](https://github.com/WWK-HUB/SmartDesktop/issues/16)、[A-06](https://github.com/WWK-HUB/SmartDesktop/issues/23)、[A-07](https://github.com/WWK-HUB/SmartDesktop/issues/24)、[A-08](https://github.com/WWK-HUB/SmartDesktop/issues/25)、[C-05](https://github.com/WWK-HUB/SmartDesktop/issues/31)、[D-03](https://github.com/WWK-HUB/SmartDesktop/issues/15)、[D-05](https://github.com/WWK-HUB/SmartDesktop/issues/34)、[D-06](https://github.com/WWK-HUB/SmartDesktop/issues/35)、[D-07](https://github.com/WWK-HUB/SmartDesktop/issues/36)、[D-08](https://github.com/WWK-HUB/SmartDesktop/issues/37)、[INT-02](https://github.com/WWK-HUB/SmartDesktop/issues/38)、[INT-03](https://github.com/WWK-HUB/SmartDesktop/issues/39)、[PKG-03](https://github.com/WWK-HUB/SmartDesktop/issues/43)、[QA-03](https://github.com/WWK-HUB/SmartDesktop/issues/44)、[QA-04](https://github.com/WWK-HUB/SmartDesktop/issues/45)、[QA-06](https://github.com/WWK-HUB/SmartDesktop/issues/47)、[QA-07](https://github.com/WWK-HUB/SmartDesktop/issues/48)、[ACC-01](https://github.com/WWK-HUB/SmartDesktop/issues/49)、[REL-02](https://github.com/WWK-HUB/SmartDesktop/issues/50)、[REL-03](https://github.com/WWK-HUB/SmartDesktop/issues/51)。
+
+每张Issue有具体产出/依赖/完成条件。可用Mock先做独立部分，最终关闭时满足真实依赖。
+提交前全仓verify，更新handoff，说明是否Mock/实机/候选包证据，不代签真人测试。
+接口或其他成员归属目录变动先协作，不绕过CON-01。完整版本必须通过ACC-01后再交付演示。

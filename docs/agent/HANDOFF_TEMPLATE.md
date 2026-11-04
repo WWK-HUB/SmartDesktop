@@ -1,6 +1,6 @@
 # 任务交接模板
 
-复制到 `docs/handoffs/任务ID-简短主题.md`，在当前任务分支维护。不要代填他人的验收。
+阶段开发复制到 `docs/handoffs/phase-NN-角色.md`（如phase-01-A.md），在本人阶段分支维护；按Issue分别记录更改、证据、未完成项，覆盖本阶段全部本人任务。独立Bug/文档任务才用`任务ID-简短主题.md`。不要代填他人的验收。
 
 - 任务 ID / Issue：
 - 角色、分支、基于的 main Commit：

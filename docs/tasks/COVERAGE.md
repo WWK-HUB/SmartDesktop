@@ -1,5 +1,7 @@
 # 完整产品需求与任务覆盖
 
+本页为完整需求追溯，不是当前派工表。当前只执行[成员阶段安排](../phases/MEMBER_ISSUE_SCHEDULE.md)中的33项，其余任务按[暂缓清单](DEFERRED.md)后续再排。
+
 本表对照[原始V2.0文本](../design/V2.0-extracted.md)，只表达已分配责任，不表示功能已实现。
 45项必需产品任务全部可沿依赖到达[A-14](https://github.com/WWK-HUB/SmartDesktop/issues/49)；课程REL任务均在其后；AI/P2独立。
 未给原设计另造一套FR/T/G编号，下面“补充方面”是完整交付的工作项名称。

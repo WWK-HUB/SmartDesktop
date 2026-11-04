@@ -1,5 +1,7 @@
 # 分阶段GitHub协作流程
 
+成员与Agent开工先看[各阶段各成员Issue完成安排](phases/MEMBER_ISSUE_SCHEDULE.md)：包含4阶段顺序、每卡GitHub编号/审查人、分支和完成规则。只做已开启阶段本人任务，资料冲突先由组长核对。
+
 当前采用[阶段执行计划](phases/README.md)，第一阶段只做[12张并行任务](phases/PHASE_01.md)。
 ABCD已经分好；账号/姓名记录按实际信息补，不重新分配。GitHub网页管理Issue、PR、Review，本地Git/AI写代码。
 

@@ -4,7 +4,7 @@
 模块：A / B / C / D / 集成
 阶段：
 Phase-Base: 填写组长公布的40位main SHA
-本角色阶段内每个Issue各写一行Closes #数字；使用docs/phases/PR_TEMPLATE.md。
+阶段开发对照docs/phases/MEMBER_ISSUE_SCHEDULE.md，每卡各写一行Closes #GitHub数字；使用docs/phases/PR_TEMPLATE.md，交接写docs/handoffs/phase-NN-角色.md。独立Bug/文档PR注明其范围，不冒充角色阶段PR。
 说明具体触发场景、修改后行为与未完成事项。
 
 ## 验证

@@ -1,5 +1,7 @@
 # GitHub任务入口
 
+成员与Agent开工先看[各阶段各成员Issue完成安排](../phases/MEMBER_ISSUE_SCHEDULE.md)：包含4阶段顺序、每卡GitHub编号/审查人、分支和完成规则。只做已开启阶段本人任务，资料冲突先由组长核对。
+
 - [当前开发流程：33项](https://github.com/WWK-HUB/SmartDesktop/issues?q=is%3Aissue%20is%3Aopen%20label%3Ascope%3Adevelopment)
 - [当前已开启：第1阶段12项](https://github.com/WWK-HUB/SmartDesktop/issues?q=is%3Aissue%20is%3Aopen%20label%3Ascope%3Adevelopment%20label%3Astage%3Acurrent)
 - [暂缓任务：不参与当前开发](https://github.com/WWK-HUB/SmartDesktop/issues?q=is%3Aissue%20label%3Ascope%3Adeferred)

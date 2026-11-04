@@ -1,5 +1,7 @@
 # 当前开发任务（33项）
 
+成员与Agent开工先看[各阶段各成员Issue完成安排](../phases/MEMBER_ISSUE_SCHEDULE.md)：包含4阶段顺序、每卡GitHub编号/审查人、分支和完成规则。只做已开启阶段本人任务，资料冲突先由组长核对。
+
 [GitHub当前开发清单](https://github.com/WWK-HUB/SmartDesktop/issues?q=is%3Aissue%20is%3Aopen%20label%3Ascope%3Adevelopment) · [组长流程](../team/LEADER_WORKFLOW.md) · [暂缓任务](DEFERRED.md)
 
 当前只安排第1～4阶段，scope:development共33项；stage:current仅表示已开启的第1阶段12项。每阶段全体审查合并且main CI通过后再进入下一阶段。同角色同阶段连续做，无需逐卡等合并。

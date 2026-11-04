@@ -1,5 +1,7 @@
 # SmartDesktop
 
+成员与Agent开工先看[各阶段各成员Issue完成安排](docs/phases/MEMBER_ISSUE_SCHEDULE.md)：包含4阶段顺序、每卡GitHub编号/审查人、分支和完成规则。只做已开启阶段本人任务，资料冲突先由组长核对。
+
 Windows 桌面图标整理课程项目。当前版本是四人并行开发的起始基线，默认只操作合成数据。
 真实 Shell 扫描/移动、生产布局算法、JSON 持久化、真实 Zones 尚待对应成员实现和验收。
 

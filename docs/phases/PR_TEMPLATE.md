@@ -1,8 +1,10 @@
 # 角色阶段PR模板
 
+先对照[成员阶段安排](MEMBER_ISSUE_SCHEDULE.md)。一个实施角色每阶段一个PR，列齐本人本阶段全部Issue；无开发卡的角色不交空PR。
+
 角色：
 阶段：
-Phase-Base: 填写组长公布的40位main SHA
+阶段开发请使用start-phase.ps1生成的PR说明（artifacts/phase-context/phase-NN-小写角色-pr.md）；其中基线与Issue关联已自动填写，原样保留，无需手填。
 
 本阶段完成的Issue（每条独立一行）：
 

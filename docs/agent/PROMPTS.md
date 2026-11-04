@@ -4,18 +4,19 @@
 
 当前执行范围（2026-11-05）：仅task-cards.json中executionScope=development的33项、第1～4阶段；其余18项为deferred、3项为setup，不自动实施。专项测试/打包/验收/交付/AI后续另排，完整产品目标仍保留；功能自检、审查和必要实机关卡不得省略。
 
-先填角色、当前阶段和组长公布的基线SHA，Issue列表从计划读取。不要向 agent 粘贴令牌、真实桌面路径清单或其他成员的私人信息。
+只填角色与组长通知的当前阶段，Issue列表从计划读取，基线由start-phase.ps1自动记录。不要向 agent 粘贴令牌、真实桌面路径清单或其他成员的私人信息。
 当前开发只做task-cards.json中executionScope=development的33项、第1～4阶段；暂缓项不自动开工。完整需求仍见该文件；目标为P0+P1完整可用产品，基础闭环只是中间节点，必须通过A-14再交付演示。可选AI任务另列。
 
 ## 所有角色通用
 
 ```text
-你正在SmartDesktop仓库完成[角色]的第[阶段号]阶段开发，组长公布的main基线SHA为[40位SHA]。
+你正在SmartDesktop仓库完成[角色]的第[阶段号]阶段开发，组长已通知开工。
+先检查并保留未提交工作；更新main后运行scripts/start-phase.ps1 -Role [角色] -Phase [阶段号]，无需BaseCommit参数。
 先读docs/phases/MEMBER_ISSUE_SCHEDULE.md、docs/phases/phase-plan.json和docs/tasks/task-cards.json；
 核对阶段号等于currentPhase，列出roles中本人本阶段全部Issue与GitHub数字，确认executionScope=development。
-不一致或缺基线时先报告；本人本阶段无开发卡时只按指定职责审查/支持，不自行寻找暂缓卡。
+阶段不一致时先报告；本人本阶段无开发卡时只按指定职责审查/支持，不自行寻找暂缓卡。
 同一阶段在phase/NN-小写角色分支连续完成本人多张卡，只交一个阶段PR，不逐卡等待合并。
-只用共同基线和本人代码，不取同阶段他人未合并实现，不自动进入下一阶段。
+告知成员回复“分支已建好”；所有实施成员建好分支前不合并PR。只用共同基线和本人代码，不取同阶段他人未合并实现，不自动进入下一阶段。
 先读根目录 AGENTS.md、docs/agent/README.md、PROJECT_CONTEXT.md、STATE.md、对应模块 AGENTS.md、
 docs/members/[角色].md、docs/CONTRACTS.md、docs/decisions/ADR-0001-contract-details.md 和 Issue 正文。
 先检查分支、未提交文件、任务依赖和最新源码，再说明本次具体修改目录与完成标准，然后实施。
@@ -23,7 +24,7 @@ docs/members/[角色].md、docs/CONTRACTS.md、docs/decisions/ADR-0001-contract-
 默认仅 Mock，不操作日常桌面、不移动磁盘文件、不上传真实桌面元数据。
 实现后跑本模块必要测试和 scripts/verify.ps1，区分自动化、Mock、真实 Windows 的结果。
 如果受外部条件阻塞，先完成独立部分并记录原因，不伪造通过。
-按HANDOFF_TEMPLATE写docs/handoffs/phase-NN-大写角色.md，逐Issue记录更改/验证/未完成项，给出可审查diff；PR每卡单列Closes #GitHub数字。
+按HANDOFF_TEMPLATE写docs/handoffs/phase-NN-大写角色.md，逐Issue记录更改/验证/未完成项，给出可审查diff；PR使用artifacts/phase-context/phase-NN-小写角色-pr.md，保留自动生成的Phase-Base及Closes行，补写真实结果。
 按我已给出的授权决定是否提交/推送/建 PR；没有授权不要擅自执行远端发布或合并。
 ```
 
@@ -72,7 +73,7 @@ Zones 只画背景、不接管图标、不抢焦点、不重启 Explorer；真�
 请按 docs/agent/README.md 恢复上下文，读取本任务最近 handoff，并检查当前源码、Git 状态和 Issue。
 不要仅凭上一个 agent 的总结宣称已经完成；从真实未完成项继续，不重复已通过且无新疑点的测试。
 重新核对currentPhase及本人任务，不依据旧聊天自动续做下一阶段。
-本次角色、阶段、基线SHA及授权为：[填写]。
+本次角色、阶段及授权为：[填写]。已有阶段分支直接继续，基线从artifacts/phase-context记录读取，不要求用户手填SHA或重新建分支。
 ```
 
 ## PR 审查

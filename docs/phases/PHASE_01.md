@@ -31,24 +31,20 @@ A的UI不接尚未合并的真实适配器；B在Shell内部以已有快照版�
 
 ## 开工
 
-计划PR合并后，组长执行并把输出SHA发给全员：
+计划合并且组长通知开始第1阶段后，各人执行（A换成本人角色）：
 
 ```powershell
-git fetch origin
-git rev-parse origin/main
+git switch main
+git pull --ff-only origin main
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-phase.ps1 -Role A -Phase 1
 ```
 
-各自在已更新且干净的仓库运行，替换角色与SHA：
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-phase.ps1 -Role A -Phase 1 -BaseCommit 组长公布的40位SHA
-```
-
-分支分别是phase/01-a、phase/01-b、phase/01-c、phase/01-d。脚本在忽略的artifacts/phase-context保存基线。读本角色成员说明和对应Issue，按顺序连续开发，不拉取同阶段他人未合并代码。
+分支分别是phase/01-a、phase/01-b、phase/01-c、phase/01-d。脚本自动记录基线并生成artifacts/phase-context/phase-01-小写角色-pr.md，成员无需手填SHA。
+在群里回复“分支已建好”。组长确认四人均已建好后才开始合并PR；开发中不拉取同阶段其他人未合并实现。未提交修改先保留并协调，不强行切换。
 
 ## 提交、审查和下一阶段
 
-完成自己全部阶段任务后跑scripts/verify.ps1，检查diff并更新个人handoff，推送自己的阶段分支，提交一个PR（可提前发Draft）。PR写Phase-Base完整SHA和下面对应的每一行：
+完成自己全部阶段任务后跑scripts/verify.ps1，检查diff并更新个人handoff，推送自己的阶段分支，提交一个PR（可提前发Draft）。PR直接复制脚本生成的说明并补写实际结果，保留自动生成的基线行。以下为各角色应关联的Issue，脚本已自动填写：
 
 角色A：
 
@@ -90,4 +86,4 @@ A↔C、B↔D审查；A-03公共边界还需B/C/D对最终提交确认。CI通�
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-phase.ps1 -Phase 1 -CheckRemote
 ```
 
-尚未完成时返回WAIT是正确结果。全部审查、合并且最终main CI通过后，组长通过计划PR开启第二阶段并公布新SHA。只发PR、手工关闭Issue或Mock演示成功均不等于阶段通过。
+尚未完成时返回WAIT是正确结果。全部审查、合并且最终main CI通过后，组长通过计划PR开启第二阶段并通知成员更新main、重新建分支。只发PR、手工关闭Issue或Mock演示成功均不等于阶段通过。

@@ -18,9 +18,9 @@
 ## 开工与完成规则（成员和Agent共同遵守）
 
 1. **确定本轮任务**：读取已合并的[phase-plan.json](phase-plan.json)中currentPhase及roles内本人的全部ID。[task-cards.json](../tasks/task-cards.json)定义产出、依赖、reviewers和完成标准，[github-issues.json](../tasks/github-issues.json)映射GitHub数字。本表与[个人说明](../members/README.md)供阅读；只实施executionScope=development且属于当前角色/阶段的卡。
-2. **确认共同起点**：使用组长公布的已合并main完整SHA，通过start-phase.ps1创建下方角色分支。阶段不因个人提前做完自动增加。缺少基线SHA时可读文档/验环境，不自行认定下一阶段已开启。
+2. **更新并建分支**：组长通知开工后，更新main，再运行start-phase.ps1（只填Role和Phase），在群里回复“分支已建好”。本阶段所有开发成员建好分支前不合并PR。脚本自动记录共同起点，成员不用手填SHA；迟到/重开先联系组长。
 3. **连续开发**：同角色本阶段依赖在本人分支按顺序完成；跨角色依赖来自此前已合并基线。不能借用同阶段他人的未合并实现。A-03新API在第2阶段才供其他角色采用。
-4. **逐卡核对、合并提交**：每卡满足deliverables和acceptance，运行必要自检及scripts/verify.ps1。阶段交接统一写docs/handoffs/phase-NN-角色.md（NN两位数字、角色大写），按Issue分别列证据、限制和未完成项。使用[阶段PR模板](PR_TEMPLATE.md)，每卡单独一行Closes #数字，写Phase-Base完整SHA。
+4. **逐卡核对、合并提交**：每卡满足deliverables和acceptance，运行必要自检及scripts/verify.ps1。阶段交接统一写docs/handoffs/phase-NN-角色.md（NN两位数字、角色大写），按Issue分别列证据、限制和未完成项。复制脚本生成的artifacts/phase-context/phase-NN-小写角色-pr.md，补写真实结果作为PR说明；任务关联和基线行已自动填写。格式见[阶段PR模板](PR_TEMPLATE.md)。
 5. **审查后再推进**：下表reviewers是角色，由真实他人审查最终提交；作者修复并复核。组长待本阶段全部PR审查合并、最终main CI通过且真实证据齐全后运行check-phase，再通过计划PR开启下一阶段。无开发卡的成员不交空PR。
 6. **第4阶段结束**：记录开发基线，当前开发流程到此结束。专项测试、候选包、产品验收与交付另行安排，不能把开发卡完成称为产品可交付。
 

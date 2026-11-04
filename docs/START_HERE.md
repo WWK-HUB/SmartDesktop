@@ -15,7 +15,7 @@
 
 1. 接受仓库邀请，按ENVIRONMENT安装Git和指定.NET SDK并clone。
 2. 读根/模块AGENTS、CONTRACTS、自己的docs/members说明与对应Issue；运行doctor -Member 本角色 -Verify并记录真实结果。
-3. 计划合并后，用组长统一公布的main SHA，通过start-phase.ps1开本人阶段分支。
+3. 组长通知开工后，更新main，用start-phase.ps1（只填角色/阶段）开本人阶段分支并回复“分支已建好”；全员建好前不合并PR。
 4. 在该分支连续完成本阶段所有卡，跑verify，写个人handoff，提交一个阶段PR。
 5. A↔C、B↔D审查，公共契约另需B/C/D确认。全部审查合并、main CI成功后才统一进入下一阶段。
 

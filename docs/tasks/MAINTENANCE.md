@@ -53,3 +53,6 @@ APP默认Mock的当前事实与A-12/PKG将实现的交付默认真实模式须�
 同一计划PR同步`docs/phases/MEMBER_ISSUE_SCHEDULE.md`（总表、逐卡标题/#数字/审查人、当前阶段）、LEADER_WORKFLOW、PHASE_01、START_HERE、README、AGENTS、members与agent文档。不得仅改currentPhase或GitHub标签。
 按JSON核对安排表中33个开发ID各归属正确阶段/角色，GitHub数字来自github-issues.json，reviewers来自task-cards.json；姓名/日期/完成状态不能由表自动生成。后续变更重新核对数量、顺序、链接和审查人。
 PLAN/COVERAGE/ADR保留最终目标并明确暂缓范围，PREPARATION_REPORT保留历史证据。发现冲突先核对已合并计划并修订，Agent不得自行扩大范围。
+
+
+成员无需填写SHA。start-phase.ps1默认使用origin/main，自动生成包含Phase-Base与Closes行的PR说明；check-phase仍核对共同基线。组长须等本阶段全体开发成员建好分支后才合并PR；重开/迟到由负责人核对原基线，必要时由Agent使用BaseCommit兼容参数，不让成员自行猜版本。

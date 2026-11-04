@@ -4,7 +4,7 @@
   "version": "2026-11-05-development-only.1",
   "roleAssignmentConfirmed": true,
   "roleAssignmentEvidence": "组长在当前会话确认已分好ABCD；未提供姓名/账号映射，不代填。",
-  "baselinePolicy": "组长在阶段开始时冻结一个main提交SHA，四人从同一SHA开分支；开发中不拉取本阶段其他角色未合并实现。",
+  "baselinePolicy": "组长通知开工后，成员更新main并用start-phase脚本创建角色分支，自动记录基线和生成PR说明；所有本阶段开发成员确认建好分支前不合并PR。开发中只使用共同起点和本人代码。",
   "reviewPairs": {
     "A": "C",
     "B": "D",

@@ -1,6 +1,7 @@
 # 可复制的 Agent 启动提示词
 
 先把角色和 Issue 编号填好。不要向 agent 粘贴令牌、真实桌面路径清单或其他成员的私人信息。
+全部开发任务见docs/tasks/task-cards.json；目标为P0+P1完整可用产品，基础闭环只是中间节点，必须通过ACC-01再交付演示。可选AI任务另列。
 
 ## 所有角色通用
 
@@ -19,8 +20,10 @@ docs/members/[角色].md、docs/CONTRACTS.md、docs/decisions/ADR-0001-contract-
 
 ## A 补充
 
+下面模块补充适用于相应实现任务；认领CON/INT/QA/PKG/ACC/REL任务时以该Issue明确范围为准，不局限于原模块目录。
+
 ```text
-本次只处理 App/Application 和 App.Tests，依赖使用 Mocks。
+本次按Issue指定范围工作；A模块实现主要修改App/Application和App.Tests，用Mocks独立起步，跨模块任务依Issue协作。
 先实现 Issue 指定页面和数据流，不把生产算法写进 UI。
 明确显示 Mock；预览变更废弃确认；保存失败、过期、取消不能发起写入。
 结果部分成功/未知必须准确显示，Zones 状态单独呈现。
@@ -29,7 +32,7 @@ docs/members/[角色].md、docs/CONTRACTS.md、docs/decisions/ADR-0001-contract-
 ## B 补充
 
 ```text
-本次只处理 Shell.Windows 和 Windows.IntegrationTests，按 G1→G2 顺序推进。
+本次按Issue指定范围工作；B模块实现主要修改Shell.Windows和Windows.IntegrationTests，按G1→G2推进，部署/QA任务按对应卡执行。
 先只读验证，不把官方 API 存在视为已验证桌面获取链。
 严格遵守 snapshotId 状态版本、persistentKey 唯一匹配、像素/格点、STA 串行、写前备份、写后回读。
 真实写入仅使用已明确授权的独立测试环境，未满足条件时继续只读和 Mock 工作。
@@ -39,7 +42,7 @@ docs/members/[角色].md、docs/CONTRACTS.md、docs/decisions/ADR-0001-contract-
 ## C 补充
 
 ```text
-本次只处理 Planning 和 Planning.Tests，用共享 fixtures 实现纯计算算法。
+本次按Issue指定范围工作；C模块实现主要修改Planning和Planning.Tests，用共享fixtures实现纯计算算法，UAT/性能/交付按对应卡执行。
 manual > userRule > builtinRule > ai；未知项、锁定项、不支持项保留占位。
 布局可复算，目标完整唯一不越界，容量/区域/锁定冲突明确阻断。
 不要硬编码夹具输出来冒充通用算法，不调用 Windows 或网络。
@@ -48,7 +51,7 @@ manual > userRule > builtinRule > ai；未知项、锁定项、不支持项保�
 ## D 补充
 
 ```text
-本次只处理 Storage/Zones 和相关测试。优先 P0 存储，G3 单独推进。
+本次按Issue指定范围工作；D模块实现主要修改Storage/Zones和相关测试，优先P0存储，G3单独推进，打包/稳定性任务按对应卡执行。
 开发存储注入临时根目录；核验版本、大小、checksum、索引和复读，失败不能返回成功引用。
 坏记录不可伪造为空布局，日志清理不能删除恢复快照。
 Zones 只画背景、不接管图标、不抢焦点、不重启 Explorer；真实兼容性未验证时保持禁用。

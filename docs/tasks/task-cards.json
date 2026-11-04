@@ -14,7 +14,25 @@
     "acceptance": [
       "四个实际账号都有访问权限，角色和审查责任明确。",
       "各成员本人确认，AI 不代签；不得虚构用户名或自动开放仓库。"
-    ]
+    ],
+    "track": "setup",
+    "ownerRole": "组长",
+    "collaborators": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "reviewers": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "requirements": [],
+    "coverageAreas": [],
+    "canStartWithMock": true,
+    "requiredForProduct": false
   },
   {
     "id": "TEAM-02",
@@ -31,7 +49,25 @@
     "acceptance": [
       "只采用实际课程要求，未知项继续标 pending。",
       "四人知道下一次检查节点，P0/P1/P2 范围确认。"
-    ]
+    ],
+    "track": "setup",
+    "ownerRole": "组长",
+    "collaborators": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "reviewers": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "requirements": [],
+    "coverageAreas": [],
+    "canStartWithMock": true,
+    "requiredForProduct": false
   },
   {
     "id": "TEAM-03",
@@ -50,13 +86,31 @@
     "acceptance": [
       "四人分别附脱敏结果、Commit 和问题，不能用准备机器结果代替。",
       "每人实际完成任务分支→推送→网页 PR→他人审查流程，源码不从 ZIP 长期分叉。"
-    ]
+    ],
+    "track": "setup",
+    "ownerRole": "组长",
+    "collaborators": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "reviewers": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "requirements": [],
+    "coverageAreas": [],
+    "canStartWithMock": true,
+    "requiredForProduct": false
   },
   {
     "id": "A-01",
     "role": "A",
     "priority": "P0",
-    "milestone": "M1 独立模块",
+    "milestone": "M1 基础模块开发",
     "title": "实现扫描与预览的正式 WPF 页面",
     "dependencies": [],
     "paths": "src/SmartDesktop.App、tests/SmartDesktop.App.Tests",
@@ -67,16 +121,37 @@
     "acceptance": [
       "用固定夹具可完整走到预览，blocked 不能确认。",
       "取消预览不写坐标，UI 流程与 V2.0 第4章一致；测试和截图说明真实覆盖范围。"
-    ]
+    ],
+    "track": "product",
+    "ownerRole": "A",
+    "collaborators": [
+      "B",
+      "C"
+    ],
+    "reviewers": [
+      "C"
+    ],
+    "requirements": [
+      "FR-01",
+      "FR-05",
+      "NFR-06"
+    ],
+    "coverageAreas": [
+      "scan-ui",
+      "preview-ui"
+    ],
+    "canStartWithMock": true,
+    "requiredForProduct": true
   },
   {
     "id": "A-02",
     "role": "A",
     "priority": "P0",
-    "milestone": "M1 独立模块",
+    "milestone": "M1 基础模块开发",
     "title": "接通人工分类、模板与计划失效的数据流",
     "dependencies": [
-      "A-01"
+      "A-01",
+      "C-01"
     ],
     "paths": "src/SmartDesktop.App、src/SmartDesktop.Application",
     "deliverables": [
@@ -86,32 +161,34 @@
     "acceptance": [
       "与 C 用共同接口完成编辑流，未知项保留原位。",
       "输入改变后不能执行旧计划，未完成生产模块时可用明确标识的 Mock 开发。"
-    ]
-  },
-  {
-    "id": "A-03",
-    "role": "A",
-    "priority": "P0",
-    "milestone": "M2 P0 集成",
-    "title": "完善结果、历史恢复与异常七状态",
-    "dependencies": [
-      "A-01"
     ],
-    "paths": "src/SmartDesktop.App、src/SmartDesktop.Application、tests/SmartDesktop.App.Tests",
-    "deliverables": [
-      "完善结果/历史/恢复页及七状态；显示逐项 ok/partial/failed/blocked/unknown。",
-      "保留已有写前重扫、备份复读、一次确认和未知结果阻断，补齐正式 UI 的错误与恢复入口。"
+    "track": "product",
+    "ownerRole": "A",
+    "collaborators": [
+      "C",
+      "D"
     ],
-    "acceptance": [
-      "T07–T10 在 Mock 下验证，保存失败/过期/取消写入为0。",
-      "恢复预览→确认→备份当前→恢复，视觉失败与坐标结果分别显示。"
-    ]
+    "reviewers": [
+      "C"
+    ],
+    "requirements": [
+      "FR-02",
+      "FR-04",
+      "FR-05",
+      "NFR-01"
+    ],
+    "coverageAreas": [
+      "manual-classification",
+      "approval"
+    ],
+    "canStartWithMock": true,
+    "requiredForProduct": true
   },
   {
     "id": "B-01",
     "role": "B",
     "priority": "P0",
-    "milestone": "M1 独立模块",
+    "milestone": "M1 基础模块开发",
     "title": "实现只读 Shell probe 与 G1 扫描校准",
     "dependencies": [],
     "paths": "src/SmartDesktop.Shell.Windows、tests/SmartDesktop.Windows.IntegrationTests",
@@ -122,13 +199,265 @@
     "acceptance": [
       "G1-01/G1-02 在独立测试环境有真实证据。",
       "包含特殊/不支持项占位；无法完整定位则 canWrite=false；全程无位置写入。"
-    ]
+    ],
+    "track": "product",
+    "ownerRole": "B",
+    "collaborators": [
+      "A"
+    ],
+    "reviewers": [
+      "D"
+    ],
+    "requirements": [
+      "FR-01",
+      "NFR-03"
+    ],
+    "coverageAreas": [
+      "real-scan",
+      "grid-calibration",
+      "identity"
+    ],
+    "canStartWithMock": true,
+    "requiredForProduct": true
+  },
+  {
+    "id": "C-01",
+    "role": "C",
+    "priority": "P0",
+    "milestone": "M1 基础模块开发",
+    "title": "实现离线规则分类和人工优先级",
+    "dependencies": [],
+    "paths": "src/SmartDesktop.Planning、tests/SmartDesktop.Planning.Tests",
+    "deliverables": [
+      "实现 manual > userRule > builtinRule > ai > unclassified，返回来源、理由与确认状态。",
+      "AI 默认关闭，未知/不支持项不强制猜分类。"
+    ],
+    "acceptance": [
+      "T05/T06 的真实规则单测，含人工与其他来源冲突、未知项。",
+      "不调用 Shell、网络或文件命令，不将 Mock 固定类别当生产分类。"
+    ],
+    "track": "product",
+    "ownerRole": "C",
+    "collaborators": [
+      "A"
+    ],
+    "reviewers": [
+      "A"
+    ],
+    "requirements": [
+      "FR-02",
+      "FR-12"
+    ],
+    "coverageAreas": [
+      "rule-classification",
+      "offline"
+    ],
+    "canStartWithMock": true,
+    "requiredForProduct": true
+  },
+  {
+    "id": "C-02",
+    "role": "C",
+    "priority": "P0",
+    "milestone": "M1 基础模块开发",
+    "title": "实现确定性矩形布局与阻断规则",
+    "dependencies": [
+      "C-01"
+    ],
+    "paths": "src/SmartDesktop.Planning、tests/SmartDesktop.Planning.Tests、fixtures",
+    "deliverables": [
+      "按 V2.0 第6章实现预设类别块和固定候选规则；锁定/未知/不支持项占位。",
+      "对全部项目生成唯一有效目标和摘要；容量、区域重叠、越界、锁定冲突返回 blocked。"
+    ],
+    "acceptance": [
+      "T01–T06 相关生产算法测试，通过12×8黄金夹具及独立多组负例。",
+      "不能硬编码夹具答案或修改黄金文件迎合实现；重复输入结果可复算。"
+    ],
+    "track": "product",
+    "ownerRole": "C",
+    "collaborators": [
+      "B"
+    ],
+    "reviewers": [
+      "A"
+    ],
+    "requirements": [
+      "FR-03",
+      "FR-04",
+      "NFR-02"
+    ],
+    "coverageAreas": [
+      "deterministic-layout",
+      "reserved-cells"
+    ],
+    "canStartWithMock": true,
+    "requiredForProduct": true
+  },
+  {
+    "id": "CON-01",
+    "role": "A",
+    "ownerRole": "A",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P0",
+    "milestone": "M1 基础模块开发",
+    "title": "补齐设置、规则、诊断与视觉状态的共同契约",
+    "dependencies": [
+      "TEAM-01"
+    ],
+    "paths": "Contracts、Application 边界、Mocks、fixtures、docs/decisions",
+    "deliverables": [
+      "评审 settings、用户规则/人工覆盖、历史显式删除、日志和有效分区状态所需接口/版本，不在各模块私造 DTO。",
+      "明确 identity 复核、设置加载/保存失败、数据升级、切换模式与写入许可的语义，补真实/Mock一致的合同测试。"
+    ],
+    "acceptance": [
+      "A/B/C/D 各自确认受影响契约，兼容已有扫描/执行/恢复字段，接口变更和迁移有 ADR。",
+      "后续任务可引用已编译接口独立开发；此卡不把未实现功能标成完成。"
+    ],
+    "requirements": [
+      "FR-02",
+      "FR-08",
+      "FR-09",
+      "FR-11",
+      "NFR-05"
+    ],
+    "coverageAreas": [
+      "shared-contracts"
+    ],
+    "collaborators": [
+      "B",
+      "C",
+      "D"
+    ],
+    "reviewers": [
+      "B",
+      "C",
+      "D"
+    ],
+    "canStartWithMock": true
+  },
+  {
+    "id": "D-01",
+    "role": "D",
+    "priority": "P0",
+    "milestone": "M1 基础模块开发",
+    "title": "实现可核验的 JSON 快照存储",
+    "dependencies": [],
+    "paths": "src/SmartDesktop.Storage、tests/SmartDesktop.Storage.Tests",
+    "deliverables": [
+      "注入测试根路径，实现安全GUID文件名、版本/大小/checksum校验、同目录临时写入提交与保存后复读。",
+      "SaveSnapshot 成功必须代表文件和可查索引均有效，不返回虚假引用。"
+    ],
+    "acceptance": [
+      "T11/T12/T13 与故障注入，使用隔离临时目录，坏数据无成功对象。",
+      "验证实际文件系统行为并说明保证边界；不写成员个人数据。"
+    ],
+    "track": "product",
+    "ownerRole": "D",
+    "collaborators": [
+      "B"
+    ],
+    "reviewers": [
+      "B"
+    ],
+    "requirements": [
+      "FR-06",
+      "NFR-05"
+    ],
+    "coverageAreas": [
+      "durable-snapshots"
+    ],
+    "canStartWithMock": true,
+    "requiredForProduct": true
+  },
+  {
+    "id": "D-02",
+    "role": "D",
+    "priority": "P0",
+    "milestone": "M1 基础模块开发",
+    "title": "实现快照历史、索引与模板接口",
+    "dependencies": [
+      "D-01"
+    ],
+    "paths": "src/SmartDesktop.Storage、tests/SmartDesktop.Storage.Tests",
+    "deliverables": [
+      "实现 List/LoadSnapshot 和 Save/List/LoadTemplate，展示不可用记录与原因。",
+      "索引损坏可只读重建，旧版本备份保留；日志清理不得删除恢复快照。"
+    ],
+    "acceptance": [
+      "坏JSON/缺文件/版本不支持/索引缺失可解释，不能伪造空布局。",
+      "与 B 的 SnapshotRef/恢复前备份对接，契约往返测试通过。"
+    ],
+    "track": "product",
+    "ownerRole": "D",
+    "collaborators": [
+      "A",
+      "B",
+      "C"
+    ],
+    "reviewers": [
+      "B"
+    ],
+    "requirements": [
+      "FR-08",
+      "FR-09",
+      "NFR-05"
+    ],
+    "coverageAreas": [
+      "history-index",
+      "template-storage"
+    ],
+    "canStartWithMock": true,
+    "requiredForProduct": true
+  },
+  {
+    "id": "A-03",
+    "role": "A",
+    "priority": "P0",
+    "milestone": "M2 原生整理闭环",
+    "title": "完善结果、历史恢复与异常七状态",
+    "dependencies": [
+      "A-01",
+      "A-02"
+    ],
+    "paths": "src/SmartDesktop.App、src/SmartDesktop.Application、tests/SmartDesktop.App.Tests",
+    "deliverables": [
+      "完善结果/历史/恢复页及七状态；显示逐项 ok/partial/failed/blocked/unknown。",
+      "保留已有写前重扫、备份复读、一次确认和未知结果阻断，补齐正式 UI 的错误与恢复入口。"
+    ],
+    "acceptance": [
+      "T07–T10 在 Mock 下验证，保存失败/过期/取消写入为0。",
+      "恢复预览→确认→备份当前→恢复，视觉失败与坐标结果分别显示。"
+    ],
+    "track": "product",
+    "ownerRole": "A",
+    "collaborators": [
+      "B",
+      "D"
+    ],
+    "reviewers": [
+      "C"
+    ],
+    "requirements": [
+      "FR-05",
+      "FR-06",
+      "FR-08",
+      "NFR-01",
+      "NFR-06"
+    ],
+    "coverageAreas": [
+      "history-ui",
+      "restore-ui",
+      "error-ui"
+    ],
+    "canStartWithMock": true,
+    "requiredForProduct": true
   },
   {
     "id": "B-02",
     "role": "B",
     "priority": "P0",
-    "milestone": "M2 P0 集成",
+    "milestone": "M2 原生整理闭环",
     "title": "验证单图标执行、回读和串行超时控制",
     "dependencies": [
       "B-01",
@@ -142,16 +471,38 @@
     "acceptance": [
       "G2-01–G2-04/T15，有前后坐标、回读、错误和恢复记录。",
       "伪审批、旧摘要、保存失败、环境变化均0新写入；超时不允许并发新写入。"
-    ]
+    ],
+    "track": "product",
+    "ownerRole": "B",
+    "collaborators": [
+      "D",
+      "A"
+    ],
+    "reviewers": [
+      "D"
+    ],
+    "requirements": [
+      "FR-06",
+      "FR-07",
+      "NFR-01",
+      "NFR-06"
+    ],
+    "coverageAreas": [
+      "real-execution",
+      "readback"
+    ],
+    "canStartWithMock": true,
+    "requiredForProduct": true
   },
   {
     "id": "B-03",
     "role": "B",
     "priority": "P0",
-    "milestone": "M2 P0 集成",
+    "milestone": "M2 原生整理闭环",
     "title": "实现严格身份匹配的恢复预览与恢复",
     "dependencies": [
       "B-01",
+      "B-02",
       "D-02"
     ],
     "paths": "src/SmartDesktop.Shell.Windows、tests/SmartDesktop.Windows.IntegrationTests",
@@ -162,122 +513,34 @@
     "acceptance": [
       "G2-05/G2-06/T16，丢失/同名不同身份/新占位/DPI变化严格阻断。",
       "真实闭环恢复成功且其他图标不受影响；明确跨会话支持边界。"
-    ]
-  },
-  {
-    "id": "C-01",
-    "role": "C",
-    "priority": "P0",
-    "milestone": "M1 独立模块",
-    "title": "实现离线规则分类和人工优先级",
-    "dependencies": [],
-    "paths": "src/SmartDesktop.Planning、tests/SmartDesktop.Planning.Tests",
-    "deliverables": [
-      "实现 manual > userRule > builtinRule > ai > unclassified，返回来源、理由与确认状态。",
-      "AI 默认关闭，未知/不支持项不强制猜分类。"
     ],
-    "acceptance": [
-      "T05/T06 的真实规则单测，含人工与其他来源冲突、未知项。",
-      "不调用 Shell、网络或文件命令，不将 Mock 固定类别当生产分类。"
-    ]
-  },
-  {
-    "id": "C-02",
-    "role": "C",
-    "priority": "P0",
-    "milestone": "M1 独立模块",
-    "title": "实现确定性矩形布局与阻断规则",
-    "dependencies": [
-      "C-01"
+    "track": "product",
+    "ownerRole": "B",
+    "collaborators": [
+      "D",
+      "A"
     ],
-    "paths": "src/SmartDesktop.Planning、tests/SmartDesktop.Planning.Tests、fixtures",
-    "deliverables": [
-      "按 V2.0 第6章实现预设类别块和固定候选规则；锁定/未知/不支持项占位。",
-      "对全部项目生成唯一有效目标和摘要；容量、区域重叠、越界、锁定冲突返回 blocked。"
+    "reviewers": [
+      "D"
     ],
-    "acceptance": [
-      "T01–T06 相关生产算法测试，通过12×8黄金夹具及独立多组负例。",
-      "不能硬编码夹具答案或修改黄金文件迎合实现；重复输入结果可复算。"
-    ]
-  },
-  {
-    "id": "C-03",
-    "role": "C",
-    "priority": "P1",
-    "milestone": "M3 可选增强",
-    "title": "实现自定义区域、类别次序与锁定模板",
-    "dependencies": [
-      "C-02"
+    "requirements": [
+      "FR-08",
+      "NFR-01",
+      "NFR-05"
     ],
-    "paths": "src/SmartDesktop.Planning、tests/SmartDesktop.Planning.Tests",
-    "deliverables": [
-      "实现显式矩形、类别次序、锁定项和 Native/Zones 新布局规划。",
-      "与 A/D 对接模板，修改布局必须重新确认；不增加 B2 容器或壁纸理解。"
+    "coverageAreas": [
+      "real-restore",
+      "identity"
     ],
-    "acceptance": [
-      "T03/T04 的区域/容量/锁定负例完整，坐标与区域不冲突。",
-      "时间不足时不阻塞 P0，AI 仍为 P2。"
-    ]
-  },
-  {
-    "id": "D-01",
-    "role": "D",
-    "priority": "P0",
-    "milestone": "M1 独立模块",
-    "title": "实现可核验的 JSON 快照存储",
-    "dependencies": [],
-    "paths": "src/SmartDesktop.Storage、tests/SmartDesktop.Storage.Tests",
-    "deliverables": [
-      "注入测试根路径，实现安全GUID文件名、版本/大小/checksum校验、同目录临时写入提交与保存后复读。",
-      "SaveSnapshot 成功必须代表文件和可查索引均有效，不返回虚假引用。"
-    ],
-    "acceptance": [
-      "T11/T12/T13 与故障注入，使用隔离临时目录，坏数据无成功对象。",
-      "验证实际文件系统行为并说明保证边界；不写成员个人数据。"
-    ]
-  },
-  {
-    "id": "D-02",
-    "role": "D",
-    "priority": "P0",
-    "milestone": "M1 独立模块",
-    "title": "实现快照历史、索引与模板接口",
-    "dependencies": [
-      "D-01"
-    ],
-    "paths": "src/SmartDesktop.Storage、tests/SmartDesktop.Storage.Tests",
-    "deliverables": [
-      "实现 List/LoadSnapshot 和 Save/List/LoadTemplate，展示不可用记录与原因。",
-      "索引损坏可只读重建，旧版本备份保留；日志清理不得删除恢复快照。"
-    ],
-    "acceptance": [
-      "坏JSON/缺文件/版本不支持/索引缺失可解释，不能伪造空布局。",
-      "与 B 的 SnapshotRef/恢复前备份对接，契约往返测试通过。"
-    ]
-  },
-  {
-    "id": "D-03",
-    "role": "D",
-    "priority": "P1",
-    "milestone": "M3 可选增强",
-    "title": "验证 Zones B1 视觉原型与 G3",
-    "dependencies": [],
-    "paths": "src/SmartDesktop.Zones、tests/SmartDesktop.Windows.IntegrationTests",
-    "deliverables": [
-      "只操作自有视觉背景，图标仍由 Explorer 管理。实现幂等显隐和资源释放。",
-      "按G3测试输入、Win+D/Alt+Tab/全屏、Explorer/DPI及反复显隐，失败隐藏。"
-    ],
-    "acceptance": [
-      "G3-01/02/03 全部真实记录后才能称支持真实Zones，T14不调用Shell写入。",
-      "失败回退 Native，不抢焦点、不全局置顶、不重启Explorer补救。"
-    ]
+    "canStartWithMock": true,
+    "requiredForProduct": true
   },
   {
     "id": "INT-01",
-    "role": "Team",
+    "role": "A",
     "priority": "P0",
-    "milestone": "M2 P0 集成",
-    "title": "集成生产 P0 适配器并保留默认 Mock",
+    "milestone": "M2 原生整理闭环",
+    "title": "集成真实 Native 整理闭环（中间检查点）",
     "dependencies": [
       "A-03",
       "B-02",
@@ -292,15 +555,42 @@
     ],
     "acceptance": [
       "全仓CI通过，真实 P0 闭环有记录，未经确认/保存失败/过期0写入。",
-      "多人接口版本一致，不出现重复DTO或UI静默回退Mock成功。"
-    ]
+      "多人接口版本一致，不出现重复DTO或UI静默回退Mock成功。",
+      "本卡只证明基础闭环，不代表完整产品可交付；继续 INT-02/03/04、质量、打包与 ACC-01。"
+    ],
+    "track": "product",
+    "ownerRole": "A",
+    "collaborators": [
+      "B",
+      "C",
+      "D"
+    ],
+    "reviewers": [
+      "B",
+      "D"
+    ],
+    "requirements": [
+      "FR-01",
+      "FR-02",
+      "FR-03",
+      "FR-05",
+      "FR-06",
+      "FR-07",
+      "FR-08",
+      "FR-12"
+    ],
+    "coverageAreas": [
+      "native-integration"
+    ],
+    "canStartWithMock": true,
+    "requiredForProduct": true
   },
   {
     "id": "QA-01",
-    "role": "Team",
+    "role": "B",
     "priority": "P0",
-    "milestone": "M2 P0 集成",
-    "title": "完成 P0 回归与故障矩阵",
+    "milestone": "M2 原生整理闭环",
+    "title": "完成原生闭环 T01–T16/G1/G2 回归（中间检查点）",
     "dependencies": [
       "INT-01"
     ],
@@ -312,16 +602,1063 @@
     "acceptance": [
       "修复有回归记录，未跑项目明确标注，CI与实机证据分开。",
       "main仍可运行，剩余缺陷有优先级和负责人，满足V2.0 P0门槛才称真实可交付。"
-    ]
+    ],
+    "track": "product",
+    "ownerRole": "B",
+    "collaborators": [
+      "A",
+      "C",
+      "D"
+    ],
+    "reviewers": [
+      "D"
+    ],
+    "requirements": [
+      "NFR-01",
+      "NFR-02",
+      "NFR-05",
+      "NFR-06"
+    ],
+    "coverageAreas": [
+      "core-regression"
+    ],
+    "canStartWithMock": true,
+    "requiredForProduct": true
+  },
+  {
+    "id": "A-04",
+    "role": "A",
+    "ownerRole": "A",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P1",
+    "milestone": "M3 完整功能集成",
+    "title": "完成自定义模板、类别区域与图标锁定界面",
+    "dependencies": [
+      "A-02",
+      "C-03",
+      "D-02"
+    ],
+    "paths": "App/Application、App.Tests",
+    "deliverables": [
+      "提供预设/自定义模板选择、明确格点矩形编辑、类别次序和图标锁定/解锁，保存/重载通过 D。",
+      "显示容量、区域重叠、锁定项冲突与未知项占位；修改后立即使旧预览失效。"
+    ],
+    "acceptance": [
+      "用户不改 JSON 即可创建、保存、重开和使用模板，图标按 C 的真实算法规划。",
+      "越界/冲突可读可修正，锁定项不动；新模板必经新预览和确认。"
+    ],
+    "requirements": [
+      "FR-04",
+      "FR-05",
+      "FR-09",
+      "NFR-02"
+    ],
+    "coverageAreas": [
+      "template-ui",
+      "locks"
+    ],
+    "collaborators": [
+      "C",
+      "D"
+    ],
+    "reviewers": [
+      "C"
+    ],
+    "canStartWithMock": true
+  },
+  {
+    "id": "A-05",
+    "role": "A",
+    "ownerRole": "A",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P0",
+    "milestone": "M3 完整功能集成",
+    "title": "完成设置与用户规则编辑、保存和重启恢复界面",
+    "dependencies": [
+      "CON-01",
+      "A-02",
+      "C-04",
+      "D-04"
+    ],
+    "paths": "App/Application、App.Tests",
+    "deliverables": [
+      "完成默认模板/模式偏好、用户分类规则和人工修正的编辑/保存反馈，AI 默认关闭。",
+      "启动加载持久设置，处理无效规则、坏设置、写入失败；不得将一次临时修改伪装成已保存。"
+    ],
+    "acceptance": [
+      "关闭重开后设置/规则仍在，用户能修改或撤销；缺少唯一身份的覆盖不跨会话误套。",
+      "不需要手改配置文件，设置变化不触发后台整理，失败与回退状态明确。"
+    ],
+    "requirements": [
+      "FR-02",
+      "FR-12",
+      "NFR-05",
+      "NFR-06"
+    ],
+    "coverageAreas": [
+      "settings-ui",
+      "rule-ui"
+    ],
+    "collaborators": [
+      "C",
+      "D"
+    ],
+    "reviewers": [
+      "C"
+    ],
+    "canStartWithMock": true
+  },
+  {
+    "id": "A-06",
+    "role": "A",
+    "ownerRole": "A",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P1",
+    "milestone": "M3 完整功能集成",
+    "title": "完成 Native/Zones 双模式和纯视觉显隐流程",
+    "dependencies": [
+      "A-03",
+      "C-03",
+      "D-03",
+      "CON-01"
+    ],
+    "paths": "App/Application、App.Tests",
+    "deliverables": [
+      "区分新 Zones 布局重排与对已确认有效布局的纯视觉显隐；恢复、环境变化后使旧分区失效。",
+      "接入真实可用性检测和 N/P/Z/F，G3 失败禁用入口并解释，视觉失败不覆盖执行结果。"
+    ],
+    "acceptance": [
+      "显示/隐藏既有兼容分区时 B 写入计数为0；改变模板或区域必须重新确认。",
+      "Native→Zones→Native、重复点击、部分执行、分区失效等均有测试；不能用 Mock Z 状态冒充桌面分区。"
+    ],
+    "requirements": [
+      "FR-10",
+      "FR-11",
+      "NFR-04",
+      "NFR-06"
+    ],
+    "coverageAreas": [
+      "mode-switch-ui"
+    ],
+    "collaborators": [
+      "B",
+      "D"
+    ],
+    "reviewers": [
+      "C"
+    ],
+    "canStartWithMock": true
+  },
+  {
+    "id": "A-07",
+    "role": "A",
+    "ownerRole": "A",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P0",
+    "milestone": "M3 完整功能集成",
+    "title": "完善七页面可用性、键盘操作和所有错误提示",
+    "dependencies": [
+      "A-01",
+      "A-03",
+      "A-04",
+      "A-05",
+      "A-06"
+    ],
+    "paths": "App/Application、App.Tests",
+    "deliverables": [
+      "统一扫描/编辑/预览/提交/恢复/结果/异常导航，防双击重入，耗时操作不阻塞 UI。",
+      "实现 Tab/焦点、清晰禁用原因、非单色错误提示、窗口缩放与100%/125%DPI布局；结果显示真实移动数和逐项差异。"
+    ],
+    "acceptance": [
+      "从每种失败状态能找到可行下一步，取消文案不谎称已取消发出的 Shell 操作。",
+      "设计支持窗口尺寸与DPI不截断关键确认/恢复控件，正式 UI 无占位按钮和演示数据泄漏。"
+    ],
+    "requirements": [
+      "FR-05",
+      "NFR-01",
+      "NFR-06"
+    ],
+    "coverageAreas": [
+      "keyboard-accessibility",
+      "complete-ui",
+      "error-ui"
+    ],
+    "collaborators": [
+      "B",
+      "C",
+      "D"
+    ],
+    "reviewers": [
+      "C"
+    ],
+    "canStartWithMock": true
+  },
+  {
+    "id": "A-08",
+    "role": "A",
+    "ownerRole": "A",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P0",
+    "milestone": "M3 完整功能集成",
+    "title": "完成单实例、退出释放和写入中的应用生命周期",
+    "dependencies": [
+      "A-03",
+      "CON-01",
+      "D-06",
+      "B-06"
+    ],
+    "paths": "App/Application、App.Tests",
+    "deliverables": [
+      "防止多开实例并行写桌面，定义启动只读检查、窗口关闭与进行中调用的协调。",
+      "退出调用 Zones 释放、解除自有订阅/句柄；不自动恢复/重排，不把进程重启当未知 COM 已结束的证明。"
+    ],
+    "acceptance": [
+      "二次启动、提交中关闭、正常退出和异常后重开均有可复现实验，不能产生第二条未受控写通道。",
+      "无残留自有窗口；未确认写入状态有明确诊断路径，不自动修改 Explorer 设置。"
+    ],
+    "requirements": [
+      "NFR-01",
+      "NFR-04",
+      "NFR-06"
+    ],
+    "coverageAreas": [
+      "single-instance",
+      "lifecycle"
+    ],
+    "collaborators": [
+      "B",
+      "D"
+    ],
+    "reviewers": [
+      "C"
+    ],
+    "canStartWithMock": true
+  },
+  {
+    "id": "B-04",
+    "role": "B",
+    "ownerRole": "B",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P0",
+    "milestone": "M3 完整功能集成",
+    "title": "完成 Explorer、显示环境和图标变化的状态失效机制",
+    "dependencies": [
+      "B-01"
+    ],
+    "paths": "Shell.Windows、Windows.IntegrationTests",
+    "deliverables": [
+      "可靠检测/重核验 Explorer 会话、图标集/位置、DPI/分辨率、自动排列与图标隐藏变化。",
+      "维护状态版本与标定缓存，变化只使计划/分区失效，不触发自动位置写入；事件去抖和释放可检查。"
+    ],
+    "acceptance": [
+      "预览后的外部修改、Explorer 变化、显示缩放变化均阻断旧计划，100%/125%DPI在支持条件下重新标定。",
+      "未支持的多屏/环境明确拒绝；Idle 不连续高频扫描，事件订阅可释放。"
+    ],
+    "requirements": [
+      "FR-01",
+      "NFR-01",
+      "NFR-04"
+    ],
+    "coverageAreas": [
+      "environment-invalidation",
+      "dpi-calibration"
+    ],
+    "collaborators": [
+      "A",
+      "D"
+    ],
+    "reviewers": [
+      "D"
+    ],
+    "canStartWithMock": true
+  },
+  {
+    "id": "B-05",
+    "role": "B",
+    "ownerRole": "B",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P0",
+    "milestone": "M3 完整功能集成",
+    "title": "完善批量执行、坐标边界和逐项失败报告",
+    "dependencies": [
+      "B-02",
+      "B-04"
+    ],
+    "paths": "Shell.Windows、Windows.IntegrationTests",
+    "deliverables": [
+      "将单图标验证扩展到真实混合图标批量排列，保留锁定/不支持/未分类占位，跳过无变化项。",
+      "处理目标冲突、HRESULT失败、部分移动、回读偏差和图标增删；管理PIDL/COM资源生命周期。"
+    ],
+    "acceptance": [
+      "逐项回读证明成功与容差，不能因 HRESULT 成功就全部报成功，也不循环重试已部分执行计划。",
+      "没有额外图标错位、越界或磁盘文件操作；记录真实执行前后快照和批量规模。"
+    ],
+    "requirements": [
+      "FR-04",
+      "FR-07",
+      "NFR-01",
+      "NFR-02",
+      "NFR-03",
+      "NFR-06"
+    ],
+    "coverageAreas": [
+      "batch-execution",
+      "interop-resources"
+    ],
+    "collaborators": [
+      "A",
+      "C"
+    ],
+    "reviewers": [
+      "D"
+    ],
+    "canStartWithMock": true
+  },
+  {
+    "id": "B-06",
+    "role": "B",
+    "ownerRole": "B",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P0",
+    "milestone": "M3 完整功能集成",
+    "title": "完成串行 STA、超时诊断及未知写入的解锁条件",
+    "dependencies": [
+      "B-02",
+      "B-04",
+      "D-05"
+    ],
+    "paths": "Shell.Windows、Application 接口、Windows.IntegrationTests",
+    "deliverables": [
+      "落实专用串行 STA 和调用追踪，区分写前取消、已发出调用、超时和可确认结束，UI不阻塞。",
+      "定义真实 unknown 的诊断/再次放行条件，与 A 的单实例和 D 的诊断记录衔接；不盲目中断 COM 或释放仍被使用的对象。"
+    ],
+    "acceptance": [
+      "挂起/超时/异常/重入测试不会放行并发写入；新写入只能在能证明前次操作终止且重扫重新确认后进行。",
+      "重启程序不被自动视作安全解锁；需要人工处理时给出准确步骤和当前状态。"
+    ],
+    "requirements": [
+      "FR-07",
+      "NFR-01",
+      "NFR-06"
+    ],
+    "coverageAreas": [
+      "unknown-write-recovery",
+      "sta-timeouts"
+    ],
+    "collaborators": [
+      "A",
+      "D"
+    ],
+    "reviewers": [
+      "D"
+    ],
+    "canStartWithMock": true
+  },
+  {
+    "id": "B-07",
+    "role": "B",
+    "ownerRole": "B",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P0",
+    "milestone": "M3 完整功能集成",
+    "title": "完成跨应用会话恢复与身份/环境边界验证",
+    "dependencies": [
+      "B-03",
+      "B-04",
+      "B-05"
+    ],
+    "paths": "Shell.Windows、Windows.IntegrationTests、支持环境说明",
+    "deliverables": [
+      "使用真实持久身份验证关闭重开后的历史恢复；重名、路径/身份变化、缺失、新占位不猜测。",
+      "明确应用重启、Explorer会话变化和不同显示参数的支持/拒绝边界；恢复全部项目及不可移动项均核查。"
+    ],
+    "acceptance": [
+      "相同支持环境中的历史恢复可用，恢复前备份成功，旧 snapshot itemId 不作为跨会话唯一凭据。",
+      "不支持或身份不明确的场景明确阻断，保留当前桌面；不声称任意DPI/重启均无损恢复。"
+    ],
+    "requirements": [
+      "FR-08",
+      "NFR-01",
+      "NFR-05"
+    ],
+    "coverageAreas": [
+      "cross-session-restore",
+      "identity"
+    ],
+    "collaborators": [
+      "D",
+      "A"
+    ],
+    "reviewers": [
+      "D"
+    ],
+    "canStartWithMock": true
+  },
+  {
+    "id": "C-03",
+    "role": "C",
+    "priority": "P1",
+    "milestone": "M3 完整功能集成",
+    "title": "实现自定义区域、类别次序与锁定模板",
+    "dependencies": [
+      "C-02"
+    ],
+    "paths": "src/SmartDesktop.Planning、tests/SmartDesktop.Planning.Tests",
+    "deliverables": [
+      "实现显式矩形、类别次序、锁定项和 Native/Zones 新布局规划。",
+      "与 A/D 对接模板，修改布局必须重新确认；不增加 B2 容器或壁纸理解。"
+    ],
+    "acceptance": [
+      "T03/T04 的区域/容量/锁定负例完整，坐标与区域不冲突。",
+      "完整版本须完成自定义布局与锁定，不能因为基础闭环可演示就省略；AI/P2另列可选任务。"
+    ],
+    "track": "product",
+    "ownerRole": "C",
+    "collaborators": [
+      "A",
+      "D"
+    ],
+    "reviewers": [
+      "A"
+    ],
+    "requirements": [
+      "FR-04",
+      "FR-09"
+    ],
+    "coverageAreas": [
+      "custom-templates",
+      "locks"
+    ],
+    "canStartWithMock": true,
+    "requiredForProduct": true
+  },
+  {
+    "id": "C-04",
+    "role": "C",
+    "ownerRole": "C",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P0",
+    "milestone": "M3 完整功能集成",
+    "title": "完成用户规则与人工覆盖的跨会话语义",
+    "dependencies": [
+      "CON-01",
+      "C-01"
+    ],
+    "paths": "Planning、Planning.Tests",
+    "deliverables": [
+      "实现精确/关键词/扩展名规则校验、优先级与来源解释；人工指定不会被默认建议改回。",
+      "将持久人工覆盖与唯一身份复核关联，缺键/重复键保守处理，与 D 的存储协议衔接。"
+    ],
+    "acceptance": [
+      "新增、编辑、撤销和跨会话重载规则均有效，冲突可解释且人工优先。",
+      "用多个图标集和同名不同身份负例验证，不靠演示名称硬编码；离线可完整工作。"
+    ],
+    "requirements": [
+      "FR-02",
+      "FR-12"
+    ],
+    "coverageAreas": [
+      "persistent-rules",
+      "manual-classification"
+    ],
+    "collaborators": [
+      "A",
+      "D"
+    ],
+    "reviewers": [
+      "A"
+    ],
+    "canStartWithMock": true
+  },
+  {
+    "id": "C-05",
+    "role": "C",
+    "ownerRole": "C",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P0",
+    "milestone": "M3 完整功能集成",
+    "title": "完善布局通用性、确定性和极端输入约束",
+    "dependencies": [
+      "C-02",
+      "C-03"
+    ],
+    "paths": "Planning、Planning.Tests",
+    "deliverables": [
+      "覆盖稀疏/满网格、多个固定项、未分类、区域空缺/重叠/越界、容量不足及稳定排序。",
+      "固定候选枚举/评分和文化无关排序，评估100图标输入，避免组合爆炸和整数边界问题。"
+    ],
+    "acceptance": [
+      "相同语义输入可复算，所有项恰好一个合法目标，锁定/不支持/未知项占位不被覆盖。",
+      "多组独立数据、随机边界/性质测试与固定夹具通过，不能通过改黄金答案掩盖错误。"
+    ],
+    "requirements": [
+      "FR-03",
+      "FR-04",
+      "FR-09",
+      "NFR-02"
+    ],
+    "coverageAreas": [
+      "planner-generalization"
+    ],
+    "collaborators": [
+      "B"
+    ],
+    "reviewers": [
+      "A"
+    ],
+    "canStartWithMock": true
+  },
+  {
+    "id": "C-06",
+    "role": "C",
+    "ownerRole": "C",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P0",
+    "milestone": "M3 完整功能集成",
+    "title": "完成布局差异、移动数量和阻断原因的准确输出",
+    "dependencies": [
+      "C-02",
+      "C-03",
+      "CON-01"
+    ],
+    "paths": "Planning/Contracts 的已批准边界、Planning.Tests",
+    "deliverables": [
+      "为预览提供真实来源/目标差异、实际移动项数、保留项、类别/区域冲突与不足容量的可读解释。",
+      "所有说明从实际计划推导，明确零移动、锁定未动、原生布局与视觉状态的区别。"
+    ],
+    "acceptance": [
+      "预览摘要、逐项目标和实际计划一致，锁定不移动项目不计入移动数量。",
+      "blocked 能指出需要修改的条件，诊断不依赖不确定 AI 文本；摘要仍由共同规范生成。"
+    ],
+    "requirements": [
+      "FR-03",
+      "FR-05",
+      "NFR-02",
+      "NFR-06"
+    ],
+    "coverageAreas": [
+      "plan-diff-and-reasons"
+    ],
+    "collaborators": [
+      "A"
+    ],
+    "reviewers": [
+      "A"
+    ],
+    "canStartWithMock": true
+  },
+  {
+    "id": "D-03",
+    "role": "D",
+    "priority": "P1",
+    "milestone": "M3 完整功能集成",
+    "title": "验证 Zones B1 视觉原型与 G3",
+    "dependencies": [],
+    "paths": "src/SmartDesktop.Zones、tests/SmartDesktop.Windows.IntegrationTests",
+    "deliverables": [
+      "只操作自有视觉背景，图标仍由 Explorer 管理。实现幂等显隐和资源释放。",
+      "按G3测试输入、Win+D/Alt+Tab/全屏、Explorer/DPI及反复显隐，失败隐藏。"
+    ],
+    "acceptance": [
+      "G3-01/02/03 全部真实记录后才能称支持真实Zones，T14不调用Shell写入。",
+      "失败必须隐藏并记录缺陷；完整双模式验收须修复后通过 G3，Native 降级不能冒充完整双模式已完成。"
+    ],
+    "track": "product",
+    "ownerRole": "D",
+    "collaborators": [
+      "A",
+      "B"
+    ],
+    "reviewers": [
+      "B"
+    ],
+    "requirements": [
+      "FR-10",
+      "FR-11",
+      "NFR-04"
+    ],
+    "coverageAreas": [
+      "zones-probe"
+    ],
+    "canStartWithMock": true,
+    "requiredForProduct": true
+  },
+  {
+    "id": "D-04",
+    "role": "D",
+    "ownerRole": "D",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P0",
+    "milestone": "M3 完整功能集成",
+    "title": "实现设置、用户规则和人工覆盖的持久化",
+    "dependencies": [
+      "CON-01",
+      "D-01"
+    ],
+    "paths": "Storage、Storage.Tests",
+    "deliverables": [
+      "实现 settings.json、用户规则和身份绑定覆盖的版本化读写，允许注入测试根路径。",
+      "安全提交/复读、默认值/迁移策略、损坏/只读/磁盘满错误明确返回；不持久化临时itemId作为唯一身份。"
+    ],
+    "acceptance": [
+      "关闭重开后数据保留，保存失败不显示已保存；坏设置不污染快照或触发写桌面。",
+      "仅存必要元数据，AI默认关闭，不自动写系统启动项或更改桌面系统设置。"
+    ],
+    "requirements": [
+      "FR-02",
+      "FR-12",
+      "NFR-05"
+    ],
+    "coverageAreas": [
+      "durable-settings",
+      "persistent-rules"
+    ],
+    "collaborators": [
+      "A",
+      "C"
+    ],
+    "reviewers": [
+      "B"
+    ],
+    "canStartWithMock": true
+  },
+  {
+    "id": "D-05",
+    "role": "D",
+    "ownerRole": "D",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P0",
+    "milestone": "M3 完整功能集成",
+    "title": "实现本地诊断日志、traceId关联与脱敏轮转",
+    "dependencies": [
+      "CON-01"
+    ],
+    "paths": "Storage 或独立公共诊断实现、相关测试",
+    "deliverables": [
+      "实现统一 traceId、状态/错误码和必要最小字段的日志，覆盖扫描/保存/执行/恢复/视觉链。",
+      "限制日志大小并轮转，日志清理不碰快照；诊断导出由用户显式触发并先脱敏。"
+    ],
+    "acceptance": [
+      "故障可按 traceId 追踪，默认无完整文件路径、文件正文、模型密钥或个人桌面清单泄漏。",
+      "日志目录只读/满盘不会冒充业务成功或导致未备份写入；轮转与快照保留有负例。"
+    ],
+    "requirements": [
+      "NFR-03",
+      "NFR-05",
+      "NFR-06"
+    ],
+    "coverageAreas": [
+      "diagnostics",
+      "privacy"
+    ],
+    "collaborators": [
+      "A",
+      "B"
+    ],
+    "reviewers": [
+      "B"
+    ],
+    "canStartWithMock": true
+  },
+  {
+    "id": "D-06",
+    "role": "D",
+    "ownerRole": "D",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P1",
+    "milestone": "M3 完整功能集成",
+    "title": "完成真实 Zones 的长期生命周期和环境变化降级",
+    "dependencies": [
+      "D-03",
+      "B-04"
+    ],
+    "paths": "Zones、Windows.IntegrationTests",
+    "deliverables": [
+      "将最小 G3 原型完善为可集成视觉层，处理自有窗口层级、标题可见性、重入、Dispose和事件解除。",
+      "Explorer/DPI/锁屏/全屏等变化时安全隐藏/重新验证，不自动抢层级或重启Explorer。"
+    ],
+    "acceptance": [
+      "100次显隐及退出后无残留窗口/订阅，桌面原生点击/拖拽/快捷键不受影响。",
+      "Show失败保持隐藏，复用过期区域被拒绝；不能通过重排图标补救纯视觉故障。"
+    ],
+    "requirements": [
+      "FR-10",
+      "FR-11",
+      "NFR-04"
+    ],
+    "coverageAreas": [
+      "zones-lifecycle",
+      "resource-release"
+    ],
+    "collaborators": [
+      "A",
+      "B"
+    ],
+    "reviewers": [
+      "B"
+    ],
+    "canStartWithMock": true
+  },
+  {
+    "id": "D-07",
+    "role": "D",
+    "ownerRole": "D",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P0",
+    "milestone": "M3 完整功能集成",
+    "title": "完成历史快照的显式删除、保留与磁盘异常处理",
+    "dependencies": [
+      "CON-01",
+      "D-02"
+    ],
+    "paths": "Storage、App 历史界面协作、Storage.Tests",
+    "deliverables": [
+      "提供由用户明确确认的历史记录删除与索引更新，不自动清理可恢复快照。",
+      "核验被删除记录、安全GUID路径、并发读取和部分删除失败；在历史页准确显示状态。"
+    ],
+    "acceptance": [
+      "只删除应用自己的指定快照/索引条目，不影响真实桌面文件或其他快照；取消时零删除。",
+      "大历史量、缺文件/只读/空间不足有可解释行为，恢复前引用不能指向已删除记录。"
+    ],
+    "requirements": [
+      "FR-08",
+      "NFR-03",
+      "NFR-05"
+    ],
+    "coverageAreas": [
+      "snapshot-retention",
+      "history-deletion"
+    ],
+    "collaborators": [
+      "A",
+      "B"
+    ],
+    "reviewers": [
+      "B"
+    ],
+    "canStartWithMock": true
+  },
+  {
+    "id": "D-08",
+    "role": "D",
+    "ownerRole": "D",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P0",
+    "milestone": "M3 完整功能集成",
+    "title": "完成数据版本升级、备份恢复与索引重建",
+    "dependencies": [
+      "D-01",
+      "D-02",
+      "D-04",
+      "D-07"
+    ],
+    "paths": "Storage、Storage.Tests、数据升级说明",
+    "deliverables": [
+      "对实际支持的 schema 定义迁移、保留旧备份和失败回退，未知版本只读拒绝且不覆盖。",
+      "验证中断写入、坏索引、孤立临时文件、重新启动和应用目录替换后的数据一致性。"
+    ],
+    "acceptance": [
+      "已保存有效快照可重新发现和校验，索引重建不把坏记录变成可恢复对象。",
+      "升级失败保留原数据，回退步骤可复现；不承诺不存在定义的任意旧版本兼容。"
+    ],
+    "requirements": [
+      "FR-06",
+      "FR-08",
+      "NFR-05"
+    ],
+    "coverageAreas": [
+      "data-migration",
+      "rollback"
+    ],
+    "collaborators": [
+      "B"
+    ],
+    "reviewers": [
+      "B"
+    ],
+    "canStartWithMock": true
+  },
+  {
+    "id": "INT-02",
+    "role": "A",
+    "ownerRole": "A",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P0",
+    "milestone": "M3 完整功能集成",
+    "title": "集成全部产品功能：规则/模板/锁定/设置/Zones",
+    "dependencies": [
+      "INT-01",
+      "A-04",
+      "A-05",
+      "A-06",
+      "A-07",
+      "A-08",
+      "B-04",
+      "B-05",
+      "B-06",
+      "B-07",
+      "C-04",
+      "C-05",
+      "C-06",
+      "D-04",
+      "D-05",
+      "D-06",
+      "D-07",
+      "D-08"
+    ],
+    "paths": "App 组合根、Application、跨模块集成测试",
+    "deliverables": [
+      "把全部真实适配器连成完整 P0+P1 工具，设置/用户规则/自定义模板/锁定与历史一致工作。",
+      "验证 Native、Zones、视觉显隐、恢复、退出和重开全链路，清除功能占位入口。"
+    ],
+    "acceptance": [
+      "FR-01–FR-12 都能在实际产品入口使用或按已验证支持条件明确拒绝；无静默Mock替代。",
+      "P0早期闭环通过不能代替本卡；四人按共同接口联调，有端到端证据。"
+    ],
+    "requirements": [
+      "FR-01",
+      "FR-02",
+      "FR-03",
+      "FR-04",
+      "FR-05",
+      "FR-06",
+      "FR-07",
+      "FR-08",
+      "FR-09",
+      "FR-10",
+      "FR-11",
+      "FR-12"
+    ],
+    "coverageAreas": [
+      "full-integration"
+    ],
+    "collaborators": [
+      "B",
+      "C",
+      "D"
+    ],
+    "reviewers": [
+      "B",
+      "D"
+    ],
+    "canStartWithMock": true
+  },
+  {
+    "id": "INT-03",
+    "role": "A",
+    "ownerRole": "A",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P0",
+    "milestone": "M3 完整功能集成",
+    "title": "完成生产启动配置并分离开发 Mock 模式",
+    "dependencies": [
+      "INT-02"
+    ],
+    "paths": "App 启动/组合根、启动集成测试",
+    "deliverables": [
+      "交付构建默认走真实适配器；开发 Mock 明确开关、标识与合成数据，运行时不静默回退成功。",
+      "首次启动只读检查支持环境、存储与能力，缺依赖/未支持环境清楚报错；AI默认关闭且不后台整理。"
+    ],
+    "acceptance": [
+      "普通用户不需修改代码或加开发参数即可启动真实产品；未实现适配器不能出现在宣称可交付的路径。",
+      "保留开发Mock入口以便回归，与生产数据和能力状态明确区分，启动不写桌面。"
+    ],
+    "requirements": [
+      "FR-01",
+      "FR-12",
+      "NFR-01",
+      "NFR-06"
+    ],
+    "coverageAreas": [
+      "production-startup",
+      "offline"
+    ],
+    "collaborators": [
+      "B",
+      "D"
+    ],
+    "reviewers": [
+      "B"
+    ],
+    "canStartWithMock": true
+  },
+  {
+    "id": "INT-04",
+    "role": "B",
+    "ownerRole": "B",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P0",
+    "milestone": "M3 完整功能集成",
+    "title": "验证安装后重启与多会话连续使用的完整闭环",
+    "dependencies": [
+      "INT-03"
+    ],
+    "paths": "Windows.IntegrationTests、App/Storage 联调",
+    "deliverables": [
+      "实际执行整理→退出→重新启动→读取设置/规则/模板/历史→恢复，再次整理与视觉切换。",
+      "验证多实例防护、异常结束后重开、Explorer变化、坏配置和无法判断的旧写入状态。"
+    ],
+    "acceptance": [
+      "数据和行为连续可用，恢复身份严格复核，不依赖进程内缓存或固定夹具。",
+      "重启不丢快照、不误套身份、不未经确认重排；失败能说明状态和可执行下一步。"
+    ],
+    "requirements": [
+      "FR-06",
+      "FR-08",
+      "NFR-01",
+      "NFR-05",
+      "NFR-06"
+    ],
+    "coverageAreas": [
+      "session-continuity"
+    ],
+    "collaborators": [
+      "A",
+      "D"
+    ],
+    "reviewers": [
+      "D"
+    ],
+    "canStartWithMock": true
+  },
+  {
+    "id": "PKG-01",
+    "role": "D",
+    "ownerRole": "D",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P0",
+    "milestone": "M4 候选包与质量验证",
+    "title": "制作 Windows x64 自包含产品候选包",
+    "dependencies": [
+      "INT-04"
+    ],
+    "paths": "发布构建脚本、配置、artifacts 输出",
+    "deliverables": [
+      "提供可重复的 Release 发布命令/脚本，生成包含所需运行时的 Windows x64 便携包，正常用户无需 SDK/IDE。",
+      "写入产品版本、commit、构建配置、默认真实模式和依赖清单；开发样例/密钥/个人数据不进入包。"
+    ],
+    "acceptance": [
+      "从产物而非 dotnet run 启动并完成真实整理/恢复，ZIP/EXE可在新目录运行。",
+      "打包失败返回非零，不能把 Mock 演示包或源码压缩包当产品；不擅自公开发布或购买签名证书。"
+    ],
+    "requirements": [],
+    "coverageAreas": [
+      "self-contained-package"
+    ],
+    "collaborators": [
+      "A"
+    ],
+    "reviewers": [
+      "B"
+    ],
+    "canStartWithMock": false
+  },
+  {
+    "id": "PKG-02",
+    "role": "B",
+    "ownerRole": "B",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P0",
+    "milestone": "M4 候选包与质量验证",
+    "title": "完成无开发环境的部署、卸载和更新回退验证",
+    "dependencies": [
+      "PKG-01",
+      "D-08"
+    ],
+    "paths": "干净 Windows 11 x64 验证、用户部署说明",
+    "deliverables": [
+      "在无 .NET SDK/IDE 的独立测试账号/机器验证解压部署、普通用户权限、中文/空格路径与真实功能。",
+      "验证替换应用版本保留 LocalAppData 数据，卸载仅删除自有应用；清除用户数据须单独明确确认。"
+    ],
+    "acceptance": [
+      "无需组员源代码目录即可运行；需要运行时/权限时已由包解决或明确安装步骤，不以开发机成功替代。",
+      "更新/失败回退后快照与设置仍可核验，卸载不改桌面文件；记录包哈希/环境/结果。"
+    ],
+    "requirements": [
+      "NFR-03",
+      "NFR-05"
+    ],
+    "coverageAreas": [
+      "clean-machine-deployment",
+      "uninstall",
+      "rollback"
+    ],
+    "collaborators": [
+      "A",
+      "D"
+    ],
+    "reviewers": [
+      "C"
+    ],
+    "canStartWithMock": false
+  },
+  {
+    "id": "PKG-03",
+    "role": "D",
+    "ownerRole": "D",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P0",
+    "milestone": "M4 候选包与质量验证",
+    "title": "固化与测试证据一致的最终候选产物",
+    "dependencies": [
+      "PKG-01",
+      "PKG-02",
+      "QA-07"
+    ],
+    "paths": "可重复打包脚本、产物清单、源码标签",
+    "deliverables": [
+      "用已回归的源码生成最终版本，记录源码commit、版本、包SHA-256、构建命令、依赖和支持范围。",
+      "核对最新包与测试证据对应，在干净环境做最终冒烟；变更会使相关验证重新待确认。"
+    ],
+    "acceptance": [
+      "另一位成员能够复现构建和识别相同功能版本，最终交付物无需SDK且默认真实模式。",
+      "产物、测试、用户说明和已知限制一致，无未实施模块或Mock成功路径混入。"
+    ],
+    "requirements": [],
+    "coverageAreas": [
+      "artifact-traceability"
+    ],
+    "collaborators": [
+      "A",
+      "B"
+    ],
+    "reviewers": [
+      "C"
+    ],
+    "canStartWithMock": false
   },
   {
     "id": "QA-02",
-    "role": "Team",
+    "role": "C",
     "priority": "P0",
-    "milestone": "M4 课程交付",
-    "title": "组织真实 3–5 人可用性走查",
+    "milestone": "M4 候选包与质量验证",
+    "title": "在完整候选包上组织真实 3–5 人可用性走查",
     "dependencies": [
-      "INT-01"
+      "PKG-01",
+      "QA-03"
     ],
     "paths": "docs/testing、脱敏UAT记录",
     "deliverables": [
@@ -330,28 +1667,523 @@
     ],
     "acceptance": [
       "UAT-01 有真实记录，AI不代替参与者，不虚构访谈或通过结论。",
-      "与课程要求对齐；若只演示Mock则清楚声明测试对象。"
-    ]
+      "最终验收使用完整真实候选包；Mock 早期试用仅作为补充记录，不能替代产品 UAT。发现的问题进入 QA-07 闭环。"
+    ],
+    "track": "product",
+    "ownerRole": "C",
+    "collaborators": [
+      "A",
+      "D"
+    ],
+    "reviewers": [
+      "B"
+    ],
+    "requirements": [
+      "FR-02",
+      "FR-05",
+      "FR-08"
+    ],
+    "coverageAreas": [
+      "real-uat"
+    ],
+    "canStartWithMock": false,
+    "requiredForProduct": true
+  },
+  {
+    "id": "QA-03",
+    "role": "A",
+    "ownerRole": "A",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P0",
+    "milestone": "M4 候选包与质量验证",
+    "title": "执行完整功能与键盘/DPI交互验收",
+    "dependencies": [
+      "PKG-01",
+      "A-07"
+    ],
+    "paths": "App/Windows 集成测试、完整候选包记录",
+    "deliverables": [
+      "用候选包逐项走 FR-01–FR-12、七页面和两模式，包含自定义/锁定/规则/设置/历史/删除与恢复。",
+      "测试100%/125%DPI、键盘焦点、禁用原因、二次确认、部分成功和未知结果；逐项记录通过/失败。"
+    ],
+    "acceptance": [
+      "真实功能没有占位、假成功或不可达入口，所有关键动作可由普通用户完成。",
+      "缺陷关联代码位置与复现步骤，进入 QA-07 修复回归；G1/G2/G3 的真实证据齐全。"
+    ],
+    "requirements": [
+      "FR-01",
+      "FR-02",
+      "FR-03",
+      "FR-04",
+      "FR-05",
+      "FR-06",
+      "FR-07",
+      "FR-08",
+      "FR-09",
+      "FR-10",
+      "FR-11",
+      "FR-12"
+    ],
+    "coverageAreas": [
+      "full-functional-test",
+      "keyboard-accessibility"
+    ],
+    "collaborators": [
+      "B",
+      "C",
+      "D"
+    ],
+    "reviewers": [
+      "C"
+    ],
+    "canStartWithMock": false
+  },
+  {
+    "id": "QA-04",
+    "role": "C",
+    "ownerRole": "C",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P0",
+    "milestone": "M4 候选包与质量验证",
+    "title": "实测并修复扫描、规划和资源性能问题",
+    "dependencies": [
+      "PKG-01",
+      "C-05",
+      "B-04"
+    ],
+    "paths": "性能测试输入、测量脚本、候选包记录",
+    "deliverables": [
+      "实测80图标扫描与100图标规划，参考 V2.0 的≤5秒/≤1秒建议目标，记录设备、数据和统计。",
+      "检查Idle扫描频率、UI阻塞、CPU/内存及开关Zones后资源；问题定位并由归属成员修复。"
+    ],
+    "acceptance": [
+      "有真实可复现性能结果，无未解决的明显卡死/高频空转；目标调整需说明环境与理由并经组内确认。",
+      "算法/扫描改动后进行相关功能回归，不通过减少图标或隐藏异常制造达标。"
+    ],
+    "requirements": [],
+    "coverageAreas": [
+      "performance"
+    ],
+    "collaborators": [
+      "A",
+      "B",
+      "D"
+    ],
+    "reviewers": [
+      "B"
+    ],
+    "canStartWithMock": false
+  },
+  {
+    "id": "QA-05",
+    "role": "B",
+    "ownerRole": "B",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P0",
+    "milestone": "M4 候选包与质量验证",
+    "title": "审计离线、隐私、文件边界与零写入阻断",
+    "dependencies": [
+      "PKG-01",
+      "D-05"
+    ],
+    "paths": "源码审查、故障注入、候选包",
+    "deliverables": [
+      "核验关闭AI无桌面元数据外发、日志脱敏、配置路径边界、普通权限和无文件移动/删除行为。",
+      "对取消、过期、伪审批、保存/复读失败、环境变化、unknown重入进行系统级回归。"
+    ],
+    "acceptance": [
+      "NFR-01/03/05 和离线能力有证据，真实位置写入只来自受控确认链。",
+      "无密钥/个人数据入包，历史删除只作用于应用快照，不清理用户桌面；问题进入QA-07。"
+    ],
+    "requirements": [
+      "FR-12",
+      "NFR-01",
+      "NFR-03",
+      "NFR-05"
+    ],
+    "coverageAreas": [
+      "privacy",
+      "offline",
+      "safety-audit"
+    ],
+    "collaborators": [
+      "A",
+      "D"
+    ],
+    "reviewers": [
+      "C"
+    ],
+    "canStartWithMock": false
+  },
+  {
+    "id": "QA-06",
+    "role": "D",
+    "ownerRole": "D",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P0",
+    "milestone": "M4 候选包与质量验证",
+    "title": "完成长时间运行、资源释放和故障恢复验证",
+    "dependencies": [
+      "PKG-01",
+      "A-08",
+      "B-06",
+      "D-06"
+    ],
+    "paths": "Windows 集成/资源观察、候选包",
+    "deliverables": [
+      "至少进行2小时闲置观察及100次预览/取消/视觉显隐循环，记录自有窗口、订阅、句柄与内存趋势。",
+      "覆盖断开可选网络、存储只读/满盘、坏索引、Explorer变化和退出/重开；只在隔离环境进行。"
+    ],
+    "acceptance": [
+      "无未解决的持续资源增长、残留覆盖/焦点干扰、崩溃或数据丢失；实际持续时间和负载明确。",
+      "不把2小时结果夸大为全天兼容，不自动重排或重启Explorer；缺陷进入QA-07。"
+    ],
+    "requirements": [
+      "NFR-04",
+      "NFR-05",
+      "NFR-06"
+    ],
+    "coverageAreas": [
+      "stability-soak",
+      "resource-release"
+    ],
+    "collaborators": [
+      "A",
+      "B"
+    ],
+    "reviewers": [
+      "B"
+    ],
+    "canStartWithMock": false
+  },
+  {
+    "id": "QA-07",
+    "role": "C",
+    "ownerRole": "C",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P0",
+    "milestone": "M4 候选包与质量验证",
+    "title": "关闭产品阻断缺陷并完成修复回归",
+    "dependencies": [
+      "QA-01",
+      "QA-02",
+      "QA-03",
+      "QA-04",
+      "QA-05",
+      "QA-06",
+      "PKG-02"
+    ],
+    "paths": "缺陷Issues、对应实现/测试、验收记录",
+    "deliverables": [
+      "汇总全部功能、UAT、性能、隐私、稳定性、部署问题，按模块指定修复负责人和严重度。",
+      "修复后用新候选包复测受影响场景，更新版本/commit/哈希；旧包通过结果不能直接沿用到新包。"
+    ],
+    "acceptance": [
+      "阻断和高严重度未解决缺陷为0；其余已知限制逐项记录并真实评审，不以演示路径绕过问题。",
+      "每项修复有代码/测试/结果关联，功能回退与未验证项准确，候选包可进入最终固化。"
+    ],
+    "requirements": [],
+    "coverageAreas": [
+      "defect-closure"
+    ],
+    "collaborators": [
+      "A",
+      "B",
+      "D"
+    ],
+    "reviewers": [
+      "A"
+    ],
+    "canStartWithMock": false
+  },
+  {
+    "id": "ACC-01",
+    "role": "A",
+    "ownerRole": "A",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P0",
+    "milestone": "M5 完整产品验收",
+    "title": "验收完整可用桌面整理产品后才允许课程交付",
+    "dependencies": [
+      "TEAM-01",
+      "TEAM-03",
+      "INT-04",
+      "PKG-03"
+    ],
+    "paths": "完整产品验收记录、最终候选包",
+    "deliverables": [
+      "由A组织B/C/D核对 P0+P1 全功能、G1/G2/G3、历史/跨会话、持久设置、性能/稳定性、隐私和干净环境部署。",
+      "以最终包版本/commit/哈希验收，不以Issues已关闭、Mock绿灯或课堂演示代替真实可用性。"
+    ],
+    "acceptance": [
+      "所有必需产品任务有真实证据和他人评审，FR-01–FR-12/NFR-01–NFR-06覆盖，未解决阻断缺陷为0。",
+      "完整双模式必须G3通过；若依设计降级Native，必须单独明确变更范围/限制，不能仍宣称本完整双模式目标已达成。",
+      "验收人、日期、支持环境和包哈希真实记录；通过前REL课程交付/演示不得作为项目完成结论。"
+    ],
+    "requirements": [
+      "FR-01",
+      "FR-02",
+      "FR-03",
+      "FR-04",
+      "FR-05",
+      "FR-06",
+      "FR-07",
+      "FR-08",
+      "FR-09",
+      "FR-10",
+      "FR-11",
+      "FR-12",
+      "NFR-01",
+      "NFR-02",
+      "NFR-03",
+      "NFR-04",
+      "NFR-05",
+      "NFR-06"
+    ],
+    "coverageAreas": [
+      "complete-product-acceptance"
+    ],
+    "collaborators": [
+      "B",
+      "C",
+      "D"
+    ],
+    "reviewers": [
+      "B",
+      "C",
+      "D"
+    ],
+    "canStartWithMock": false
   },
   {
     "id": "REL-01",
-    "role": "Team",
+    "role": "A",
     "priority": "P0",
-    "milestone": "M4 课程交付",
-    "title": "整理课程交付、运行说明与演示",
+    "milestone": "M6 交付与演示",
+    "title": "产品验收后整理课程报告与用户交付文档",
     "dependencies": [
       "TEAM-02",
-      "QA-01",
-      "QA-02"
+      "ACC-01"
     ],
     "paths": "docs、课程要求的最终材料",
     "deliverables": [
-      "按老师实际要求整理需求/设计、源码、测试/缺陷、部署运行、演示和报告/PPT。",
-      "记录版本、功能范围、限制、回退与问卷口径，保留可追溯代码与证据。"
+      "ACC-01 通过后，按老师实际要求整理需求/设计、源码说明、真实测试/缺陷报告、用户手册和部署/卸载/回退说明。",
+      "报告引用已验收包的版本、commit、SHA-256 与真实支持范围；问卷保留29份真实口径。"
     ],
     "acceptance": [
       "在另一台组员电脑复现运行，材料中的功能状态与实际一致。",
       "29份真实与71份模拟分开，未完成能力不写成已验收；不擅自发布公开产品。"
-    ]
+    ],
+    "track": "course",
+    "ownerRole": "A",
+    "collaborators": [
+      "C",
+      "D"
+    ],
+    "reviewers": [
+      "B"
+    ],
+    "requirements": [],
+    "coverageAreas": [
+      "course-docs"
+    ],
+    "canStartWithMock": false,
+    "requiredForProduct": false
+  },
+  {
+    "id": "REL-02",
+    "role": "C",
+    "ownerRole": "C",
+    "track": "course",
+    "requiredForProduct": false,
+    "priority": "P0",
+    "milestone": "M6 交付与演示",
+    "title": "在已验收产品上制作演示与答辩材料",
+    "dependencies": [
+      "ACC-01",
+      "REL-01"
+    ],
+    "paths": "演示脚本、脱敏测试桌面、录屏/PPT",
+    "deliverables": [
+      "用已验收真实产品演示扫描、人工修正、自定义/锁定、Native/Zones、快照恢复及一个安全拒绝场景。",
+      "准备真实技术结果、限制和分工说明，演示失败有可验证的备用证据，不伪造结果。"
+    ],
+    "acceptance": [
+      "演示使用的包与ACC-01一致，不用Mock录屏冒充生产能力；真实问卷与模拟分开。",
+      "答辩材料在产品通过后定稿，不以完成PPT代替修复软件缺陷。"
+    ],
+    "requirements": [],
+    "coverageAreas": [
+      "course-demo"
+    ],
+    "collaborators": [
+      "A",
+      "B",
+      "D"
+    ],
+    "reviewers": [
+      "A"
+    ],
+    "canStartWithMock": false
+  },
+  {
+    "id": "REL-03",
+    "role": "A",
+    "ownerRole": "A",
+    "track": "course",
+    "requiredForProduct": false,
+    "priority": "P0",
+    "milestone": "M6 交付与演示",
+    "title": "完成源码、产物、文档与证据的最终移交",
+    "dependencies": [
+      "ACC-01",
+      "REL-01",
+      "REL-02"
+    ],
+    "paths": "课程提交归档、用户手册、可追溯清单",
+    "deliverables": [
+      "按教师实际要求归档源码commit/标签、已验收包、用户与部署/卸载/回退说明、测试和分工记录。",
+      "由另一位成员检查下载/解压/运行与材料完整性，保留已知限制和版本映射。"
+    ],
+    "acceptance": [
+      "提交清单可逐项核对，教师/接收者可运行产品并定位源码和证据。",
+      "不上传令牌、个人桌面数据或虚构测试；发布范围保持用户授权，不自动公开仓库。"
+    ],
+    "requirements": [],
+    "coverageAreas": [
+      "final-handover"
+    ],
+    "collaborators": [
+      "B",
+      "C",
+      "D"
+    ],
+    "reviewers": [
+      "D"
+    ],
+    "canStartWithMock": false
+  },
+  {
+    "id": "AI-01",
+    "role": "A",
+    "ownerRole": "A",
+    "track": "optional-ai",
+    "requiredForProduct": false,
+    "priority": "P2",
+    "milestone": "M7 AI可选扩展",
+    "title": "可选：设计并实现AI授权、配置和提供方适配边界",
+    "dependencies": [
+      "CON-01",
+      "D-04"
+    ],
+    "paths": "可选AI接口/设置、App授权页、测试",
+    "deliverables": [
+      "定义明确开关、最小发送字段、独立知情确认、凭据安全存放和取消/超时/离线回退。",
+      "提供可替换Provider和测试响应，不要求自主Agent系统命令，不擅自使用付费模型或发送真实数据。"
+    ],
+    "acceptance": [
+      "默认关闭且不影响完整规则产品验收，拒绝授权时零请求，密钥不进仓库/日志。",
+      "实际提供方/费用/外发数据需已有明确授权，未接真实服务可保留明确未完成状态。"
+    ],
+    "requirements": [
+      "FR-12"
+    ],
+    "coverageAreas": [
+      "optional-ai-consent"
+    ],
+    "collaborators": [
+      "C",
+      "D"
+    ],
+    "reviewers": [
+      "B"
+    ],
+    "canStartWithMock": true
+  },
+  {
+    "id": "AI-02",
+    "role": "C",
+    "ownerRole": "C",
+    "track": "optional-ai",
+    "requiredForProduct": false,
+    "priority": "P2",
+    "milestone": "M7 AI可选扩展",
+    "title": "可选：实现结构化AI分类建议与离线降级",
+    "dependencies": [
+      "AI-01",
+      "C-04"
+    ],
+    "paths": "Planning可选适配、App建议确认、测试",
+    "deliverables": [
+      "AI仅返回受校验类别/理由/置信信息，未知/非法/超时结果回退规则或人工。",
+      "不覆盖manual/userRule/builtinRule优先级，未确认建议不当成人工指定，不直接写位置。"
+    ],
+    "acceptance": [
+      "有结构化校验、提示注入/非法输出和无网络负例，规则全流程不依赖AI。",
+      "只有用户允许的数据字段外发，UI标明建议来源，未确认建议不会自动执行。"
+    ],
+    "requirements": [
+      "FR-02",
+      "FR-12"
+    ],
+    "coverageAreas": [
+      "optional-ai-classification"
+    ],
+    "collaborators": [
+      "A",
+      "D"
+    ],
+    "reviewers": [
+      "B"
+    ],
+    "canStartWithMock": true
+  },
+  {
+    "id": "AI-03",
+    "role": "C",
+    "ownerRole": "C",
+    "track": "optional-ai",
+    "requiredForProduct": false,
+    "priority": "P2",
+    "milestone": "M7 AI可选扩展",
+    "title": "可选：自然语言转布局参数并进入普通预览确认链",
+    "dependencies": [
+      "AI-01",
+      "C-03",
+      "C-06",
+      "A-04"
+    ],
+    "paths": "Planning参数解析、App输入与预览、测试",
+    "deliverables": [
+      "将自然语言转受限类别次序/区域偏好/锁定等参数，仍由确定性规划器校验和生成计划。",
+      "非法参数、容量冲突、模型命令/像素坐标注入明确拒绝；允许人工修改后重新预览。"
+    ],
+    "acceptance": [
+      "请求不直接执行任何系统命令、文件操作或位置写入；按正常新计划重新确认、备份、校验。",
+      "关AI/断网仍可用模板完成全部整理，未授权真实模型调用时只用合成测试响应。"
+    ],
+    "requirements": [
+      "FR-05",
+      "FR-09",
+      "FR-12",
+      "NFR-01",
+      "NFR-03"
+    ],
+    "coverageAreas": [
+      "optional-natural-language"
+    ],
+    "collaborators": [
+      "A"
+    ],
+    "reviewers": [
+      "B"
+    ],
+    "canStartWithMock": true
   }
 ]

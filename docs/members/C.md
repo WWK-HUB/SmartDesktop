@@ -1,16 +1,32 @@
-# C 分类与确定性布局
+# C 完整开发责任
 
-先读 V2.0 第 3/6/9/10 章、CONTRACTS 和 ADR-0001。
-生产 RuleBasedPlanner 当前返回未实现；MockPlanner 只回放已知夹具，不是你的算法成果。
+先读根/模块AGENTS、CONTRACTS、ADR-0001/0002、PLAN和当前Issue。
 
-- C-01：规则分类，manual > userRule > builtinRule > ai > unclassified，返回 reason/source，未知项保留原位，离线可用。
-- C-02：实现预设矩形布局与可复算候选规则；锁定、不支持、未分类项占位；所有项目恰好一个目标；冲突/容量不足/越界阻断。完成 T01–T06 的真实算法测试。
-- C-03：完成 P1 自定义矩形区域、类别次序与锁定约束；新 Zones 模板仍需新预览确认。AI/自然语言不在这一轮必交范围。
+在Planning实现通用离线规则与确定性布局，人工优先、固定/未知项占位、矩形区域和锁定冲突均可解释。不能硬编码黄金夹具输出冒充算法。
 
-使用 fixtures 的 12×8/8图标输入、预期目标和 digest 作为公共对照，但还必须写自己的负例与多组数据。
-不能把预期表硬编码进 RuleBasedPlanner 以通过测试。相同输入坐标相同，planId 可不同。
-不调用 Windows API、网络、系统命令或文件操作，不直接操作 D 的窗口。
-输出通过 PlanGuard 校验，再按 ContractJson.Seal 生成摘要；C 还需自己校验类别区域和 unknown 项等语义。
+日常测试：Planning.Tests。另主责完整包的性能、真人UAT与缺陷闭环；AI-02/03为P2可选，真实调用需要已有明确授权。
 
-模块测试：`dotnet test tests/SmartDesktop.Planning.Tests`；提交前全仓 verify。
-与 A 协商人工修改字段流，与 D 协商模板持久化，先在共同 Contracts 内处理。
+## 主责任务
+
+| 任务 | 类型 / 阶段 | 协作 | 审查 |
+|---|---|---|---|
+| [C-01 实现离线规则分类和人工优先级](https://github.com/WWK-HUB/SmartDesktop/issues/10) | 必需产品 / M1 基础模块开发 | A | A |
+| [C-02 实现确定性矩形布局与阻断规则](https://github.com/WWK-HUB/SmartDesktop/issues/11) | 必需产品 / M1 基础模块开发 | B | A |
+| [C-03 实现自定义区域、类别次序与锁定模板](https://github.com/WWK-HUB/SmartDesktop/issues/12) | 必需产品 / M3 完整功能集成 | A,D | A |
+| [C-04 完成用户规则与人工覆盖的跨会话语义](https://github.com/WWK-HUB/SmartDesktop/issues/30) | 必需产品 / M3 完整功能集成 | A,D | A |
+| [C-05 完善布局通用性、确定性和极端输入约束](https://github.com/WWK-HUB/SmartDesktop/issues/31) | 必需产品 / M3 完整功能集成 | B | A |
+| [C-06 完成布局差异、移动数量和阻断原因的准确输出](https://github.com/WWK-HUB/SmartDesktop/issues/32) | 必需产品 / M3 完整功能集成 | A | A |
+| [QA-02 在完整候选包上组织真实 3–5 人可用性走查](https://github.com/WWK-HUB/SmartDesktop/issues/18) | 必需产品 / M4 候选包与质量验证 | A,D | B |
+| [QA-04 实测并修复扫描、规划和资源性能问题](https://github.com/WWK-HUB/SmartDesktop/issues/45) | 必需产品 / M4 候选包与质量验证 | A,B,D | B |
+| [QA-07 关闭产品阻断缺陷并完成修复回归](https://github.com/WWK-HUB/SmartDesktop/issues/48) | 必需产品 / M4 候选包与质量验证 | A,B,D | A |
+| [REL-02 在已验收产品上制作演示与答辩材料](https://github.com/WWK-HUB/SmartDesktop/issues/50) | 产品之后的交付/演示 / M6 交付与演示 | A,B,D | A |
+| [AI-02 可选：实现结构化AI分类建议与离线降级](https://github.com/WWK-HUB/SmartDesktop/issues/53) | P2可选扩展 / M7 AI可选扩展 | A,D | B |
+| [AI-03 可选：自然语言转布局参数并进入普通预览确认链](https://github.com/WWK-HUB/SmartDesktop/issues/54) | P2可选扩展 / M7 AI可选扩展 | A | B |
+
+## 协作与交接
+
+协作任务：[TEAM-01](https://github.com/WWK-HUB/SmartDesktop/issues/1)、[TEAM-02](https://github.com/WWK-HUB/SmartDesktop/issues/2)、[TEAM-03](https://github.com/WWK-HUB/SmartDesktop/issues/3)、[A-01](https://github.com/WWK-HUB/SmartDesktop/issues/4)、[A-02](https://github.com/WWK-HUB/SmartDesktop/issues/5)、[CON-01](https://github.com/WWK-HUB/SmartDesktop/issues/20)、[D-02](https://github.com/WWK-HUB/SmartDesktop/issues/14)、[INT-01](https://github.com/WWK-HUB/SmartDesktop/issues/16)、[QA-01](https://github.com/WWK-HUB/SmartDesktop/issues/17)、[A-04](https://github.com/WWK-HUB/SmartDesktop/issues/21)、[A-05](https://github.com/WWK-HUB/SmartDesktop/issues/22)、[A-07](https://github.com/WWK-HUB/SmartDesktop/issues/24)、[B-05](https://github.com/WWK-HUB/SmartDesktop/issues/27)、[D-04](https://github.com/WWK-HUB/SmartDesktop/issues/33)、[INT-02](https://github.com/WWK-HUB/SmartDesktop/issues/38)、[QA-03](https://github.com/WWK-HUB/SmartDesktop/issues/44)、[ACC-01](https://github.com/WWK-HUB/SmartDesktop/issues/49)、[REL-01](https://github.com/WWK-HUB/SmartDesktop/issues/19)、[REL-03](https://github.com/WWK-HUB/SmartDesktop/issues/51)、[AI-01](https://github.com/WWK-HUB/SmartDesktop/issues/52)。
+
+每张Issue有具体产出/依赖/完成条件。可用Mock先做独立部分，最终关闭时满足真实依赖。
+提交前全仓verify，更新handoff，说明是否Mock/实机/候选包证据，不代签真人测试。
+接口或其他成员归属目录变动先协作，不绕过CON-01。完整版本必须通过ACC-01后再交付演示。

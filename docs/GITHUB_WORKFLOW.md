@@ -17,8 +17,9 @@ GitHub 的私有仓库分支保护受账号套餐限制，见[官方说明](http
 如果界面或 API 提示不支持：保留仓库私有，由组长手动核对上述条件后合并；不要为启用保护自动公开仓库或升级付费。
 这时“手工约定”不能标记成“已由 GitHub 强制保护”。实际结果记录在 PREPARATION_REPORT。
 
-本次初始化已完成仓库、标签、里程碑和 19 个 Issue。`scripts/publish-task-issues.ps1` 是组长可选的幂等维护工具，
-依赖已登录的 GitHub CLI；普通组员无需安装它，也不需要重复创建这些任务。
+当前清单为54项，覆盖完整产品开发与验收，再到课程交付/演示；原19个Issue保留编号并修订，新增35项。
+组长维护任务时先改task-cards.json并运行validate-backlog；scripts/sync-backlog.ps1默认只预览，加-Apply才修改远端。
+publish-task-issues.ps1为兼容入口。同步工具依赖已登录GitHub CLI，普通组员无需安装，也无需重复创建任务。
 
 ## 每个任务的完整步骤
 

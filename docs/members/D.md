@@ -1,16 +1,31 @@
-# D 持久化与 Zones
+# D 完整开发责任
 
-先读 V2.0 第 3/7/8/9/10 章、CONTRACTS、ADR-0001、testing/G1-G3。
-JsonStore 和 WindowsZonesOverlay 当前未实现；MockStore 仅在内存保存，MockZones 不创建窗口。
+先读根/模块AGENTS、CONTRACTS、ADR-0001/0002、PLAN和当前Issue。
 
-- D-01：实现 JSON 快照 Save/Load、校验/大小/版本限制、临时文件写入/提交、保存后复读；先在隔离临时目录测试。对应 T11/T12/T13。
-- D-02：快照历史索引、坏记录状态、索引恢复、模板 Save/List/Load；坏 JSON 不可变成空的可恢复布局。与 B 配合 SnapshotRef 核验。
-- D-03：独立 G3 原型。只画不影响输入的分区背景，不接管 Windows 图标；失败隐藏并返回 ZONES_UNAVAILABLE。对应 T14/G3 全部项目。
+在Storage/Zones优先完成可靠快照/索引/模板，再完成设置/规则保存、诊断日志、显式历史删除、升级回退与真实视觉层。不能只交最小原型。
 
-生产数据路径按 V2.0 为 LocalAppData/SmartDesktop；开发测试必须注入临时根路径，避免污染已有数据。
-日志不保存完整敏感路径；历史快照只能由用户显式删除。GUID 文件名，不直接拼用户标题。
-Show/Hide 幂等，Dispose 释放自有窗口/事件订阅；不抢焦点，不全局置顶，不重启 Explorer 补救。
-G3 失败不拖住 Native 交付；存储是 P0，真实视觉分区是 P1。
+日常测试：Storage.Tests；Zones使用Windows集成与G3记录。测试注入临时根目录。另主责自包含包和产物固化，G3失败应隐藏并修复，不把Native中间结果冒充完整双模式。
 
-模块测试：`dotnet test tests/SmartDesktop.Storage.Tests`；G3 使用 Windows.IntegrationTests 和手动证据。
-提交前全仓 verify；不要把内存替身校验当成 fsync、替换原子性或真实输入兼容性证据。
+## 主责任务
+
+| 任务 | 类型 / 阶段 | 协作 | 审查 |
+|---|---|---|---|
+| [D-01 实现可核验的 JSON 快照存储](https://github.com/WWK-HUB/SmartDesktop/issues/13) | 必需产品 / M1 基础模块开发 | B | B |
+| [D-02 实现快照历史、索引与模板接口](https://github.com/WWK-HUB/SmartDesktop/issues/14) | 必需产品 / M1 基础模块开发 | A,B,C | B |
+| [D-03 验证 Zones B1 视觉原型与 G3](https://github.com/WWK-HUB/SmartDesktop/issues/15) | 必需产品 / M3 完整功能集成 | A,B | B |
+| [D-04 实现设置、用户规则和人工覆盖的持久化](https://github.com/WWK-HUB/SmartDesktop/issues/33) | 必需产品 / M3 完整功能集成 | A,C | B |
+| [D-05 实现本地诊断日志、traceId关联与脱敏轮转](https://github.com/WWK-HUB/SmartDesktop/issues/34) | 必需产品 / M3 完整功能集成 | A,B | B |
+| [D-06 完成真实 Zones 的长期生命周期和环境变化降级](https://github.com/WWK-HUB/SmartDesktop/issues/35) | 必需产品 / M3 完整功能集成 | A,B | B |
+| [D-07 完成历史快照的显式删除、保留与磁盘异常处理](https://github.com/WWK-HUB/SmartDesktop/issues/36) | 必需产品 / M3 完整功能集成 | A,B | B |
+| [D-08 完成数据版本升级、备份恢复与索引重建](https://github.com/WWK-HUB/SmartDesktop/issues/37) | 必需产品 / M3 完整功能集成 | B | B |
+| [PKG-01 制作 Windows x64 自包含产品候选包](https://github.com/WWK-HUB/SmartDesktop/issues/41) | 必需产品 / M4 候选包与质量验证 | A | B |
+| [PKG-03 固化与测试证据一致的最终候选产物](https://github.com/WWK-HUB/SmartDesktop/issues/43) | 必需产品 / M4 候选包与质量验证 | A,B | C |
+| [QA-06 完成长时间运行、资源释放和故障恢复验证](https://github.com/WWK-HUB/SmartDesktop/issues/47) | 必需产品 / M4 候选包与质量验证 | A,B | B |
+
+## 协作与交接
+
+协作任务：[TEAM-01](https://github.com/WWK-HUB/SmartDesktop/issues/1)、[TEAM-02](https://github.com/WWK-HUB/SmartDesktop/issues/2)、[TEAM-03](https://github.com/WWK-HUB/SmartDesktop/issues/3)、[A-02](https://github.com/WWK-HUB/SmartDesktop/issues/5)、[CON-01](https://github.com/WWK-HUB/SmartDesktop/issues/20)、[A-03](https://github.com/WWK-HUB/SmartDesktop/issues/6)、[B-02](https://github.com/WWK-HUB/SmartDesktop/issues/8)、[B-03](https://github.com/WWK-HUB/SmartDesktop/issues/9)、[INT-01](https://github.com/WWK-HUB/SmartDesktop/issues/16)、[QA-01](https://github.com/WWK-HUB/SmartDesktop/issues/17)、[A-04](https://github.com/WWK-HUB/SmartDesktop/issues/21)、[A-05](https://github.com/WWK-HUB/SmartDesktop/issues/22)、[A-06](https://github.com/WWK-HUB/SmartDesktop/issues/23)、[A-07](https://github.com/WWK-HUB/SmartDesktop/issues/24)、[A-08](https://github.com/WWK-HUB/SmartDesktop/issues/25)、[B-04](https://github.com/WWK-HUB/SmartDesktop/issues/26)、[B-06](https://github.com/WWK-HUB/SmartDesktop/issues/28)、[B-07](https://github.com/WWK-HUB/SmartDesktop/issues/29)、[C-03](https://github.com/WWK-HUB/SmartDesktop/issues/12)、[C-04](https://github.com/WWK-HUB/SmartDesktop/issues/30)、[INT-02](https://github.com/WWK-HUB/SmartDesktop/issues/38)、[INT-03](https://github.com/WWK-HUB/SmartDesktop/issues/39)、[INT-04](https://github.com/WWK-HUB/SmartDesktop/issues/40)、[PKG-02](https://github.com/WWK-HUB/SmartDesktop/issues/42)、[QA-02](https://github.com/WWK-HUB/SmartDesktop/issues/18)、[QA-03](https://github.com/WWK-HUB/SmartDesktop/issues/44)、[QA-04](https://github.com/WWK-HUB/SmartDesktop/issues/45)、[QA-05](https://github.com/WWK-HUB/SmartDesktop/issues/46)、[QA-07](https://github.com/WWK-HUB/SmartDesktop/issues/48)、[ACC-01](https://github.com/WWK-HUB/SmartDesktop/issues/49)、[REL-01](https://github.com/WWK-HUB/SmartDesktop/issues/19)、[REL-02](https://github.com/WWK-HUB/SmartDesktop/issues/50)、[REL-03](https://github.com/WWK-HUB/SmartDesktop/issues/51)、[AI-01](https://github.com/WWK-HUB/SmartDesktop/issues/52)、[AI-02](https://github.com/WWK-HUB/SmartDesktop/issues/53)。
+
+每张Issue有具体产出/依赖/完成条件。可用Mock先做独立部分，最终关闭时满足真实依赖。
+提交前全仓verify，更新handoff，说明是否Mock/实机/候选包证据，不代签真人测试。
+接口或其他成员归属目录变动先协作，不绕过CON-01。完整版本必须通过ACC-01后再交付演示。

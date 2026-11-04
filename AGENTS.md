@@ -1,0 +1,18 @@
+# SmartDesktop 开发约定
+
+先读 README.md、docs/START_HERE.md、docs/CONTRACTS.md 和你的 docs/members/ 任务说明。
+需求基线是根目录的 V2.0 DOCX；docs/decisions/ADR-0001-contract-details.md 补齐代码层细节。
+
+- 首次建库允许写入已验证的初始化基线。此后按 Issue 在任务分支工作，不直接修改 main；禁止自动提交或推送未检查的其他成员变更。
+- Contracts 是公共边界。修改 DTO、枚举、摘要、接口时更新 ADR、样例、测试，并请受影响成员评审。
+- App/Application 属于 A；Shell.Windows 属于 B；Planning 属于 C；Storage/Zones 属于 D。
+- Mocks、fixtures、CI、公共脚本由集成负责人协调，避免成员各复制一套 DTO。
+- 当前默认运行 Mock；它不会读写真实桌面，也不持久化个人文件。
+- 真实 Shell/Zones 适配器当前明确返回不可用，不允许用 Mock 成功冒充真实能力。
+- 本任务基线不执行真实桌面移动、删除/移动文件、切换系统设置、重启 Explorer。
+- B 的真实写入和 D 的真实 Zones 验证先在独立测试账号/VM 按 G1/G2/G3 记录证据。
+- 首版规则离线可用，AI 默认关闭；禁止上传真实桌面文件名/路径到模型。
+- 提交前执行 scripts/verify.ps1；只有需要手动 Windows 环境的关卡可以明确 Skip，不能写空测试冒充通过。
+- 不伪造问卷、实机验收、成员签到、审查意见或课程要求。姓名/日期未知时保留待填写。
+- 不在仓库保存令牌、真实桌面数据、个人截图；记录放 artifacts/，提交前脱敏。
+- 需要依赖或接口改变时先解释原因；不添加本任务以外的框架或产品功能。

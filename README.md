@@ -1,0 +1,50 @@
+# SmartDesktop
+
+Windows 桌面图标整理课程项目。当前版本是四人并行开发的起始基线，默认只操作合成数据。
+真实 Shell 扫描/移动、生产布局算法、JSON 持久化、真实 Zones 尚待对应成员实现和验收。
+
+**第一次使用先读 [开发入口](docs/START_HERE.md)。AI 编程工具先读 [AGENTS.md](AGENTS.md)。**
+
+## 快速启动
+
+在 Windows 11 x64 安装 Git 和 `global.json` 指定的 .NET SDK，然后在仓库根目录运行：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\doctor.ps1 -Member A -Verify
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start-demo.ps1
+```
+
+将 `A` 换成自己的角色。`-ExecutionPolicy Bypass` 仅作用于这个 PowerShell 进程，不修改系统永久策略。
+程序中的扫描、整理、恢复和分区状态都是 Mock；快照仅存在内存。退出后不保留。
+这里的 UI 是可运行的集成脚手架，正式七页面、人工分类等任务仍由 A 实现。
+
+## 常用入口
+
+| 内容 | 入口 |
+|---|---|
+| 组长启动与剩余事项 | [启动检查表](docs/team/STARTUP_CHECKLIST.md) |
+| GitHub 网页 + 本地 Git 的完整流程 | [协作手册](docs/GITHUB_WORKFLOW.md) |
+| A/B/C/D 工作范围 | [成员任务](docs/members/README.md) |
+| 编译级公共接口 | [Contracts](docs/CONTRACTS.md) |
+| AI 启动提示词与上下文 | [Agent 入口](docs/agent/README.md) |
+| 任务与依赖、排期 | [开发计划](docs/PLAN.md)、[任务清单](docs/tasks/README.md) |
+| 自动化与真实 Windows 测试 | [测试说明](docs/testing/README.md)、[G1–G3](docs/testing/G1-G3.md) |
+| 当前准备状态与证据 | [准备报告](docs/PREPARATION_REPORT.md) |
+
+需求基线为根目录 `SmartDesktop_开发准入软件设计说明书_V2.0.docx`。
+代码层细节见 [ADR-0001](docs/decisions/ADR-0001-contract-details.md)，未改写原始文档。
+仓库不包含真实问卷原始数据；需求口径是 29 份真实样本，71 份模拟不得合并冒充真实调查。
+
+## 工程结构
+
+- `src/SmartDesktop.Contracts`：共同 DTO、接口、枚举、JSON、摘要和校验。
+- `src/SmartDesktop.App`、`Application`：A 的 WPF 和编排边界。
+- `src/SmartDesktop.Shell.Windows`：B 的真实适配器入口，当前明确拒绝操作。
+- `src/SmartDesktop.Planning`：C 的生产分类/布局入口，当前返回未实现。
+- `src/SmartDesktop.Storage`、`Zones`：D 的生产入口，当前未实现。
+- `src/SmartDesktop.Mocks`：内存桌面、存储、固定夹具和视觉状态。
+- `tests`：公共边界、Mock 流程测试及明确跳过的实机关卡。
+- `tools/SmartDesktop.DevHarness`：无需 UI 的九场景演示验证。
+- `.github`：CI、Issue 和 PR 模板。
+
+课程用途与仓库私有可见性不等同于开源授权；目前未擅自添加开源许可证。

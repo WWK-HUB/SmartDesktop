@@ -1,0 +1,71 @@
+# 可复制的 Agent 启动提示词
+
+先把角色和 Issue 编号填好。不要向 agent 粘贴令牌、真实桌面路径清单或其他成员的私人信息。
+
+## 所有角色通用
+
+```text
+你正在 SmartDesktop 课程仓库中完成 [角色] 的 [任务ID / Issue URL]。
+先读根目录 AGENTS.md、docs/agent/README.md、PROJECT_CONTEXT.md、STATE.md、对应模块 AGENTS.md、
+docs/members/[角色].md、docs/CONTRACTS.md、docs/decisions/ADR-0001-contract-details.md 和 Issue 正文。
+先检查分支、未提交文件、任务依赖和最新源码，再说明本次具体修改目录与完成标准，然后实施。
+保留其他成员工作，不复制 DTO，不擅改公共接口或删除失败测试。
+默认仅 Mock，不操作日常桌面、不移动磁盘文件、不上传真实桌面元数据。
+实现后跑本模块必要测试和 scripts/verify.ps1，区分自动化、Mock、真实 Windows 的结果。
+如果受外部条件阻塞，先完成独立部分并记录原因，不伪造通过。
+结束时按 HANDOFF_TEMPLATE 记录具体更改、验证、未完成项与下一步，给出可审查 diff。
+按我已给出的授权决定是否提交/推送/建 PR；没有授权不要擅自执行远端发布或合并。
+```
+
+## A 补充
+
+```text
+本次只处理 App/Application 和 App.Tests，依赖使用 Mocks。
+先实现 Issue 指定页面和数据流，不把生产算法写进 UI。
+明确显示 Mock；预览变更废弃确认；保存失败、过期、取消不能发起写入。
+结果部分成功/未知必须准确显示，Zones 状态单独呈现。
+```
+
+## B 补充
+
+```text
+本次只处理 Shell.Windows 和 Windows.IntegrationTests，按 G1→G2 顺序推进。
+先只读验证，不把官方 API 存在视为已验证桌面获取链。
+严格遵守 snapshotId 状态版本、persistentKey 唯一匹配、像素/格点、STA 串行、写前备份、写后回读。
+真实写入仅使用已明确授权的独立测试环境，未满足条件时继续只读和 Mock 工作。
+超时不能假定取消；禁止并发新写入。提交真实证据并保留未验证项。
+```
+
+## C 补充
+
+```text
+本次只处理 Planning 和 Planning.Tests，用共享 fixtures 实现纯计算算法。
+manual > userRule > builtinRule > ai；未知项、锁定项、不支持项保留占位。
+布局可复算，目标完整唯一不越界，容量/区域/锁定冲突明确阻断。
+不要硬编码夹具输出来冒充通用算法，不调用 Windows 或网络。
+```
+
+## D 补充
+
+```text
+本次只处理 Storage/Zones 和相关测试。优先 P0 存储，G3 单独推进。
+开发存储注入临时根目录；核验版本、大小、checksum、索引和复读，失败不能返回成功引用。
+坏记录不可伪造为空布局，日志清理不能删除恢复快照。
+Zones 只画背景、不接管图标、不抢焦点、不重启 Explorer；真实兼容性未验证时保持禁用。
+```
+
+## 新开会话或接续
+
+```text
+请按 docs/agent/README.md 恢复上下文，读取本任务最近 handoff，并检查当前源码、Git 状态和 Issue。
+不要仅凭上一个 agent 的总结宣称已经完成；从真实未完成项继续，不重复已通过且无新疑点的测试。
+本次任务和授权为：[填写]。
+```
+
+## PR 审查
+
+```text
+只审查指定 PR，不替作者重写其他模块。对照 Issue 完成标准、Contracts、负例与 CI，
+优先检查：接口漂移、零写入阻断、结果误报、Mock 冒充实机、恢复身份、存储坏数据和越权目录变更。
+有问题指出具体触发条件和文件位置；没有证据不要编造缺陷，也不能替真实成员签署人工验收。
+```

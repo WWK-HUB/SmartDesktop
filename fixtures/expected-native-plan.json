@@ -1,0 +1,74 @@
+{
+  "planId": "11111111-1111-4111-8111-111111111111",
+  "sourceSnapshotId": "3b7dfbb1-5d5b-4d9b-a322-6b8fca3ec1aa",
+  "sourceFingerprint": "6d7d2761d7043cd251780e092c70d5961c9f9c8ceec038dc330a5a1e111595d5",
+  "mode": "Native",
+  "targetCells": [
+    {
+      "itemId": "I01",
+      "cell": {
+        "col": 0,
+        "row": 0
+      }
+    },
+    {
+      "itemId": "I02",
+      "cell": {
+        "col": 1,
+        "row": 0
+      }
+    },
+    {
+      "itemId": "I03",
+      "cell": {
+        "col": 2,
+        "row": 0
+      }
+    },
+    {
+      "itemId": "I04",
+      "cell": {
+        "col": 4,
+        "row": 0
+      }
+    },
+    {
+      "itemId": "I05",
+      "cell": {
+        "col": 5,
+        "row": 0
+      }
+    },
+    {
+      "itemId": "I06",
+      "cell": {
+        "col": 8,
+        "row": 0
+      }
+    },
+    {
+      "itemId": "I07",
+      "cell": {
+        "col": 9,
+        "row": 0
+      }
+    },
+    {
+      "itemId": "I08",
+      "cell": {
+        "col": 10,
+        "row": 5
+      }
+    }
+  ],
+  "zones": [],
+  "status": "valid",
+  "blockingIssues": [],
+  "warnings": [
+    "\u56FA\u5B9A\u5939\u5177\u8BA1\u5212\uFF0C\u4E0D\u4EE3\u8868 C \u6A21\u5757\u7B97\u6CD5\u5DF2\u5B9E\u73B0\u3002"
+  ],
+  "digest": "75bb4bad7ee7fd066ad25df22660847dab71102697891e75bdf42aa890ddb8a3",
+  "lockedPersistentKeys": [
+    "demo:item:08"
+  ]
+}

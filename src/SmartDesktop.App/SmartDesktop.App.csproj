@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../SmartDesktop.Contracts/SmartDesktop.Contracts.csproj" />
+    <ProjectReference Include="../SmartDesktop.Application/SmartDesktop.Application.csproj" />
+    <ProjectReference Include="../SmartDesktop.Mocks/SmartDesktop.Mocks.csproj" />
+    <ProjectReference Include="../SmartDesktop.Shell.Windows/SmartDesktop.Shell.Windows.csproj" />
+    <ProjectReference Include="../SmartDesktop.Planning/SmartDesktop.Planning.csproj" />
+    <ProjectReference Include="../SmartDesktop.Storage/SmartDesktop.Storage.csproj" />
+    <ProjectReference Include="../SmartDesktop.Zones/SmartDesktop.Zones.csproj" />
+  </ItemGroup>
+</Project>

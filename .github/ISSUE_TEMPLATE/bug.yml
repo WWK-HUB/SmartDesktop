@@ -1,0 +1,19 @@
+name: 缺陷
+description: 可复现的错误、回归或安全阻断缺失
+body:
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤、预期和实际行为
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Commit、Windows/DPI、Mock 或真实模式
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 脱敏日志、错误码、traceId 与影响

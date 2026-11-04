@@ -1,0 +1,45 @@
+{
+  "templateId": "demo-left-blocks",
+  "name": "\u6F14\u793A\uFF1A\u4ECE\u5DE6\u5230\u53F3\u5206\u7C7B\u5757",
+  "mode": "Native",
+  "categoryOrder": [
+    "dev",
+    "design",
+    "office",
+    "project"
+  ],
+  "regions": [
+    {
+      "categoryId": "dev",
+      "col": 0,
+      "row": 0,
+      "width": 3,
+      "height": 2
+    },
+    {
+      "categoryId": "design",
+      "col": 4,
+      "row": 0,
+      "width": 3,
+      "height": 2
+    },
+    {
+      "categoryId": "office",
+      "col": 8,
+      "row": 0,
+      "width": 3,
+      "height": 2
+    },
+    {
+      "categoryId": "project",
+      "col": 9,
+      "row": 4,
+      "width": 3,
+      "height": 2
+    }
+  ],
+  "lockedPersistentKeys": [
+    "demo:item:08"
+  ],
+  "schemaVersion": 2
+}

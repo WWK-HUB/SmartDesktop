@@ -1,0 +1,42 @@
+<Window x:Class="SmartDesktop.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="SmartDesktop · 并行开发基线 / Mock" Width="1040" Height="780" MinWidth="900" MinHeight="680"
+        FontFamily="Microsoft YaHei UI" FontSize="14" Background="#F5F7FA">
+    <Grid Margin="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="180"/>
+        </Grid.RowDefinitions>
+        <StackPanel>
+            <TextBlock Text="SmartDesktop" FontSize="30" FontWeight="SemiBold"/>
+            <TextBlock Text="并行开发演示基线 · 仅使用合成数据 · 未读取或修改真实桌面" Margin="0,6,0,16" Foreground="#475569"/>
+        </StackPanel>
+        <WrapPanel Grid.Row="1">
+            <Button Content="1 扫描演示桌面" Click="Scan_Click"/>
+            <Button x:Name="PreviewButton" Content="2 生成预览" Click="Preview_Click" IsEnabled="False"/>
+            <ComboBox x:Name="ModePicker" Width="130" SelectedIndex="0" Margin="0,0,12,8" VerticalContentAlignment="Center" SelectionChanged="Mode_Changed">
+                <ComboBoxItem Content="Native"/><ComboBoxItem Content="Zones（模拟）"/>
+            </ComboBox>
+            <Button Content="取消预览" Click="Cancel_Click"/>
+            <Button Content="隐藏模拟分区" Click="Hide_Click"/>
+        </WrapPanel>
+        <WrapPanel Grid.Row="2">
+            <Button x:Name="ConfirmButton" Content="3 确认执行（仅模拟）" Click="Confirm_Click" IsEnabled="False"/>
+            <Button Content="4 读取历史" Click="History_Click"/>
+            <Button x:Name="RestoreButton" Content="5 预览所选恢复" Click="Restore_Click" IsEnabled="False"/>
+            <ComboBox x:Name="ScenarioPicker" Width="175" SelectedIndex="0" Margin="0,0,8,8" VerticalContentAlignment="Center">
+                <ComboBoxItem Content="正常"/><ComboBoxItem Content="保存失败"/><ComboBoxItem Content="预览后桌面变化"/>
+                <ComboBoxItem Content="部分成功"/><ComboBoxItem Content="执行结果未知"/><ComboBoxItem Content="分区显示失败"/>
+                <ComboBoxItem Content="计划被阻断"/>
+            </ComboBox>
+        </WrapPanel>
+        <TextBlock x:Name="StatusText" Grid.Row="3" Text="就绪：先扫描，再预览；确认只修改内存中的演示状态。" TextWrapping="Wrap" Margin="0,8,0,12"/>
+        <DataGrid x:Name="ItemsGrid" Grid.Row="4" AutoGenerateColumns="True" IsReadOnly="True" CanUserAddRows="False" Background="White"/>
+        <Grid Grid.Row="5" Margin="0,16,0,0">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
+            <ListBox x:Name="HistoryList" DisplayMemberPath="SavedAtUtc" SelectionChanged="History_Changed"/>
+            <TextBox x:Name="LogText" Grid.Column="1" Margin="12,0,0,0" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
+        </Grid>
+    </Grid>
+</Window>

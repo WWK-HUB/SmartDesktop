@@ -1,0 +1,58 @@
+[
+  {
+    "itemId": "I01",
+    "categoryId": "dev",
+    "source": "builtinRule",
+    "reason": "\u56FA\u5B9A\u5939\u5177\u7C7B\u522B\uFF1B\u4E0D\u662F\u5DF2\u5B9E\u73B0\u7684\u5206\u7C7B\u5F15\u64CE\u3002",
+    "confirmed": true
+  },
+  {
+    "itemId": "I02",
+    "categoryId": "dev",
+    "source": "builtinRule",
+    "reason": "\u56FA\u5B9A\u5939\u5177\u7C7B\u522B\uFF1B\u4E0D\u662F\u5DF2\u5B9E\u73B0\u7684\u5206\u7C7B\u5F15\u64CE\u3002",
+    "confirmed": true
+  },
+  {
+    "itemId": "I03",
+    "categoryId": "dev",
+    "source": "builtinRule",
+    "reason": "\u56FA\u5B9A\u5939\u5177\u7C7B\u522B\uFF1B\u4E0D\u662F\u5DF2\u5B9E\u73B0\u7684\u5206\u7C7B\u5F15\u64CE\u3002",
+    "confirmed": true
+  },
+  {
+    "itemId": "I04",
+    "categoryId": "design",
+    "source": "builtinRule",
+    "reason": "\u56FA\u5B9A\u5939\u5177\u7C7B\u522B\uFF1B\u4E0D\u662F\u5DF2\u5B9E\u73B0\u7684\u5206\u7C7B\u5F15\u64CE\u3002",
+    "confirmed": true
+  },
+  {
+    "itemId": "I05",
+    "categoryId": "design",
+    "source": "builtinRule",
+    "reason": "\u56FA\u5B9A\u5939\u5177\u7C7B\u522B\uFF1B\u4E0D\u662F\u5DF2\u5B9E\u73B0\u7684\u5206\u7C7B\u5F15\u64CE\u3002",
+    "confirmed": true
+  },
+  {
+    "itemId": "I06",
+    "categoryId": "office",
+    "source": "builtinRule",
+    "reason": "\u56FA\u5B9A\u5939\u5177\u7C7B\u522B\uFF1B\u4E0D\u662F\u5DF2\u5B9E\u73B0\u7684\u5206\u7C7B\u5F15\u64CE\u3002",
+    "confirmed": true
+  },
+  {
+    "itemId": "I07",
+    "categoryId": "office",
+    "source": "builtinRule",
+    "reason": "\u56FA\u5B9A\u5939\u5177\u7C7B\u522B\uFF1B\u4E0D\u662F\u5DF2\u5B9E\u73B0\u7684\u5206\u7C7B\u5F15\u64CE\u3002",
+    "confirmed": true
+  },
+  {
+    "itemId": "I08",
+    "categoryId": "project",
+    "source": "builtinRule",
+    "reason": "\u56FA\u5B9A\u5939\u5177\u7C7B\u522B\uFF1B\u4E0D\u662F\u5DF2\u5B9E\u73B0\u7684\u5206\u7C7B\u5F15\u64CE\u3002",
+    "confirmed": true
+  }
+]

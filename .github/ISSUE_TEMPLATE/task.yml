@@ -1,0 +1,27 @@
+name: 开发任务
+description: 按模块拆分可验证的开发任务
+title: '[角色-编号] 具体交付物'
+body:
+  - type: textarea
+    id: outcome
+    attributes:
+      label: 目标与交付物
+      description: 写明模块、目录、输入和输出；不要只写“完成模块”。
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 完成标准与证据
+      description: 关联 FR/T/G 编号、运行命令、预期结果。
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: 依赖与接口变更
+      value: '以 Contracts 2.0-predev.1 为基线；未确认接口变化前不自行复制 DTO。'
+  - type: input
+    id: owner
+    attributes:
+      label: 负责人角色、审查角色、预计完成日期

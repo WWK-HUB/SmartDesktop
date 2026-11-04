@@ -1,0 +1,14 @@
+{
+  "repository": "https://github.com/WWK-HUB/SmartDesktop",
+  "repositoryOwner": "WWK-HUB",
+  "leaderRole": null,
+  "integrationOwner": null,
+  "courseDeadline": null,
+  "teacherRequirements": null,
+  "members": [
+    { "role": "A", "name": null, "github": null, "reviewPartnerSuggested": "C", "acceptedRole": false, "onboardingPassed": false },
+    { "role": "B", "name": null, "github": null, "reviewPartnerSuggested": "D", "acceptedRole": false, "onboardingPassed": false },
+    { "role": "C", "name": null, "github": null, "reviewPartnerSuggested": "A", "acceptedRole": false, "onboardingPassed": false },
+    { "role": "D", "name": null, "github": null, "reviewPartnerSuggested": "B", "acceptedRole": false, "onboardingPassed": false }
+  ]
+}

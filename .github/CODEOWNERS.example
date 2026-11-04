@@ -1,0 +1,14 @@
+# Copy to CODEOWNERS only after real usernames are confirmed in TEAM-01.
+# Replace every placeholder; this file is deliberately not active.
+/src/SmartDesktop.App/ @REPLACE_A
+/src/SmartDesktop.Application/ @REPLACE_A
+/tests/SmartDesktop.App.Tests/ @REPLACE_A
+/src/SmartDesktop.Shell.Windows/ @REPLACE_B
+/src/SmartDesktop.Planning/ @REPLACE_C
+/tests/SmartDesktop.Planning.Tests/ @REPLACE_C
+/src/SmartDesktop.Storage/ @REPLACE_D
+/src/SmartDesktop.Zones/ @REPLACE_D
+/tests/SmartDesktop.Storage.Tests/ @REPLACE_D
+/src/SmartDesktop.Contracts/ @REPLACE_INTEGRATION_OWNER
+/src/SmartDesktop.Mocks/ @REPLACE_INTEGRATION_OWNER
+/.github/ @REPLACE_INTEGRATION_OWNER

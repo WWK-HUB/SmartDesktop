@@ -1,0 +1,161 @@
+{
+  "schemaVersion": 2,
+  "snapshotId": "3b7dfbb1-5d5b-4d9b-a322-6b8fca3ec1aa",
+  "capturedAt": "2026-11-04T05:00:00+00:00",
+  "items": [
+    {
+      "itemId": "I01",
+      "displayName": "VS Code",
+      "kind": "shortcut",
+      "currentCell": {
+        "col": 2,
+        "row": 1
+      },
+      "viewPoint": {
+        "x": 192,
+        "y": 106
+      },
+      "persistentKey": "demo:item:01",
+      "metadata": null,
+      "movable": true
+    },
+    {
+      "itemId": "I02",
+      "displayName": "Codex",
+      "kind": "shortcut",
+      "currentCell": {
+        "col": 4,
+        "row": 2
+      },
+      "viewPoint": {
+        "x": 384,
+        "y": 212
+      },
+      "persistentKey": "demo:item:02",
+      "metadata": null,
+      "movable": true
+    },
+    {
+      "itemId": "I03",
+      "displayName": "Docker",
+      "kind": "shortcut",
+      "currentCell": {
+        "col": 7,
+        "row": 1
+      },
+      "viewPoint": {
+        "x": 672,
+        "y": 106
+      },
+      "persistentKey": "demo:item:03",
+      "metadata": null,
+      "movable": true
+    },
+    {
+      "itemId": "I04",
+      "displayName": "Blender",
+      "kind": "shortcut",
+      "currentCell": {
+        "col": 1,
+        "row": 5
+      },
+      "viewPoint": {
+        "x": 96,
+        "y": 530
+      },
+      "persistentKey": "demo:item:04",
+      "metadata": null,
+      "movable": true
+    },
+    {
+      "itemId": "I05",
+      "displayName": "Aseprite",
+      "kind": "shortcut",
+      "currentCell": {
+        "col": 3,
+        "row": 6
+      },
+      "viewPoint": {
+        "x": 288,
+        "y": 636
+      },
+      "persistentKey": "demo:item:05",
+      "metadata": null,
+      "movable": true
+    },
+    {
+      "itemId": "I06",
+      "displayName": "Chrome",
+      "kind": "shortcut",
+      "currentCell": {
+        "col": 9,
+        "row": 2
+      },
+      "viewPoint": {
+        "x": 864,
+        "y": 212
+      },
+      "persistentKey": "demo:item:06",
+      "metadata": null,
+      "movable": true
+    },
+    {
+      "itemId": "I07",
+      "displayName": "WPS",
+      "kind": "shortcut",
+      "currentCell": {
+        "col": 8,
+        "row": 6
+      },
+      "viewPoint": {
+        "x": 768,
+        "y": 636
+      },
+      "persistentKey": "demo:item:07",
+      "metadata": null,
+      "movable": true
+    },
+    {
+      "itemId": "I08",
+      "displayName": "myweb",
+      "kind": "folder",
+      "currentCell": {
+        "col": 10,
+        "row": 5
+      },
+      "viewPoint": {
+        "x": 960,
+        "y": 530
+      },
+      "persistentKey": "demo:item:08",
+      "metadata": null,
+      "movable": true
+    }
+  ],
+  "grid": {
+    "columns": 12,
+    "rows": 8,
+    "spacingX": 96,
+    "spacingY": 106,
+    "origin": {
+      "x": 0,
+      "y": 0
+    },
+    "display": {
+      "monitorCount": 1,
+      "widthPixels": 1920,
+      "heightPixels": 1080,
+      "dpiX": 96,
+      "dpiY": 96,
+      "shellSessionId": "demo-session",
+      "autoArrange": false,
+      "iconsVisible": true
+    },
+    "calibrated": true
+  },
+  "fingerprint": "6d7d2761d7043cd251780e092c70d5961c9f9c8ceec038dc330a5a1e111595d5",
+  "canWrite": true,
+  "warnings": [
+    "\u4EC5\u5408\u6210\u6F14\u793A\u6570\u636E\uFF0C\u672A\u8BFB\u53D6\u771F\u5B9E\u684C\u9762\u3002"
+  ]
+}

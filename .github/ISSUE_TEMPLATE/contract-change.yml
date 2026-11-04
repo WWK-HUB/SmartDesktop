@@ -1,0 +1,20 @@
+name: 接口或需求变更
+description: 公共契约变更须先评审
+body:
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 理由、现状、拟议字段或行为
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: 受影响模块、兼容性、测试、文档版本及迁移
+    validations:
+      required: true
+  - type: textarea
+    id: review
+    attributes:
+      label: 需要确认的成员与结论
+      value: '由真实成员分别确认；未确认请保留 pending。'

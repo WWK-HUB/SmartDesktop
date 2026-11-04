@@ -1,0 +1,19 @@
+# AI Agent 开发入口
+
+适用于 Codex、Claude Code、Cursor、Copilot 及其他能访问本地仓库的工具。
+有些工具自动读 AGENTS.md，有些不会；成员应明确让工具读取，不要求安装某个品牌或插件。
+
+阅读顺序：
+
+1. 根目录 AGENTS.md。
+2. 本文件、PROJECT_CONTEXT、STATE。
+3. 对应模块的局部 AGENTS、docs/members/角色.md、当前 Issue。
+4. CONTRACTS、ADR-0001、相关 V2.0 章节。
+5. 最近的 docs/handoffs 记录，再检查当前 Git 状态与源码，不把旧记录当当前事实。
+
+使用 PROMPTS 中的角色提示词启动；工作结束按 HANDOFF_TEMPLATE 写交接。
+AGENTS 是工作约定，不能覆盖用户已经明确授权的任务或要求凭空增加审批环节。
+通常可自主做本任务范围的代码编辑和 Mock 验证；真实桌面试验依照已有授权、测试环境和 G1/G2/G3 条件办理。
+没有收到实际仓库推送/创建 PR 的授权时先完成本地可审查结果；用户已授权则不要反复询问同一步骤。
+
+不需要同时开启多个 agent。需要多 agent 时由成员明确安排文件归属，避免共享目录互相覆盖。

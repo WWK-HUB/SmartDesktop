@@ -1,15 +1,14 @@
-# 四人完整任务与责任
+# ABCD个人任务
 
-每个人从首波任务开始，但须继续完成后续完整功能、联调、质量、部署和验收工作。
-任务表中的主责负责推进闭环，协作和审查是实际工作，不只在最后看演示。
+当前第一阶段共12张任务：A连续3张，B连续2张，C连续4张，D连续3张。每人在同一角色阶段分支内依次完成，不必等自己的上一张卡单独合并。
 
-| 角色 | 完整说明 | 核心职责 | 第一张实现任务 |
-|---|---|---|---|
-| A | [A](A.md) | 页面/应用、接口协调、集成与验收组织 | [A-01](https://github.com/WWK-HUB/SmartDesktop/issues/4) |
-| B | [B](B.md) | Shell/恢复/环境/超时、真实边界与干净部署 | [B-01](https://github.com/WWK-HUB/SmartDesktop/issues/7) |
-| C | [C](C.md) | 规则/布局、性能/UAT/缺陷闭环、可选AI | [C-01](https://github.com/WWK-HUB/SmartDesktop/issues/10) |
-| D | [D](D.md) | 数据/日志/Zones、打包与资源稳定性 | [D-01](https://github.com/WWK-HUB/SmartDesktop/issues/13) |
 
-实际姓名和账号仍待TEAM-01确认，不假定组长就是A。每卡已有主责/协作/审查角色，待确认后再设置真实assignee。
-主责不等于独自完成；跨模块任务由协作角色一起实现。任务数不等于工时，TEAM-02按实际可用时间排期。
-完整完成线是ACC-01，REL交付演示在其后；不要在第一版可演示时停止。
+| 角色 | 按顺序完成 | 数量 |
+|---|---|---|
+| A | [A-01](https://github.com/WWK-HUB/SmartDesktop/issues/4) → [A-02](https://github.com/WWK-HUB/SmartDesktop/issues/6) → [A-03](https://github.com/WWK-HUB/SmartDesktop/issues/20) | 3 |
+| B | [B-01](https://github.com/WWK-HUB/SmartDesktop/issues/7) → [B-02](https://github.com/WWK-HUB/SmartDesktop/issues/26) | 2 |
+| C | [C-01](https://github.com/WWK-HUB/SmartDesktop/issues/10) → [C-02](https://github.com/WWK-HUB/SmartDesktop/issues/11) → [C-03](https://github.com/WWK-HUB/SmartDesktop/issues/12) → [C-04](https://github.com/WWK-HUB/SmartDesktop/issues/31) | 4 |
+| D | [D-01](https://github.com/WWK-HUB/SmartDesktop/issues/13) → [D-02](https://github.com/WWK-HUB/SmartDesktop/issues/14) → [D-03](https://github.com/WWK-HUB/SmartDesktop/issues/15) | 3 |
+
+每人只需读自己的[A](A.md) / [B](B.md) / [C](C.md) / [D](D.md)说明，按当前阶段顺序做。个人编号在全部阶段连续递增；Issue的GitHub#数字不变。
+先看[第一阶段任务单](../phases/PHASE_01.md)；全部阶段见[阶段清单](../phases/README.md)。一人一个阶段分支和PR，全部审查合并、main CI通过后才进入下一阶段。

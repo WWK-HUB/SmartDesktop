@@ -54,10 +54,11 @@ foreach ($area in $meta.requiredCoverageAreas) {
 $mappingFile = Join-Path $root 'docs/tasks/github-issues.json'
 if (Test-Path -LiteralPath $mappingFile) {
     $mapping = Get-Content -LiteralPath $mappingFile -Raw -Encoding utf8 | ConvertFrom-Json
-    $numbers = @{}
+    $numbers = @{}; $mappedIds = @{}
     foreach ($item in $mapping) {
-        if (-not $index.ContainsKey($item.id) -or $numbers.ContainsKey([string]$item.number)) { throw 'Invalid task-to-issue mapping.' }
+        if (-not $index.ContainsKey($item.id) -or $numbers.ContainsKey([string]$item.number) -or $mappedIds.ContainsKey($item.id) -or $item.url -ne ('https://github.com/WWK-HUB/SmartDesktop/issues/' + $item.number)) { throw 'Invalid task-to-issue mapping.' }
         $numbers[[string]$item.number] = $true
+        $mappedIds[$item.id] = $true
     }
     if ($RequirePublished -and @($mapping).Count -ne $tasks.Count) { throw 'Some tasks have not been published/mapped.' }
 }

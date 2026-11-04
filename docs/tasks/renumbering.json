@@ -1,0 +1,330 @@
+{
+  "version": "2026-11-04-member-order.1",
+  "policy": "个人编号按实际执行顺序连续；GitHub issue数字和URL不变；旧ID仅用于历史查阅，不再用于开工。",
+  "tasks": [
+    {
+      "oldId": "TEAM-01",
+      "newId": "TEAM-01",
+      "number": 1,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/1"
+    },
+    {
+      "oldId": "TEAM-02",
+      "newId": "TEAM-02",
+      "number": 2,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/2"
+    },
+    {
+      "oldId": "TEAM-03",
+      "newId": "TEAM-03",
+      "number": 3,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/3"
+    },
+    {
+      "oldId": "A-01",
+      "newId": "A-01",
+      "number": 4,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/4"
+    },
+    {
+      "oldId": "A-02",
+      "newId": "A-04",
+      "number": 5,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/5"
+    },
+    {
+      "oldId": "B-01",
+      "newId": "B-01",
+      "number": 7,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/7"
+    },
+    {
+      "oldId": "C-01",
+      "newId": "C-01",
+      "number": 10,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/10"
+    },
+    {
+      "oldId": "C-02",
+      "newId": "C-02",
+      "number": 11,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/11"
+    },
+    {
+      "oldId": "CON-01",
+      "newId": "A-03",
+      "number": 20,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/20"
+    },
+    {
+      "oldId": "D-01",
+      "newId": "D-01",
+      "number": 13,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/13"
+    },
+    {
+      "oldId": "D-02",
+      "newId": "D-02",
+      "number": 14,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/14"
+    },
+    {
+      "oldId": "A-03",
+      "newId": "A-02",
+      "number": 6,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/6"
+    },
+    {
+      "oldId": "B-02",
+      "newId": "B-03",
+      "number": 8,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/8"
+    },
+    {
+      "oldId": "B-03",
+      "newId": "B-04",
+      "number": 9,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/9"
+    },
+    {
+      "oldId": "INT-01",
+      "newId": "A-09",
+      "number": 16,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/16"
+    },
+    {
+      "oldId": "QA-01",
+      "newId": "B-08",
+      "number": 17,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/17"
+    },
+    {
+      "oldId": "A-04",
+      "newId": "A-05",
+      "number": 21,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/21"
+    },
+    {
+      "oldId": "A-05",
+      "newId": "A-07",
+      "number": 22,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/22"
+    },
+    {
+      "oldId": "A-06",
+      "newId": "A-06",
+      "number": 23,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/23"
+    },
+    {
+      "oldId": "A-07",
+      "newId": "A-08",
+      "number": 24,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/24"
+    },
+    {
+      "oldId": "A-08",
+      "newId": "A-10",
+      "number": 25,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/25"
+    },
+    {
+      "oldId": "B-04",
+      "newId": "B-02",
+      "number": 26,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/26"
+    },
+    {
+      "oldId": "B-05",
+      "newId": "B-05",
+      "number": 27,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/27"
+    },
+    {
+      "oldId": "B-06",
+      "newId": "B-07",
+      "number": 28,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/28"
+    },
+    {
+      "oldId": "B-07",
+      "newId": "B-06",
+      "number": 29,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/29"
+    },
+    {
+      "oldId": "C-03",
+      "newId": "C-03",
+      "number": 12,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/12"
+    },
+    {
+      "oldId": "C-04",
+      "newId": "C-05",
+      "number": 30,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/30"
+    },
+    {
+      "oldId": "C-05",
+      "newId": "C-04",
+      "number": 31,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/31"
+    },
+    {
+      "oldId": "C-06",
+      "newId": "C-06",
+      "number": 32,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/32"
+    },
+    {
+      "oldId": "D-03",
+      "newId": "D-03",
+      "number": 15,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/15"
+    },
+    {
+      "oldId": "D-04",
+      "newId": "D-04",
+      "number": 33,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/33"
+    },
+    {
+      "oldId": "D-05",
+      "newId": "D-05",
+      "number": 34,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/34"
+    },
+    {
+      "oldId": "D-06",
+      "newId": "D-06",
+      "number": 35,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/35"
+    },
+    {
+      "oldId": "D-07",
+      "newId": "D-07",
+      "number": 36,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/36"
+    },
+    {
+      "oldId": "D-08",
+      "newId": "D-08",
+      "number": 37,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/37"
+    },
+    {
+      "oldId": "INT-02",
+      "newId": "A-11",
+      "number": 38,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/38"
+    },
+    {
+      "oldId": "INT-03",
+      "newId": "A-12",
+      "number": 39,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/39"
+    },
+    {
+      "oldId": "INT-04",
+      "newId": "B-09",
+      "number": 40,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/40"
+    },
+    {
+      "oldId": "PKG-01",
+      "newId": "D-09",
+      "number": 41,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/41"
+    },
+    {
+      "oldId": "PKG-02",
+      "newId": "B-10",
+      "number": 42,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/42"
+    },
+    {
+      "oldId": "PKG-03",
+      "newId": "D-11",
+      "number": 43,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/43"
+    },
+    {
+      "oldId": "QA-02",
+      "newId": "C-08",
+      "number": 18,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/18"
+    },
+    {
+      "oldId": "QA-03",
+      "newId": "A-13",
+      "number": 44,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/44"
+    },
+    {
+      "oldId": "QA-04",
+      "newId": "C-07",
+      "number": 45,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/45"
+    },
+    {
+      "oldId": "QA-05",
+      "newId": "B-11",
+      "number": 46,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/46"
+    },
+    {
+      "oldId": "QA-06",
+      "newId": "D-10",
+      "number": 47,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/47"
+    },
+    {
+      "oldId": "QA-07",
+      "newId": "C-09",
+      "number": 48,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/48"
+    },
+    {
+      "oldId": "ACC-01",
+      "newId": "A-14",
+      "number": 49,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/49"
+    },
+    {
+      "oldId": "REL-01",
+      "newId": "A-15",
+      "number": 19,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/19"
+    },
+    {
+      "oldId": "REL-02",
+      "newId": "C-10",
+      "number": 50,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/50"
+    },
+    {
+      "oldId": "REL-03",
+      "newId": "A-16",
+      "number": 51,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/51"
+    },
+    {
+      "oldId": "AI-01",
+      "newId": "A-17",
+      "number": 52,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/52"
+    },
+    {
+      "oldId": "AI-02",
+      "newId": "C-11",
+      "number": 53,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/53"
+    },
+    {
+      "oldId": "AI-03",
+      "newId": "C-12",
+      "number": 54,
+      "url": "https://github.com/WWK-HUB/SmartDesktop/issues/54"
+    }
+  ]
+}

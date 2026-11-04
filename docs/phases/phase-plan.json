@@ -1,0 +1,430 @@
+{
+  "schemaVersion": 1,
+  "currentPhase": 1,
+  "version": "2026-11-04-stage-plan.2",
+  "roleAssignmentConfirmed": true,
+  "roleAssignmentEvidence": "组长在当前会话确认已分好ABCD；未提供姓名/账号映射，不代填。",
+  "baselinePolicy": "组长在阶段开始时冻结一个main提交SHA，四人从同一SHA开分支；开发中不拉取本阶段其他角色未合并实现。",
+  "reviewPairs": {
+    "A": "C",
+    "B": "D",
+    "C": "A",
+    "D": "B"
+  },
+  "setupIds": [
+    "TEAM-01",
+    "TEAM-02",
+    "TEAM-03"
+  ],
+  "phase1WritePaths": {
+    "A": [
+      "src/SmartDesktop.App/",
+      "src/SmartDesktop.Application/",
+      "tests/SmartDesktop.App.Tests/",
+      "docs/handoffs/phase-01-A.md",
+      "src/SmartDesktop.Contracts/",
+      "src/SmartDesktop.Mocks/",
+      "tests/SmartDesktop.Contracts.Tests/",
+      "docs/CONTRACTS.md",
+      "docs/decisions/"
+    ],
+    "B": [
+      "src/SmartDesktop.Shell.Windows/",
+      "tests/SmartDesktop.Windows.IntegrationTests/Shell/",
+      "tests/SmartDesktop.Windows.IntegrationTests/WindowsGateTests.cs",
+      "docs/handoffs/phase-01-B.md"
+    ],
+    "C": [
+      "src/SmartDesktop.Planning/",
+      "tests/SmartDesktop.Planning.Tests/",
+      "docs/handoffs/phase-01-C.md"
+    ],
+    "D": [
+      "src/SmartDesktop.Storage/",
+      "tests/SmartDesktop.Storage.Tests/",
+      "docs/handoffs/phase-01-D.md",
+      "src/SmartDesktop.Zones/",
+      "tests/SmartDesktop.Windows.IntegrationTests/Zones/"
+    ]
+  },
+  "sharedReadOnlyInPhase1": [
+    "fixtures/",
+    "SmartDesktop.sln",
+    "Directory.Build.props",
+    "Directory.Packages.props",
+    ".github/",
+    "scripts/"
+  ],
+  "phases": [
+    {
+      "number": 1,
+      "title": "独立模块与共同契约",
+      "mode": "development",
+      "optional": false,
+      "roles": {
+        "A": [
+          "A-01",
+          "A-02",
+          "A-03"
+        ],
+        "B": [
+          "B-01",
+          "B-02"
+        ],
+        "C": [
+          "C-01",
+          "C-02",
+          "C-03",
+          "C-04"
+        ],
+        "D": [
+          "D-01",
+          "D-02",
+          "D-03"
+        ]
+      },
+      "requiredIssueIds": [
+        "A-01",
+        "A-02",
+        "A-03",
+        "B-01",
+        "B-02",
+        "C-01",
+        "C-02",
+        "C-03",
+        "C-04",
+        "D-01",
+        "D-02",
+        "D-03"
+      ],
+      "gate": "本阶段任务按阶段完成标准审查、对应角色PR合并到main、合并后CI通过，再由组长统一开启下一阶段。"
+    },
+    {
+      "number": 2,
+      "title": "模板、执行恢复与持久化扩展",
+      "mode": "development",
+      "optional": false,
+      "roles": {
+        "A": [
+          "A-04",
+          "A-05",
+          "A-06"
+        ],
+        "B": [
+          "B-03",
+          "B-04",
+          "B-05",
+          "B-06"
+        ],
+        "C": [
+          "C-05",
+          "C-06"
+        ],
+        "D": [
+          "D-04",
+          "D-05",
+          "D-06",
+          "D-07",
+          "D-08"
+        ]
+      },
+      "requiredIssueIds": [
+        "A-04",
+        "A-05",
+        "A-06",
+        "B-03",
+        "B-04",
+        "B-05",
+        "B-06",
+        "C-05",
+        "C-06",
+        "D-04",
+        "D-05",
+        "D-06",
+        "D-07",
+        "D-08"
+      ],
+      "gate": "本阶段任务按阶段完成标准审查、对应角色PR合并到main、合并后CI通过，再由组长统一开启下一阶段。"
+    },
+    {
+      "number": 3,
+      "title": "应用完善与Native闭环",
+      "mode": "integration",
+      "optional": false,
+      "roles": {
+        "A": [
+          "A-07",
+          "A-08",
+          "A-09"
+        ],
+        "B": [
+          "B-07"
+        ],
+        "C": [],
+        "D": []
+      },
+      "requiredIssueIds": [
+        "A-07",
+        "A-08",
+        "A-09",
+        "B-07"
+      ],
+      "gate": "本阶段任务按阶段完成标准审查、对应角色PR合并到main、合并后CI通过，再由组长统一开启下一阶段。"
+    },
+    {
+      "number": 4,
+      "title": "完整应用集成与核心回归",
+      "mode": "integration",
+      "optional": false,
+      "roles": {
+        "A": [
+          "A-10",
+          "A-11",
+          "A-12"
+        ],
+        "B": [
+          "B-08"
+        ],
+        "C": [],
+        "D": []
+      },
+      "requiredIssueIds": [
+        "A-10",
+        "A-11",
+        "A-12",
+        "B-08"
+      ],
+      "gate": "本阶段任务按阶段完成标准审查、对应角色PR合并到main、合并后CI通过，再由组长统一开启下一阶段。"
+    },
+    {
+      "number": 5,
+      "title": "重启和多会话闭环",
+      "mode": "integration",
+      "optional": false,
+      "roles": {
+        "A": [],
+        "B": [
+          "B-09"
+        ],
+        "C": [],
+        "D": []
+      },
+      "requiredIssueIds": [
+        "B-09"
+      ],
+      "gate": "本阶段任务按阶段完成标准审查、对应角色PR合并到main、合并后CI通过，再由组长统一开启下一阶段。"
+    },
+    {
+      "number": 6,
+      "title": "首个完整候选包",
+      "mode": "packaging",
+      "optional": false,
+      "roles": {
+        "A": [],
+        "B": [],
+        "C": [],
+        "D": [
+          "D-09"
+        ]
+      },
+      "requiredIssueIds": [
+        "D-09"
+      ],
+      "gate": "本阶段任务按阶段完成标准审查、对应角色PR合并到main、合并后CI通过，再由组长统一开启下一阶段。"
+    },
+    {
+      "number": 7,
+      "title": "固定候选包的并行质量检查",
+      "mode": "test-report",
+      "optional": false,
+      "roles": {
+        "A": [
+          "A-13"
+        ],
+        "B": [
+          "B-10",
+          "B-11"
+        ],
+        "C": [
+          "C-07"
+        ],
+        "D": [
+          "D-10"
+        ]
+      },
+      "requiredIssueIds": [
+        "A-13",
+        "B-10",
+        "B-11",
+        "C-07",
+        "D-10"
+      ],
+      "gate": "本阶段任务按阶段完成标准审查、对应角色PR合并到main、合并后CI通过，再由组长统一开启下一阶段。"
+    },
+    {
+      "number": 8,
+      "title": "真人可用性走查",
+      "mode": "test-report",
+      "optional": false,
+      "roles": {
+        "A": [],
+        "B": [],
+        "C": [
+          "C-08"
+        ],
+        "D": []
+      },
+      "requiredIssueIds": [
+        "C-08"
+      ],
+      "gate": "本阶段任务按阶段完成标准审查、对应角色PR合并到main、合并后CI通过，再由组长统一开启下一阶段。"
+    },
+    {
+      "number": 9,
+      "title": "缺陷闭环与统一复测",
+      "mode": "quality-gate",
+      "optional": false,
+      "roles": {
+        "A": [],
+        "B": [],
+        "C": [
+          "C-09"
+        ],
+        "D": []
+      },
+      "requiredIssueIds": [
+        "C-09"
+      ],
+      "gate": "本阶段任务按阶段完成标准审查、对应角色PR合并到main、合并后CI通过，再由组长统一开启下一阶段。"
+    },
+    {
+      "number": 10,
+      "title": "固化最终产物",
+      "mode": "packaging",
+      "optional": false,
+      "roles": {
+        "A": [],
+        "B": [],
+        "C": [],
+        "D": [
+          "D-11"
+        ]
+      },
+      "requiredIssueIds": [
+        "D-11"
+      ],
+      "gate": "本阶段任务按阶段完成标准审查、对应角色PR合并到main、合并后CI通过，再由组长统一开启下一阶段。"
+    },
+    {
+      "number": 11,
+      "title": "完整产品验收",
+      "mode": "acceptance",
+      "optional": false,
+      "roles": {
+        "A": [
+          "A-14"
+        ],
+        "B": [],
+        "C": [],
+        "D": []
+      },
+      "requiredIssueIds": [
+        "A-14"
+      ],
+      "gate": "本阶段任务按阶段完成标准审查、对应角色PR合并到main、合并后CI通过，再由组长统一开启下一阶段。"
+    },
+    {
+      "number": 12,
+      "title": "交付与课程文档",
+      "mode": "course",
+      "optional": false,
+      "roles": {
+        "A": [
+          "A-15"
+        ],
+        "B": [],
+        "C": [],
+        "D": []
+      },
+      "requiredIssueIds": [
+        "A-15"
+      ],
+      "gate": "本阶段任务按阶段完成标准审查、对应角色PR合并到main、合并后CI通过，再由组长统一开启下一阶段。"
+    },
+    {
+      "number": 13,
+      "title": "演示答辩",
+      "mode": "course",
+      "optional": false,
+      "roles": {
+        "A": [],
+        "B": [],
+        "C": [
+          "C-10"
+        ],
+        "D": []
+      },
+      "requiredIssueIds": [
+        "C-10"
+      ],
+      "gate": "本阶段任务按阶段完成标准审查、对应角色PR合并到main、合并后CI通过，再由组长统一开启下一阶段。"
+    },
+    {
+      "number": 14,
+      "title": "最终移交",
+      "mode": "course",
+      "optional": false,
+      "roles": {
+        "A": [
+          "A-16"
+        ],
+        "B": [],
+        "C": [],
+        "D": []
+      },
+      "requiredIssueIds": [
+        "A-16"
+      ],
+      "gate": "本阶段任务按阶段完成标准审查、对应角色PR合并到main、合并后CI通过，再由组长统一开启下一阶段。"
+    },
+    {
+      "number": 15,
+      "title": "可选AI基础",
+      "mode": "optional-ai",
+      "optional": true,
+      "roles": {
+        "A": [
+          "A-17"
+        ],
+        "B": [],
+        "C": [],
+        "D": []
+      },
+      "requiredIssueIds": [
+        "A-17"
+      ],
+      "gate": "本阶段任务按阶段完成标准审查、对应角色PR合并到main、合并后CI通过，再由组长统一开启下一阶段。"
+    },
+    {
+      "number": 16,
+      "title": "可选AI分类与自然语言",
+      "mode": "optional-ai",
+      "optional": true,
+      "roles": {
+        "A": [],
+        "B": [],
+        "C": [
+          "C-11",
+          "C-12"
+        ],
+        "D": []
+      },
+      "requiredIssueIds": [
+        "C-11",
+        "C-12"
+      ],
+      "gate": "本阶段任务按阶段完成标准审查、对应角色PR合并到main、合并后CI通过，再由组长统一开启下一阶段。"
+    }
+  ],
+  "phase1ContractPolicy": "A-03由A独占兼容新增；旧签名/枚举/摘要/schema/黄金行为不变。B/C/D本阶段不使用新增API，下阶段统一采用。"
+}

@@ -4,6 +4,7 @@ Set-StrictMode -Version Latest
 if ($Repository -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') { throw 'Use owner/repository.' }
 $root = Split-Path $PSScriptRoot -Parent
 & (Join-Path $PSScriptRoot 'validate-backlog.ps1')
+& (Join-Path $PSScriptRoot 'validate-phase-plan.ps1')
 function Invoke-GitHub([string[]]$CommandArgs) {
     $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     try { $output = & gh @CommandArgs 2>&1; $code = $LASTEXITCODE }
@@ -30,6 +31,14 @@ function Read-Issues {
     throw 'Issue pagination limit reached.'
 }
 function Find-TaskIssue($Task, $Issues) {
+    # Resolve stable GitHub numbers first: personal IDs may be renumbered/reused.
+    $saved = @($publishedMapping | Where-Object id -eq $Task.id)
+    if ($saved.Count -gt 1) { throw "Duplicate mapping for $($Task.id)." }
+    if ($saved.Count -eq 1) {
+        $byNumber = @($Issues | Where-Object number -eq $saved[0].number)
+        if ($byNumber.Count -ne 1) { throw "Mapped issue missing for $($Task.id); do not recreate it." }
+        return $byNumber[0]
+    }
     $found = @($Issues | Where-Object { $_.title.StartsWith('[' + $Task.id + '] ', [StringComparison]::Ordinal) })
     if ($found.Count -gt 1) { throw "Duplicate issue for $($Task.id)." }
     if ($found.Count -eq 1) { return $found[0] }
@@ -38,6 +47,9 @@ function Find-TaskIssue($Task, $Issues) {
 $tasks = Get-Content -LiteralPath (Join-Path $root 'docs/tasks/task-cards.json') -Raw -Encoding utf8 | ConvertFrom-Json
 $meta = Get-Content -LiteralPath (Join-Path $root 'docs/tasks/backlog-meta.json') -Raw -Encoding utf8 | ConvertFrom-Json
 $template = Get-Content -LiteralPath (Join-Path $root 'docs/tasks/ISSUE_BODY_TEMPLATE.md') -Raw -Encoding utf8
+$publishedMapping = @()
+$mappingFile = Join-Path $root 'docs/tasks/github-issues.json'
+if (Test-Path -LiteralPath $mappingFile) { $publishedMapping = Get-Content -LiteralPath $mappingFile -Raw -Encoding utf8 | ConvertFrom-Json }
 $issues = @(Read-Issues)
 $map = @{}
 foreach ($task in $tasks) { $found = Find-TaskIssue $task $issues; if ($null -ne $found) { $map[$task.id] = $found } }
@@ -53,7 +65,7 @@ for ($i = 0; $i -lt $meta.milestones.Count; $i++) {
     $title = $meta.milestones[$i]
     $known = @($milestones | Where-Object { $_.title -eq $title })
     $description = if ($i -eq 5) { 'Product acceptance gate. All required P0+P1 functions, quality and package evidence must pass before course delivery.' }
-        elseif ($i -eq 6) { 'Course documents, demonstration and final handover only after ACC-01.' }
+        elseif ($i -eq 6) { 'Course documents, demonstration and final handover only after A-14.' }
         elseif ($i -eq 7) { 'Optional P2 AI extension; not a dependency of mandatory product or course acceptance.' }
         else { 'Complete-product work breakdown. See task dependencies and docs/PLAN.md. No invented due dates.' }
     if ($known.Count -eq 1) { $milestoneNumbers[$title] = [int]$known[0].number; continue }
@@ -68,27 +80,46 @@ for ($i = 0; $i -lt $meta.milestones.Count; $i++) {
 foreach ($label in @('priority:P2','track:setup','track:product','track:course','track:optional-ai')) {
     $null = Invoke-GitHub @('label','create',$label,'--repo',$Repository,'--color','0052CC','--description','Backlog scope classification','--force')
 }
+$phasePlan = Get-Content -LiteralPath (Join-Path $root 'docs/phases/phase-plan.json') -Raw -Encoding utf8 | ConvertFrom-Json
+foreach ($number in 0..(($phasePlan.phases|Measure-Object number -Maximum).Maximum)) {
+    $label = 'phase:' + $number.ToString('00')
+    $null = Invoke-GitHub @('label','create',$label,'--repo',$Repository,'--color','0E8A16','--description','Execution phase; all prior phase PRs must be reviewed and merged','--force')
+}
+foreach ($label in @('stage:current','stage:later','stage:previous','stage:setup')) {
+    $null = Invoke-GitHub @('label','create',$label,'--repo',$Repository,'--color','0052CC','--description','Current execution availability','--force')
+}
+function Task-Labels($Task) {
+    $stage = if ($Task.phase -eq 0) { 'stage:setup' } elseif ($Task.phase -eq $phasePlan.currentPhase) { 'stage:current' } elseif ($Task.phase -lt $phasePlan.currentPhase) { 'stage:previous' } else { 'stage:later' }
+    return @(('role:' + $Task.role), ('priority:' + $Task.priority), ('track:' + $Task.track), ('phase:' + ([int]$Task.phase).ToString('00')), $stage)
+}
 function Body($Task) {
     $deps = @($Task.dependencies | ForEach-Object {
         if ($map.ContainsKey($_)) { "[$_]($($map[$_].html_url))" } else { "``$_``" }
     }) -join ', '
-    $startNote = if ($Task.canStartWithMock) { '可先使用共同 Contracts/Mock 独立开发；最终完成仍须满足以上依赖和本卡真实验收，不把 Mock 当产品。' }
+    $startNote = if ($Task.canStartWithMock) { '本阶段正式开启后，可用已合并 Contracts/Mock 独立开发；同角色本阶段依赖按顺序完成，真实验收不得用Mock冒充。后续阶段未开启前不提前实施。' }
         else { '最终验证使用真实实现和候选产物；依赖未完成时只能准备测试/文档，不能关闭本卡或代填结果。' }
     $note = switch ($Task.track) {
-        'product' { '本卡属于完整 P0+P1 产品必需工作，最终汇入 ACC-01。基础闭环或演示通过不能替代本卡。' }
-        'course' { '本卡属于产品验收之后的交付/演示，ACC-01 未通过不得将课程材料完成当作项目完成。' }
+        'product' { '本卡属于完整 P0+P1 产品必需工作，最终汇入 A-14。基础闭环或演示通过不能替代本卡。' }
+        'course' { '本卡属于产品验收之后的交付/演示，A-14 未通过不得将课程材料完成当作项目完成。' }
         'optional-ai' { '本卡是设计明确的 P2 可选扩展，有具体分工但不阻塞完整 P0+P1 产品。任何真实外发/付费调用仍须已有明确授权。' }
         default { '本卡是人员、环境或课程条件准备；只由实际参与者补充真人信息，不伪造确认。' }
     }
     if (-not $deps) { $deps = '无代码前置依赖；成员环境与契约确认仍按 TEAM-01/03 执行。' }
+    $phaseRule = if ($Task.phase -eq 0) { '通用准备：组长已确认ABCD分工；姓名/账号字段按真实信息补充。各成员的环境检查随第一阶段完成，不等待他人的实现代码。' }
+        elseif ($Task.phase -eq $phasePlan.currentPhase) { '当前第' + $Task.phase + '阶段：从同一冻结main提交独立开发；本角色按连续编号在同一阶段分支依次完成多卡，提交一个PR。只用冻结公共边界和本人代码，不取同阶段他人未合并实现。第一阶段A-03仅兼容新增，新API下一阶段才采用。本阶段全部PR审查合并且main CI通过后才进入下一阶段。' }
+        elseif ($Task.phase -lt $phasePlan.currentPhase) { '此前第' + $Task.phase + '阶段：保留原验收记录；维护或补修另开Bug，不覆盖真实进度。' }
+        else { '后续第' + $Task.phase + '阶段：上一阶段的任务、审查、PR合并和合并后CI全部完成后统一开启。跨角色代码依赖已来自更早阶段；同角色的本阶段连续任务在一个阶段分支内依次完成。' }
+    $release = if ($Task.PSObject.Properties.Name -contains 'releaseCriteria') { "### 最终产品必须满足的严格标准`n`n" + (@($Task.releaseCriteria | ForEach-Object { '- [ ] ' + $_ }) -join "`n") + "`n`n本测试执行卡可提交真实失败报告，但不代表产品合格；失败进入C-09修复并复测，A-14前必须核验以上标准。" } else { '' }
+    $integration = if ($Task.PSObject.Properties.Name -contains 'integrationAcceptance') { "### 后续联调条件`n`n" + (@($Task.integrationAcceptance | ForEach-Object { '- ' + $_ }) -join "`n") } else { '' }
     $values = @{
-        id = $Task.id; title = $Task.title; owner = $Task.ownerRole
+        id = $Task.id; title = $Task.title; owner = $Task.ownerRole; workType = $Task.workType
         collaborators = ($Task.collaborators -join ', '); reviewers = ($Task.reviewers -join ', ')
         track = $Task.track; priority = $Task.priority; milestone = $Task.milestone; paths = $Task.paths
         dependencies = $deps; startNote = $startNote; completionNote = $note
         deliverables = (@($Task.deliverables | ForEach-Object { '- [ ] ' + $_ }) -join "`n")
         acceptance = (@($Task.acceptance | ForEach-Object { '- [ ] ' + $_ }) -join "`n")
         requirements = ($Task.requirements -join ', ')
+        phaseRule = $phaseRule; phaseTitle = $Task.phaseTitle; releaseCriteria = $release; integrationAcceptance = $integration
     }
     $body = $template
     foreach ($key in $values.Keys) { $body = $body.Replace('{{' + $key + '}}', [string]$values[$key]) }
@@ -103,7 +134,7 @@ foreach ($task in $tasks) {
             $created = Json-Api "repos/$Repository/issues" 'POST' @{
                 title = '[' + $task.id + '] ' + $task.title; body = (Body $task)
                 milestone = $milestoneNumbers[$task.milestone]
-                labels = @(('role:' + $task.role), ('priority:' + $task.priority), ('track:' + $task.track))
+                labels = @(Task-Labels $task)
             }
             $map[$task.id] = $created; break
         }
@@ -122,15 +153,19 @@ foreach ($task in $tasks) {
     $current = (Invoke-GitHub @('api', "repos/$Repository/issues/$number")) | ConvertFrom-Json
     $desired = Body $task
     $oldBody = [string]$current.body
-    $pattern = '(?s)<!-- smartdesktop-managed:start id:' + [regex]::Escape($task.id) + ' -->.*?<!-- smartdesktop-managed:end -->'
-    if ($oldBody -match '\[[xX]\]' -and $oldBody.Trim() -ne $desired.Trim()) { throw "Checked progress in #$number; preserve it manually before changing acceptance text." }
-    if ($oldBody -match $pattern) {
+    $pattern = '(?s)<!-- smartdesktop-managed:start id:[A-Z]+-\d{2} -->.*?<!-- smartdesktop-managed:end -->'
+    $historical = $current.state -eq 'closed' -or ($task.phase -gt 0 -and $task.phase -lt $phasePlan.currentPhase)
+    $managed = [regex]::Match($oldBody, $pattern)
+    $progressText = if ($managed.Success) { $managed.Value } else { $oldBody }
+    if (-not $historical -and $progressText -match '\[[xX]\]' -and $progressText.Trim() -ne $desired.Trim()) { throw "Checked progress in #$number; preserve it manually before changing acceptance text." }
+    if ($historical) { $desired = $oldBody }
+    elseif ($oldBody -match $pattern) {
         $replacement = $desired.TrimEnd()
         $desired = [regex]::Replace($oldBody, $pattern, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $replacement })
     }
     elseif ($current.comments -gt 0 -or $current.state -ne 'open') { throw "Unmanaged issue #$number has human activity; inspect before takeover." }
-    $labels = @($current.labels | ForEach-Object { $_.name } | Where-Object { $_ -notmatch '^(role:|priority:|track:)' })
-    $labels += @(('role:' + $task.role), ('priority:' + $task.priority), ('track:' + $task.track))
+    $labels = @($current.labels | ForEach-Object { $_.name } | Where-Object { $_ -notmatch '^(role:|priority:|track:|phase:|stage:)' })
+    $labels += @(Task-Labels $task)
     $expectedBodies[$task.id] = $desired
     $title = '[' + $task.id + '] ' + $task.title
     $sameLabels = (@($current.labels | ForEach-Object { $_.name } | Sort-Object) -join '|') -eq (@($labels | Sort-Object) -join '|')

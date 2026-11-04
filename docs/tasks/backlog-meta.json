@@ -2,16 +2,16 @@
   "schemaVersion": 2,
   "backlogVersion": "2026-11-04-full-product.1",
   "target": "V2.0 P0+P1 完整可用工具",
-  "productGate": "ACC-01",
+  "productGate": "A-14",
   "courseTasks": [
-    "REL-01",
-    "REL-02",
-    "REL-03"
+    "A-15",
+    "C-10",
+    "A-16"
   ],
   "optionalTasks": [
-    "AI-01",
-    "AI-02",
-    "AI-03"
+    "A-17",
+    "C-11",
+    "C-12"
   ],
   "requiredRequirements": [
     "FR-01",
@@ -85,5 +85,6 @@
     "M5 完整产品验收",
     "M6 交付与演示",
     "M7 AI可选扩展"
-  ]
+  ],
+  "executionPlan": "docs/phases/phase-plan.json"
 }

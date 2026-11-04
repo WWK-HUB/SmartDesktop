@@ -4,6 +4,7 @@
 需求基线是根目录的 V2.0 DOCX；可直接读取 docs/design/V2.0-extracted.md 与其图示。
 docs/decisions/ADR-0001-contract-details.md 补齐代码层细节。
 
+- 当前按docs/phases/phase-plan.json分阶段开发；个人编号即执行顺序。第一阶段A-01～03、B-01～02、C-01～04、D-01～03；同角色多卡同分支连续做，全体审查合并且main CI通过后开启下一阶段。A-03由A独占兼容新增公共API，其他角色本阶段只用冻结旧API。
 - 首次建库允许写入已验证的初始化基线。此后按 Issue 在任务分支工作，不直接修改 main；禁止自动提交或推送未检查的其他成员变更。
 - Contracts 是公共边界。修改 DTO、枚举、摘要、接口时更新 ADR、样例、测试，并请受影响成员评审。
 - App/Application 属于 A；Shell.Windows 属于 B；Planning 属于 C；Storage/Zones 属于 D。
@@ -13,7 +14,7 @@ docs/decisions/ADR-0001-contract-details.md 补齐代码层细节。
 - 本任务基线不执行真实桌面移动、删除/移动文件、切换系统设置、重启 Explorer。
 - B 的真实写入和 D 的真实 Zones 验证先在独立测试账号/VM 按 G1/G2/G3 记录证据。
 - 首版规则离线可用，AI 默认关闭；禁止上传真实桌面文件名/路径到模型。
-- 工作清单以完整 P0+P1 工具为目标，按 docs/PLAN.md 与 task-cards.json 执行。INT-01 仅为中间闭环；完成全功能、质量和候选包并通过 ACC-01 后，再做 REL 交付/演示。P2 AI 有独立任务，不阻塞必需产品。
+- 工作清单以完整 P0+P1 工具为目标，按 docs/PLAN.md 与 task-cards.json 执行。A-09 仅为中间闭环；完成全功能、质量和候选包并通过 A-14 后，再做 REL 交付/演示。P2 AI 有独立任务，不阻塞必需产品。
 - 提交前执行 scripts/verify.ps1；只有需要手动 Windows 环境的关卡可以明确 Skip，不能写空测试冒充通过。
 - 不伪造问卷、实机验收、成员签到、审查意见或课程要求。姓名/日期未知时保留待填写。
 - 不在仓库保存令牌、真实桌面数据、个人截图；记录放 artifacts/，提交前脱敏。

@@ -32,7 +32,12 @@
     "requirements": [],
     "coverageAreas": [],
     "canStartWithMock": true,
-    "requiredForProduct": false
+    "requiredForProduct": false,
+    "phase": 0,
+    "phaseTitle": "通用准备",
+    "startPolicy": "按实际情况记录，ABCD分工已由组长确认；不因姓名字段待填写而重复阻塞独立编码。",
+    "workType": "TEAM",
+    "mergeDependencies": []
   },
   {
     "id": "TEAM-02",
@@ -67,7 +72,12 @@
     "requirements": [],
     "coverageAreas": [],
     "canStartWithMock": true,
-    "requiredForProduct": false
+    "requiredForProduct": false,
+    "phase": 0,
+    "phaseTitle": "通用准备",
+    "startPolicy": "按实际情况记录，ABCD分工已由组长确认；不因姓名字段待填写而重复阻塞独立编码。",
+    "workType": "TEAM",
+    "mergeDependencies": []
   },
   {
     "id": "TEAM-03",
@@ -104,7 +114,12 @@
     "requirements": [],
     "coverageAreas": [],
     "canStartWithMock": true,
-    "requiredForProduct": false
+    "requiredForProduct": false,
+    "phase": 0,
+    "phaseTitle": "通用准备",
+    "startPolicy": "按实际情况记录，ABCD分工已由组长确认；不因姓名字段待填写而重复阻塞独立编码。",
+    "workType": "TEAM",
+    "mergeDependencies": []
   },
   {
     "id": "A-01",
@@ -115,12 +130,12 @@
     "dependencies": [],
     "paths": "src/SmartDesktop.App、tests/SmartDesktop.App.Tests",
     "deliverables": [
-      "在已有演示脚手架上实现 S01–S04 的页面结构、扫描/分类显示和目标格点预览。",
-      "明确 Mock 标识、加载状态、阻断原因、键盘焦点；不等待 B 的真实 Shell。"
+      "只基于当前已合并的IShellAdapter/IPlanner/ISnapshotStore/ITemplateStore/IZonesOverlay与8图标固定Mock，完善扫描、已有分类展示、演示模板选择及预览页面。",
+      "页面和导航写在App/Application及App.Tests，本卡不改Contracts/Mocks/共享夹具；A-03有A独占的兼容新增范围；人工编辑、自定义模板、设置、真实适配器接入放在后续阶段。"
     ],
     "acceptance": [
-      "用固定夹具可完整走到预览，blocked 不能确认。",
-      "取消预览不写坐标，UI 流程与 V2.0 第4章一致；测试和截图说明真实覆盖范围。"
+      "不引入B/C/D任何未合并代码，单独从本阶段基线构建、测试和演示扫描→固定分类→预览→取消。",
+      "blocked/取消不调用位置写入，加载/禁用原因、键盘焦点与Mock标识清楚；提交A的独立阶段PR。"
     ],
     "track": "product",
     "ownerRole": "A",
@@ -141,48 +156,112 @@
       "preview-ui"
     ],
     "canStartWithMock": true,
-    "requiredForProduct": true
+    "requiredForProduct": true,
+    "phase": 1,
+    "phaseTitle": "独立模块与共同契约",
+    "mergeDependencies": [],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "A"
   },
   {
     "id": "A-02",
     "role": "A",
     "priority": "P0",
-    "milestone": "M1 基础模块开发",
-    "title": "接通人工分类、模板与计划失效的数据流",
+    "milestone": "M2 原生整理闭环",
+    "title": "完善结果、历史恢复与异常七状态",
     "dependencies": [
-      "A-01",
-      "C-01"
+      "A-01"
     ],
-    "paths": "src/SmartDesktop.App、src/SmartDesktop.Application",
+    "paths": "src/SmartDesktop.App、src/SmartDesktop.Application、tests/SmartDesktop.App.Tests",
     "deliverables": [
-      "将人工修改传给 IPlanner 的 overrides，保持人工来源与原因。",
-      "模板/类别/锁定输入变化时废弃旧预览；选择新布局须新确认，纯视觉隐藏不写坐标。"
+      "完善结果/历史/恢复页及七状态；显示逐项 ok/partial/failed/blocked/unknown。",
+      "保留已有写前重扫、备份复读、一次确认和未知结果阻断，补齐正式 UI 的错误与恢复入口。",
+      "本阶段只用现有固定Mock实现结果、历史和恢复界面，不需要人工编辑功能或其他角色的生产实现；真实链路在A-09/A-11验收。"
     ],
     "acceptance": [
-      "与 C 用共同接口完成编辑流，未知项保留原位。",
-      "输入改变后不能执行旧计划，未完成生产模块时可用明确标识的 Mock 开发。"
+      "T07–T10 在 Mock 下验证，保存失败/过期/取消写入为0。",
+      "恢复预览→确认→备份当前→恢复，视觉失败与坐标结果分别显示。"
     ],
     "track": "product",
     "ownerRole": "A",
     "collaborators": [
-      "C",
+      "B",
       "D"
     ],
     "reviewers": [
       "C"
     ],
     "requirements": [
-      "FR-02",
-      "FR-04",
       "FR-05",
-      "NFR-01"
+      "FR-06",
+      "FR-08",
+      "NFR-01",
+      "NFR-06"
     ],
     "coverageAreas": [
-      "manual-classification",
-      "approval"
+      "history-ui",
+      "restore-ui",
+      "error-ui"
     ],
     "canStartWithMock": true,
-    "requiredForProduct": true
+    "requiredForProduct": true,
+    "phase": 1,
+    "phaseTitle": "独立模块与共同契约",
+    "mergeDependencies": [],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "A"
+  },
+  {
+    "id": "A-03",
+    "role": "A",
+    "ownerRole": "A",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P0",
+    "milestone": "M1 基础模块开发",
+    "title": "补齐设置、规则、诊断与视觉状态的共同契约",
+    "dependencies": [
+      "TEAM-01"
+    ],
+    "paths": "Contracts、Mocks、Contracts.Tests、docs/CONTRACTS.md、docs/decisions；不改共享fixtures/项目/锁文件",
+    "deliverables": [
+      "评审 settings、用户规则/人工覆盖、历史显式删除、日志和有效分区状态所需接口/版本，不在各模块私造 DTO。",
+      "明确 identity 复核、设置加载/保存失败、数据升级、切换模式与写入许可的语义，补真实/Mock一致的合同测试。",
+      "本阶段只做向后兼容的新增接口/DTO/Mock与ADR；不改其余成员本阶段正在使用的旧签名/枚举/摘要。新增接口由下一阶段统一使用。",
+      "现有签名、枚举、摘要、schema与黄金夹具行为保持兼容；在A的阶段PR附新增契约样例与合同测试，B/C/D本阶段仍使用冻结旧边界。"
+    ],
+    "acceptance": [
+      "A/B/C/D 各自确认受影响契约，兼容已有扫描/执行/恢复字段，接口变更和迁移有 ADR。",
+      "后续任务可引用已编译接口独立开发；此卡不把未实现功能标成完成。"
+    ],
+    "requirements": [
+      "FR-02",
+      "FR-08",
+      "FR-09",
+      "FR-11",
+      "NFR-05"
+    ],
+    "coverageAreas": [
+      "shared-contracts"
+    ],
+    "collaborators": [
+      "B",
+      "C",
+      "D"
+    ],
+    "reviewers": [
+      "B",
+      "C",
+      "D"
+    ],
+    "canStartWithMock": true,
+    "phase": 1,
+    "phaseTitle": "独立模块与共同契约",
+    "mergeDependencies": [
+      "TEAM-01"
+    ],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "CON"
   },
   {
     "id": "B-01",
@@ -198,7 +277,8 @@
     ],
     "acceptance": [
       "G1-01/G1-02 在独立测试环境有真实证据。",
-      "包含特殊/不支持项占位；无法完整定位则 canWrite=false；全程无位置写入。"
+      "包含特殊/不支持项占位；无法完整定位则 canWrite=false；全程无位置写入。",
+      "实现与G1验证不调用D正在开发的存储，不执行真实位置写入，不修改App/Mocks或共享Contracts；证据只针对本模块。"
     ],
     "track": "product",
     "ownerRole": "B",
@@ -218,7 +298,60 @@
       "identity"
     ],
     "canStartWithMock": true,
-    "requiredForProduct": true
+    "requiredForProduct": true,
+    "phase": 1,
+    "phaseTitle": "独立模块与共同契约",
+    "mergeDependencies": [],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "B"
+  },
+  {
+    "id": "B-02",
+    "role": "B",
+    "ownerRole": "B",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P0",
+    "milestone": "M3 完整功能集成",
+    "title": "完成 Explorer、显示环境和图标变化的状态失效机制",
+    "dependencies": [
+      "B-01"
+    ],
+    "paths": "Shell.Windows、Windows.IntegrationTests",
+    "deliverables": [
+      "可靠检测/重核验 Explorer 会话、图标集/位置、DPI/分辨率、自动排列与图标隐藏变化。",
+      "维护状态版本与标定缓存，变化只使计划/分区失效，不触发自动位置写入；事件去抖和释放可检查。",
+      "本阶段使用既有快照/网格契约在Shell内部检测版本变化；不依赖A-03新增事件或A/D尚未合并实现。后续联调再对接状态通知。"
+    ],
+    "acceptance": [
+      "在独立Shell测试中证明外部修改/Explorer/显示缩放使旧快照版本与标定缓存失效，100%/125%DPI在支持条件下重新标定；不等待A的预览页接入。",
+      "未支持的多屏/环境明确拒绝；Idle 不连续高频扫描，事件订阅可释放。"
+    ],
+    "requirements": [
+      "FR-01",
+      "NFR-01",
+      "NFR-04"
+    ],
+    "coverageAreas": [
+      "environment-invalidation",
+      "dpi-calibration"
+    ],
+    "collaborators": [
+      "A",
+      "D"
+    ],
+    "reviewers": [
+      "D"
+    ],
+    "canStartWithMock": true,
+    "phase": 1,
+    "phaseTitle": "独立模块与共同契约",
+    "mergeDependencies": [],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "B",
+    "integrationAcceptance": [
+      "旧计划和Zones消费环境失效通知的端到端效果在A-11统一验收；本卡以Shell状态版本/重核验/资源释放的独立证据验收。"
+    ]
   },
   {
     "id": "C-01",
@@ -234,7 +367,8 @@
     ],
     "acceptance": [
       "T05/T06 的真实规则单测，含人工与其他来源冲突、未知项。",
-      "不调用 Shell、网络或文件命令，不将 Mock 固定类别当生产分类。"
+      "不调用 Shell、网络或文件命令，不将 Mock 固定类别当生产分类。",
+      "只使用现有参数DTO与自有测试数据，不依赖A界面、D存储或B扫描；测试覆盖多组输入，不修改共享黄金夹具。"
     ],
     "track": "product",
     "ownerRole": "C",
@@ -253,7 +387,12 @@
       "offline"
     ],
     "canStartWithMock": true,
-    "requiredForProduct": true
+    "requiredForProduct": true,
+    "phase": 1,
+    "phaseTitle": "独立模块与共同契约",
+    "mergeDependencies": [],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "C"
   },
   {
     "id": "C-02",
@@ -291,50 +430,99 @@
       "reserved-cells"
     ],
     "canStartWithMock": true,
-    "requiredForProduct": true
+    "requiredForProduct": true,
+    "phase": 1,
+    "phaseTitle": "独立模块与共同契约",
+    "mergeDependencies": [],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "C"
   },
   {
-    "id": "CON-01",
-    "role": "A",
-    "ownerRole": "A",
-    "track": "product",
-    "requiredForProduct": true,
-    "priority": "P0",
-    "milestone": "M1 基础模块开发",
-    "title": "补齐设置、规则、诊断与视觉状态的共同契约",
+    "id": "C-03",
+    "role": "C",
+    "priority": "P1",
+    "milestone": "M3 完整功能集成",
+    "title": "实现自定义区域、类别次序与锁定模板",
     "dependencies": [
-      "TEAM-01"
+      "C-02"
     ],
-    "paths": "Contracts、Application 边界、Mocks、fixtures、docs/decisions",
+    "paths": "src/SmartDesktop.Planning、tests/SmartDesktop.Planning.Tests",
     "deliverables": [
-      "评审 settings、用户规则/人工覆盖、历史显式删除、日志和有效分区状态所需接口/版本，不在各模块私造 DTO。",
-      "明确 identity 复核、设置加载/保存失败、数据升级、切换模式与写入许可的语义，补真实/Mock一致的合同测试。"
+      "实现显式矩形、类别次序、锁定项和 Native/Zones 新布局规划。",
+      "与 A/D 对接模板，修改布局必须重新确认；不增加 B2 容器或壁纸理解。"
     ],
     "acceptance": [
-      "A/B/C/D 各自确认受影响契约，兼容已有扫描/执行/恢复字段，接口变更和迁移有 ADR。",
-      "后续任务可引用已编译接口独立开发；此卡不把未实现功能标成完成。"
+      "T03/T04 的区域/容量/锁定负例完整，坐标与区域不冲突。",
+      "完整版本须完成自定义布局与锁定，不能因为基础闭环可演示就省略；AI/P2另列可选任务。"
     ],
-    "requirements": [
-      "FR-02",
-      "FR-08",
-      "FR-09",
-      "FR-11",
-      "NFR-05"
-    ],
-    "coverageAreas": [
-      "shared-contracts"
-    ],
+    "track": "product",
+    "ownerRole": "C",
     "collaborators": [
-      "B",
-      "C",
+      "A",
       "D"
     ],
     "reviewers": [
-      "B",
-      "C",
-      "D"
+      "A"
     ],
-    "canStartWithMock": true
+    "requirements": [
+      "FR-04",
+      "FR-09"
+    ],
+    "coverageAreas": [
+      "custom-templates",
+      "locks"
+    ],
+    "canStartWithMock": true,
+    "requiredForProduct": true,
+    "phase": 1,
+    "phaseTitle": "独立模块与共同契约",
+    "mergeDependencies": [],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "C"
+  },
+  {
+    "id": "C-04",
+    "role": "C",
+    "ownerRole": "C",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P0",
+    "milestone": "M3 完整功能集成",
+    "title": "完善布局通用性、确定性和极端输入约束",
+    "dependencies": [
+      "C-02",
+      "C-03"
+    ],
+    "paths": "Planning、Planning.Tests",
+    "deliverables": [
+      "覆盖稀疏/满网格、多个固定项、未分类、区域空缺/重叠/越界、容量不足及稳定排序。",
+      "固定候选枚举/评分和文化无关排序，评估100图标输入，避免组合爆炸和整数边界问题。"
+    ],
+    "acceptance": [
+      "相同语义输入可复算，所有项恰好一个合法目标，锁定/不支持/未知项占位不被覆盖。",
+      "多组独立数据、随机边界/性质测试与固定夹具通过，不能通过改黄金答案掩盖错误。"
+    ],
+    "requirements": [
+      "FR-03",
+      "FR-04",
+      "FR-09",
+      "NFR-02"
+    ],
+    "coverageAreas": [
+      "planner-generalization"
+    ],
+    "collaborators": [
+      "B"
+    ],
+    "reviewers": [
+      "A"
+    ],
+    "canStartWithMock": true,
+    "phase": 1,
+    "phaseTitle": "独立模块与共同契约",
+    "mergeDependencies": [],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "C"
   },
   {
     "id": "D-01",
@@ -350,7 +538,8 @@
     ],
     "acceptance": [
       "T11/T12/T13 与故障注入，使用隔离临时目录，坏数据无成功对象。",
-      "验证实际文件系统行为并说明保证边界；不写成员个人数据。"
+      "验证实际文件系统行为并说明保证边界；不写成员个人数据。",
+      "直接用既有DesktopSnapshot/SnapshotRecord/SnapshotRef和临时目录测试，最小索引核验在本模块完成，不等待B恢复代码或A界面。"
     ],
     "track": "product",
     "ownerRole": "D",
@@ -368,7 +557,12 @@
       "durable-snapshots"
     ],
     "canStartWithMock": true,
-    "requiredForProduct": true
+    "requiredForProduct": true,
+    "phase": 1,
+    "phaseTitle": "独立模块与共同契约",
+    "mergeDependencies": [],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "D"
   },
   {
     "id": "D-02",
@@ -408,29 +602,187 @@
       "template-storage"
     ],
     "canStartWithMock": true,
-    "requiredForProduct": true
+    "requiredForProduct": true,
+    "phase": 1,
+    "phaseTitle": "独立模块与共同契约",
+    "mergeDependencies": [],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "D"
   },
   {
-    "id": "A-03",
-    "role": "A",
-    "priority": "P0",
-    "milestone": "M2 原生整理闭环",
-    "title": "完善结果、历史恢复与异常七状态",
-    "dependencies": [
-      "A-01",
-      "A-02"
-    ],
-    "paths": "src/SmartDesktop.App、src/SmartDesktop.Application、tests/SmartDesktop.App.Tests",
+    "id": "D-03",
+    "role": "D",
+    "priority": "P1",
+    "milestone": "M3 完整功能集成",
+    "title": "验证 Zones B1 视觉原型与 G3",
+    "dependencies": [],
+    "paths": "src/SmartDesktop.Zones、tests/SmartDesktop.Windows.IntegrationTests",
     "deliverables": [
-      "完善结果/历史/恢复页及七状态；显示逐项 ok/partial/failed/blocked/unknown。",
-      "保留已有写前重扫、备份复读、一次确认和未知结果阻断，补齐正式 UI 的错误与恢复入口。"
+      "只操作自有视觉背景，图标仍由 Explorer 管理。实现幂等显隐和资源释放。",
+      "按G3测试输入、Win+D/Alt+Tab/全屏、Explorer/DPI及反复显隐，失败隐藏。",
+      "使用既有DTO与自建合成快照独立驱动原型，无需B的扫描实现或A的UI；G3输入/焦点/显隐仍须在独立测试账号或VM真实验证。"
     ],
     "acceptance": [
-      "T07–T10 在 Mock 下验证，保存失败/过期/取消写入为0。",
-      "恢复预览→确认→备份当前→恢复，视觉失败与坐标结果分别显示。"
+      "G3-01/02/03 全部真实记录后才能称支持真实Zones，T14不调用Shell写入。",
+      "失败必须隐藏并记录缺陷；完整双模式验收须修复后通过 G3，Native 降级不能冒充完整双模式已完成。"
+    ],
+    "track": "product",
+    "ownerRole": "D",
+    "collaborators": [
+      "A",
+      "B"
+    ],
+    "reviewers": [
+      "B"
+    ],
+    "requirements": [
+      "FR-10",
+      "FR-11",
+      "NFR-04"
+    ],
+    "coverageAreas": [
+      "zones-probe"
+    ],
+    "canStartWithMock": true,
+    "requiredForProduct": true,
+    "phase": 1,
+    "phaseTitle": "独立模块与共同契约",
+    "mergeDependencies": [],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "D"
+  },
+  {
+    "id": "A-04",
+    "role": "A",
+    "priority": "P0",
+    "milestone": "M1 基础模块开发",
+    "title": "接通人工分类、模板与计划失效的数据流",
+    "dependencies": [
+      "A-01",
+      "C-01"
+    ],
+    "paths": "src/SmartDesktop.App、src/SmartDesktop.Application",
+    "deliverables": [
+      "将人工修改传给 IPlanner 的 overrides，保持人工来源与原因。",
+      "模板/类别/锁定输入变化时废弃旧预览；选择新布局须新确认，纯视觉隐藏不写坐标。"
+    ],
+    "acceptance": [
+      "与 C 用共同接口完成编辑流，未知项保留原位。",
+      "输入改变后不能执行旧计划，未完成生产模块时可用明确标识的 Mock 开发。"
     ],
     "track": "product",
     "ownerRole": "A",
+    "collaborators": [
+      "C",
+      "D"
+    ],
+    "reviewers": [
+      "C"
+    ],
+    "requirements": [
+      "FR-02",
+      "FR-04",
+      "FR-05",
+      "NFR-01"
+    ],
+    "coverageAreas": [
+      "manual-classification",
+      "approval"
+    ],
+    "canStartWithMock": true,
+    "requiredForProduct": true,
+    "phase": 2,
+    "phaseTitle": "模板、执行恢复与持久化扩展",
+    "mergeDependencies": [
+      "A-01",
+      "C-01"
+    ],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "A"
+  },
+  {
+    "id": "A-05",
+    "role": "A",
+    "ownerRole": "A",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P1",
+    "milestone": "M3 完整功能集成",
+    "title": "完成自定义模板、类别区域与图标锁定界面",
+    "dependencies": [
+      "A-04",
+      "C-03",
+      "D-02"
+    ],
+    "paths": "App/Application、App.Tests",
+    "deliverables": [
+      "提供预设/自定义模板选择、明确格点矩形编辑、类别次序和图标锁定/解锁，保存/重载通过 D。",
+      "显示容量、区域重叠、锁定项冲突与未知项占位；修改后立即使旧预览失效。"
+    ],
+    "acceptance": [
+      "用户不改 JSON 即可创建、保存、重开和使用模板，图标按 C 的真实算法规划。",
+      "越界/冲突可读可修正，锁定项不动；新模板必经新预览和确认。"
+    ],
+    "requirements": [
+      "FR-04",
+      "FR-05",
+      "FR-09",
+      "NFR-02"
+    ],
+    "coverageAreas": [
+      "template-ui",
+      "locks"
+    ],
+    "collaborators": [
+      "C",
+      "D"
+    ],
+    "reviewers": [
+      "C"
+    ],
+    "canStartWithMock": true,
+    "phase": 2,
+    "phaseTitle": "模板、执行恢复与持久化扩展",
+    "mergeDependencies": [
+      "C-03",
+      "D-02"
+    ],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "A"
+  },
+  {
+    "id": "A-06",
+    "role": "A",
+    "ownerRole": "A",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P1",
+    "milestone": "M3 完整功能集成",
+    "title": "完成 Native/Zones 双模式和纯视觉显隐流程",
+    "dependencies": [
+      "A-02",
+      "C-03",
+      "D-03",
+      "A-03"
+    ],
+    "paths": "App/Application、App.Tests",
+    "deliverables": [
+      "区分新 Zones 布局重排与对已确认有效布局的纯视觉显隐；恢复、环境变化后使旧分区失效。",
+      "接入真实可用性检测和 N/P/Z/F，G3 失败禁用入口并解释，视觉失败不覆盖执行结果。"
+    ],
+    "acceptance": [
+      "显示/隐藏既有兼容分区时 B 写入计数为0；改变模板或区域必须重新确认。",
+      "Native→Zones→Native、重复点击、部分执行、分区失效等均有测试；不能用 Mock Z 状态冒充桌面分区。"
+    ],
+    "requirements": [
+      "FR-10",
+      "FR-11",
+      "NFR-04",
+      "NFR-06"
+    ],
+    "coverageAreas": [
+      "mode-switch-ui"
+    ],
     "collaborators": [
       "B",
       "D"
@@ -438,23 +790,20 @@
     "reviewers": [
       "C"
     ],
-    "requirements": [
-      "FR-05",
-      "FR-06",
-      "FR-08",
-      "NFR-01",
-      "NFR-06"
-    ],
-    "coverageAreas": [
-      "history-ui",
-      "restore-ui",
-      "error-ui"
-    ],
     "canStartWithMock": true,
-    "requiredForProduct": true
+    "phase": 2,
+    "phaseTitle": "模板、执行恢复与持久化扩展",
+    "mergeDependencies": [
+      "A-02",
+      "C-03",
+      "D-03",
+      "A-03"
+    ],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "A"
   },
   {
-    "id": "B-02",
+    "id": "B-03",
     "role": "B",
     "priority": "P0",
     "milestone": "M2 原生整理闭环",
@@ -492,17 +841,25 @@
       "readback"
     ],
     "canStartWithMock": true,
-    "requiredForProduct": true
+    "requiredForProduct": true,
+    "phase": 2,
+    "phaseTitle": "模板、执行恢复与持久化扩展",
+    "mergeDependencies": [
+      "B-01",
+      "D-01"
+    ],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "B"
   },
   {
-    "id": "B-03",
+    "id": "B-04",
     "role": "B",
     "priority": "P0",
     "milestone": "M2 原生整理闭环",
     "title": "实现严格身份匹配的恢复预览与恢复",
     "dependencies": [
       "B-01",
-      "B-02",
+      "B-03",
       "D-02"
     ],
     "paths": "src/SmartDesktop.Shell.Windows、tests/SmartDesktop.Windows.IntegrationTests",
@@ -533,350 +890,15 @@
       "identity"
     ],
     "canStartWithMock": true,
-    "requiredForProduct": true
-  },
-  {
-    "id": "INT-01",
-    "role": "A",
-    "priority": "P0",
-    "milestone": "M2 原生整理闭环",
-    "title": "集成真实 Native 整理闭环（中间检查点）",
-    "dependencies": [
-      "A-03",
-      "B-02",
-      "B-03",
-      "C-02",
+    "requiredForProduct": true,
+    "phase": 2,
+    "phaseTitle": "模板、执行恢复与持久化扩展",
+    "mergeDependencies": [
+      "B-01",
       "D-02"
     ],
-    "paths": "src/SmartDesktop.App 组合根、相关集成测试",
-    "deliverables": [
-      "集中评审并接入生产 Shell/Planner/Store，保持默认 Mock 和可切换适配器边界。",
-      "在已授权的隔离环境走通完整整理与恢复链，统一错误和真实状态。"
-    ],
-    "acceptance": [
-      "全仓CI通过，真实 P0 闭环有记录，未经确认/保存失败/过期0写入。",
-      "多人接口版本一致，不出现重复DTO或UI静默回退Mock成功。",
-      "本卡只证明基础闭环，不代表完整产品可交付；继续 INT-02/03/04、质量、打包与 ACC-01。"
-    ],
-    "track": "product",
-    "ownerRole": "A",
-    "collaborators": [
-      "B",
-      "C",
-      "D"
-    ],
-    "reviewers": [
-      "B",
-      "D"
-    ],
-    "requirements": [
-      "FR-01",
-      "FR-02",
-      "FR-03",
-      "FR-05",
-      "FR-06",
-      "FR-07",
-      "FR-08",
-      "FR-12"
-    ],
-    "coverageAreas": [
-      "native-integration"
-    ],
-    "canStartWithMock": true,
-    "requiredForProduct": true
-  },
-  {
-    "id": "QA-01",
-    "role": "B",
-    "priority": "P0",
-    "milestone": "M2 原生整理闭环",
-    "title": "完成原生闭环 T01–T16/G1/G2 回归（中间检查点）",
-    "dependencies": [
-      "INT-01"
-    ],
-    "paths": "tests、docs/testing、docs/handoffs",
-    "deliverables": [
-      "按T01–T16/G1/G2检查生产实现，整理真实通过/失败/未执行清单。",
-      "覆盖部分执行、未知结果、恢复身份、存储损坏、计划变化和重入。"
-    ],
-    "acceptance": [
-      "修复有回归记录，未跑项目明确标注，CI与实机证据分开。",
-      "main仍可运行，剩余缺陷有优先级和负责人，满足V2.0 P0门槛才称真实可交付。"
-    ],
-    "track": "product",
-    "ownerRole": "B",
-    "collaborators": [
-      "A",
-      "C",
-      "D"
-    ],
-    "reviewers": [
-      "D"
-    ],
-    "requirements": [
-      "NFR-01",
-      "NFR-02",
-      "NFR-05",
-      "NFR-06"
-    ],
-    "coverageAreas": [
-      "core-regression"
-    ],
-    "canStartWithMock": true,
-    "requiredForProduct": true
-  },
-  {
-    "id": "A-04",
-    "role": "A",
-    "ownerRole": "A",
-    "track": "product",
-    "requiredForProduct": true,
-    "priority": "P1",
-    "milestone": "M3 完整功能集成",
-    "title": "完成自定义模板、类别区域与图标锁定界面",
-    "dependencies": [
-      "A-02",
-      "C-03",
-      "D-02"
-    ],
-    "paths": "App/Application、App.Tests",
-    "deliverables": [
-      "提供预设/自定义模板选择、明确格点矩形编辑、类别次序和图标锁定/解锁，保存/重载通过 D。",
-      "显示容量、区域重叠、锁定项冲突与未知项占位；修改后立即使旧预览失效。"
-    ],
-    "acceptance": [
-      "用户不改 JSON 即可创建、保存、重开和使用模板，图标按 C 的真实算法规划。",
-      "越界/冲突可读可修正，锁定项不动；新模板必经新预览和确认。"
-    ],
-    "requirements": [
-      "FR-04",
-      "FR-05",
-      "FR-09",
-      "NFR-02"
-    ],
-    "coverageAreas": [
-      "template-ui",
-      "locks"
-    ],
-    "collaborators": [
-      "C",
-      "D"
-    ],
-    "reviewers": [
-      "C"
-    ],
-    "canStartWithMock": true
-  },
-  {
-    "id": "A-05",
-    "role": "A",
-    "ownerRole": "A",
-    "track": "product",
-    "requiredForProduct": true,
-    "priority": "P0",
-    "milestone": "M3 完整功能集成",
-    "title": "完成设置与用户规则编辑、保存和重启恢复界面",
-    "dependencies": [
-      "CON-01",
-      "A-02",
-      "C-04",
-      "D-04"
-    ],
-    "paths": "App/Application、App.Tests",
-    "deliverables": [
-      "完成默认模板/模式偏好、用户分类规则和人工修正的编辑/保存反馈，AI 默认关闭。",
-      "启动加载持久设置，处理无效规则、坏设置、写入失败；不得将一次临时修改伪装成已保存。"
-    ],
-    "acceptance": [
-      "关闭重开后设置/规则仍在，用户能修改或撤销；缺少唯一身份的覆盖不跨会话误套。",
-      "不需要手改配置文件，设置变化不触发后台整理，失败与回退状态明确。"
-    ],
-    "requirements": [
-      "FR-02",
-      "FR-12",
-      "NFR-05",
-      "NFR-06"
-    ],
-    "coverageAreas": [
-      "settings-ui",
-      "rule-ui"
-    ],
-    "collaborators": [
-      "C",
-      "D"
-    ],
-    "reviewers": [
-      "C"
-    ],
-    "canStartWithMock": true
-  },
-  {
-    "id": "A-06",
-    "role": "A",
-    "ownerRole": "A",
-    "track": "product",
-    "requiredForProduct": true,
-    "priority": "P1",
-    "milestone": "M3 完整功能集成",
-    "title": "完成 Native/Zones 双模式和纯视觉显隐流程",
-    "dependencies": [
-      "A-03",
-      "C-03",
-      "D-03",
-      "CON-01"
-    ],
-    "paths": "App/Application、App.Tests",
-    "deliverables": [
-      "区分新 Zones 布局重排与对已确认有效布局的纯视觉显隐；恢复、环境变化后使旧分区失效。",
-      "接入真实可用性检测和 N/P/Z/F，G3 失败禁用入口并解释，视觉失败不覆盖执行结果。"
-    ],
-    "acceptance": [
-      "显示/隐藏既有兼容分区时 B 写入计数为0；改变模板或区域必须重新确认。",
-      "Native→Zones→Native、重复点击、部分执行、分区失效等均有测试；不能用 Mock Z 状态冒充桌面分区。"
-    ],
-    "requirements": [
-      "FR-10",
-      "FR-11",
-      "NFR-04",
-      "NFR-06"
-    ],
-    "coverageAreas": [
-      "mode-switch-ui"
-    ],
-    "collaborators": [
-      "B",
-      "D"
-    ],
-    "reviewers": [
-      "C"
-    ],
-    "canStartWithMock": true
-  },
-  {
-    "id": "A-07",
-    "role": "A",
-    "ownerRole": "A",
-    "track": "product",
-    "requiredForProduct": true,
-    "priority": "P0",
-    "milestone": "M3 完整功能集成",
-    "title": "完善七页面可用性、键盘操作和所有错误提示",
-    "dependencies": [
-      "A-01",
-      "A-03",
-      "A-04",
-      "A-05",
-      "A-06"
-    ],
-    "paths": "App/Application、App.Tests",
-    "deliverables": [
-      "统一扫描/编辑/预览/提交/恢复/结果/异常导航，防双击重入，耗时操作不阻塞 UI。",
-      "实现 Tab/焦点、清晰禁用原因、非单色错误提示、窗口缩放与100%/125%DPI布局；结果显示真实移动数和逐项差异。"
-    ],
-    "acceptance": [
-      "从每种失败状态能找到可行下一步，取消文案不谎称已取消发出的 Shell 操作。",
-      "设计支持窗口尺寸与DPI不截断关键确认/恢复控件，正式 UI 无占位按钮和演示数据泄漏。"
-    ],
-    "requirements": [
-      "FR-05",
-      "NFR-01",
-      "NFR-06"
-    ],
-    "coverageAreas": [
-      "keyboard-accessibility",
-      "complete-ui",
-      "error-ui"
-    ],
-    "collaborators": [
-      "B",
-      "C",
-      "D"
-    ],
-    "reviewers": [
-      "C"
-    ],
-    "canStartWithMock": true
-  },
-  {
-    "id": "A-08",
-    "role": "A",
-    "ownerRole": "A",
-    "track": "product",
-    "requiredForProduct": true,
-    "priority": "P0",
-    "milestone": "M3 完整功能集成",
-    "title": "完成单实例、退出释放和写入中的应用生命周期",
-    "dependencies": [
-      "A-03",
-      "CON-01",
-      "D-06",
-      "B-06"
-    ],
-    "paths": "App/Application、App.Tests",
-    "deliverables": [
-      "防止多开实例并行写桌面，定义启动只读检查、窗口关闭与进行中调用的协调。",
-      "退出调用 Zones 释放、解除自有订阅/句柄；不自动恢复/重排，不把进程重启当未知 COM 已结束的证明。"
-    ],
-    "acceptance": [
-      "二次启动、提交中关闭、正常退出和异常后重开均有可复现实验，不能产生第二条未受控写通道。",
-      "无残留自有窗口；未确认写入状态有明确诊断路径，不自动修改 Explorer 设置。"
-    ],
-    "requirements": [
-      "NFR-01",
-      "NFR-04",
-      "NFR-06"
-    ],
-    "coverageAreas": [
-      "single-instance",
-      "lifecycle"
-    ],
-    "collaborators": [
-      "B",
-      "D"
-    ],
-    "reviewers": [
-      "C"
-    ],
-    "canStartWithMock": true
-  },
-  {
-    "id": "B-04",
-    "role": "B",
-    "ownerRole": "B",
-    "track": "product",
-    "requiredForProduct": true,
-    "priority": "P0",
-    "milestone": "M3 完整功能集成",
-    "title": "完成 Explorer、显示环境和图标变化的状态失效机制",
-    "dependencies": [
-      "B-01"
-    ],
-    "paths": "Shell.Windows、Windows.IntegrationTests",
-    "deliverables": [
-      "可靠检测/重核验 Explorer 会话、图标集/位置、DPI/分辨率、自动排列与图标隐藏变化。",
-      "维护状态版本与标定缓存，变化只使计划/分区失效，不触发自动位置写入；事件去抖和释放可检查。"
-    ],
-    "acceptance": [
-      "预览后的外部修改、Explorer 变化、显示缩放变化均阻断旧计划，100%/125%DPI在支持条件下重新标定。",
-      "未支持的多屏/环境明确拒绝；Idle 不连续高频扫描，事件订阅可释放。"
-    ],
-    "requirements": [
-      "FR-01",
-      "NFR-01",
-      "NFR-04"
-    ],
-    "coverageAreas": [
-      "environment-invalidation",
-      "dpi-calibration"
-    ],
-    "collaborators": [
-      "A",
-      "D"
-    ],
-    "reviewers": [
-      "D"
-    ],
-    "canStartWithMock": true
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "B"
   },
   {
     "id": "B-05",
@@ -888,8 +910,8 @@
     "milestone": "M3 完整功能集成",
     "title": "完善批量执行、坐标边界和逐项失败报告",
     "dependencies": [
-      "B-02",
-      "B-04"
+      "B-03",
+      "B-02"
     ],
     "paths": "Shell.Windows、Windows.IntegrationTests",
     "deliverables": [
@@ -919,7 +941,14 @@
     "reviewers": [
       "D"
     ],
-    "canStartWithMock": true
+    "canStartWithMock": true,
+    "phase": 2,
+    "phaseTitle": "模板、执行恢复与持久化扩展",
+    "mergeDependencies": [
+      "B-02"
+    ],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "B"
   },
   {
     "id": "B-06",
@@ -929,51 +958,10 @@
     "requiredForProduct": true,
     "priority": "P0",
     "milestone": "M3 完整功能集成",
-    "title": "完成串行 STA、超时诊断及未知写入的解锁条件",
-    "dependencies": [
-      "B-02",
-      "B-04",
-      "D-05"
-    ],
-    "paths": "Shell.Windows、Application 接口、Windows.IntegrationTests",
-    "deliverables": [
-      "落实专用串行 STA 和调用追踪，区分写前取消、已发出调用、超时和可确认结束，UI不阻塞。",
-      "定义真实 unknown 的诊断/再次放行条件，与 A 的单实例和 D 的诊断记录衔接；不盲目中断 COM 或释放仍被使用的对象。"
-    ],
-    "acceptance": [
-      "挂起/超时/异常/重入测试不会放行并发写入；新写入只能在能证明前次操作终止且重扫重新确认后进行。",
-      "重启程序不被自动视作安全解锁；需要人工处理时给出准确步骤和当前状态。"
-    ],
-    "requirements": [
-      "FR-07",
-      "NFR-01",
-      "NFR-06"
-    ],
-    "coverageAreas": [
-      "unknown-write-recovery",
-      "sta-timeouts"
-    ],
-    "collaborators": [
-      "A",
-      "D"
-    ],
-    "reviewers": [
-      "D"
-    ],
-    "canStartWithMock": true
-  },
-  {
-    "id": "B-07",
-    "role": "B",
-    "ownerRole": "B",
-    "track": "product",
-    "requiredForProduct": true,
-    "priority": "P0",
-    "milestone": "M3 完整功能集成",
     "title": "完成跨应用会话恢复与身份/环境边界验证",
     "dependencies": [
-      "B-03",
       "B-04",
+      "B-02",
       "B-05"
     ],
     "paths": "Shell.Windows、Windows.IntegrationTests、支持环境说明",
@@ -1001,48 +989,17 @@
     "reviewers": [
       "D"
     ],
-    "canStartWithMock": true
-  },
-  {
-    "id": "C-03",
-    "role": "C",
-    "priority": "P1",
-    "milestone": "M3 完整功能集成",
-    "title": "实现自定义区域、类别次序与锁定模板",
-    "dependencies": [
-      "C-02"
-    ],
-    "paths": "src/SmartDesktop.Planning、tests/SmartDesktop.Planning.Tests",
-    "deliverables": [
-      "实现显式矩形、类别次序、锁定项和 Native/Zones 新布局规划。",
-      "与 A/D 对接模板，修改布局必须重新确认；不增加 B2 容器或壁纸理解。"
-    ],
-    "acceptance": [
-      "T03/T04 的区域/容量/锁定负例完整，坐标与区域不冲突。",
-      "完整版本须完成自定义布局与锁定，不能因为基础闭环可演示就省略；AI/P2另列可选任务。"
-    ],
-    "track": "product",
-    "ownerRole": "C",
-    "collaborators": [
-      "A",
-      "D"
-    ],
-    "reviewers": [
-      "A"
-    ],
-    "requirements": [
-      "FR-04",
-      "FR-09"
-    ],
-    "coverageAreas": [
-      "custom-templates",
-      "locks"
-    ],
     "canStartWithMock": true,
-    "requiredForProduct": true
+    "phase": 2,
+    "phaseTitle": "模板、执行恢复与持久化扩展",
+    "mergeDependencies": [
+      "B-02"
+    ],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "B"
   },
   {
-    "id": "C-04",
+    "id": "C-05",
     "role": "C",
     "ownerRole": "C",
     "track": "product",
@@ -1051,7 +1008,7 @@
     "milestone": "M3 完整功能集成",
     "title": "完成用户规则与人工覆盖的跨会话语义",
     "dependencies": [
-      "CON-01",
+      "A-03",
       "C-01"
     ],
     "paths": "Planning、Planning.Tests",
@@ -1078,46 +1035,15 @@
     "reviewers": [
       "A"
     ],
-    "canStartWithMock": true
-  },
-  {
-    "id": "C-05",
-    "role": "C",
-    "ownerRole": "C",
-    "track": "product",
-    "requiredForProduct": true,
-    "priority": "P0",
-    "milestone": "M3 完整功能集成",
-    "title": "完善布局通用性、确定性和极端输入约束",
-    "dependencies": [
-      "C-02",
-      "C-03"
+    "canStartWithMock": true,
+    "phase": 2,
+    "phaseTitle": "模板、执行恢复与持久化扩展",
+    "mergeDependencies": [
+      "A-03",
+      "C-01"
     ],
-    "paths": "Planning、Planning.Tests",
-    "deliverables": [
-      "覆盖稀疏/满网格、多个固定项、未分类、区域空缺/重叠/越界、容量不足及稳定排序。",
-      "固定候选枚举/评分和文化无关排序，评估100图标输入，避免组合爆炸和整数边界问题。"
-    ],
-    "acceptance": [
-      "相同语义输入可复算，所有项恰好一个合法目标，锁定/不支持/未知项占位不被覆盖。",
-      "多组独立数据、随机边界/性质测试与固定夹具通过，不能通过改黄金答案掩盖错误。"
-    ],
-    "requirements": [
-      "FR-03",
-      "FR-04",
-      "FR-09",
-      "NFR-02"
-    ],
-    "coverageAreas": [
-      "planner-generalization"
-    ],
-    "collaborators": [
-      "B"
-    ],
-    "reviewers": [
-      "A"
-    ],
-    "canStartWithMock": true
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "C"
   },
   {
     "id": "C-06",
@@ -1131,7 +1057,7 @@
     "dependencies": [
       "C-02",
       "C-03",
-      "CON-01"
+      "A-03"
     ],
     "paths": "Planning/Contracts 的已批准边界、Planning.Tests",
     "deliverables": [
@@ -1157,43 +1083,16 @@
     "reviewers": [
       "A"
     ],
-    "canStartWithMock": true
-  },
-  {
-    "id": "D-03",
-    "role": "D",
-    "priority": "P1",
-    "milestone": "M3 完整功能集成",
-    "title": "验证 Zones B1 视觉原型与 G3",
-    "dependencies": [],
-    "paths": "src/SmartDesktop.Zones、tests/SmartDesktop.Windows.IntegrationTests",
-    "deliverables": [
-      "只操作自有视觉背景，图标仍由 Explorer 管理。实现幂等显隐和资源释放。",
-      "按G3测试输入、Win+D/Alt+Tab/全屏、Explorer/DPI及反复显隐，失败隐藏。"
-    ],
-    "acceptance": [
-      "G3-01/02/03 全部真实记录后才能称支持真实Zones，T14不调用Shell写入。",
-      "失败必须隐藏并记录缺陷；完整双模式验收须修复后通过 G3，Native 降级不能冒充完整双模式已完成。"
-    ],
-    "track": "product",
-    "ownerRole": "D",
-    "collaborators": [
-      "A",
-      "B"
-    ],
-    "reviewers": [
-      "B"
-    ],
-    "requirements": [
-      "FR-10",
-      "FR-11",
-      "NFR-04"
-    ],
-    "coverageAreas": [
-      "zones-probe"
-    ],
     "canStartWithMock": true,
-    "requiredForProduct": true
+    "phase": 2,
+    "phaseTitle": "模板、执行恢复与持久化扩展",
+    "mergeDependencies": [
+      "C-02",
+      "C-03",
+      "A-03"
+    ],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "C"
   },
   {
     "id": "D-04",
@@ -1205,7 +1104,7 @@
     "milestone": "M3 完整功能集成",
     "title": "实现设置、用户规则和人工覆盖的持久化",
     "dependencies": [
-      "CON-01",
+      "A-03",
       "D-01"
     ],
     "paths": "Storage、Storage.Tests",
@@ -1233,7 +1132,15 @@
     "reviewers": [
       "B"
     ],
-    "canStartWithMock": true
+    "canStartWithMock": true,
+    "phase": 2,
+    "phaseTitle": "模板、执行恢复与持久化扩展",
+    "mergeDependencies": [
+      "A-03",
+      "D-01"
+    ],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "D"
   },
   {
     "id": "D-05",
@@ -1245,7 +1152,7 @@
     "milestone": "M3 完整功能集成",
     "title": "实现本地诊断日志、traceId关联与脱敏轮转",
     "dependencies": [
-      "CON-01"
+      "A-03"
     ],
     "paths": "Storage 或独立公共诊断实现、相关测试",
     "deliverables": [
@@ -1272,7 +1179,14 @@
     "reviewers": [
       "B"
     ],
-    "canStartWithMock": true
+    "canStartWithMock": true,
+    "phase": 2,
+    "phaseTitle": "模板、执行恢复与持久化扩展",
+    "mergeDependencies": [
+      "A-03"
+    ],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "D"
   },
   {
     "id": "D-06",
@@ -1285,7 +1199,7 @@
     "title": "完成真实 Zones 的长期生命周期和环境变化降级",
     "dependencies": [
       "D-03",
-      "B-04"
+      "B-02"
     ],
     "paths": "Zones、Windows.IntegrationTests",
     "deliverables": [
@@ -1312,7 +1226,15 @@
     "reviewers": [
       "B"
     ],
-    "canStartWithMock": true
+    "canStartWithMock": true,
+    "phase": 2,
+    "phaseTitle": "模板、执行恢复与持久化扩展",
+    "mergeDependencies": [
+      "D-03",
+      "B-02"
+    ],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "D"
   },
   {
     "id": "D-07",
@@ -1324,13 +1246,13 @@
     "milestone": "M3 完整功能集成",
     "title": "完成历史快照的显式删除、保留与磁盘异常处理",
     "dependencies": [
-      "CON-01",
+      "A-03",
       "D-02"
     ],
     "paths": "Storage、App 历史界面协作、Storage.Tests",
     "deliverables": [
       "提供由用户明确确认的历史记录删除与索引更新，不自动清理可恢复快照。",
-      "核验被删除记录、安全GUID路径、并发读取和部分删除失败；在历史页准确显示状态。"
+      "核验被删除记录、安全GUID路径、并发读取和部分删除失败；用存储接口/测试说明返回状态，历史UI真实接入留待A-11。"
     ],
     "acceptance": [
       "只删除应用自己的指定快照/索引条目，不影响真实桌面文件或其他快照；取消时零删除。",
@@ -1352,7 +1274,18 @@
     "reviewers": [
       "B"
     ],
-    "canStartWithMock": true
+    "canStartWithMock": true,
+    "phase": 2,
+    "phaseTitle": "模板、执行恢复与持久化扩展",
+    "mergeDependencies": [
+      "A-03",
+      "D-02"
+    ],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "integrationAcceptance": [
+      "历史页真实删除确认和状态显示在A-11/A-13联调验收，不作为等待同阶段A代码才能完成D存储模块的条件。"
+    ],
+    "workType": "D"
   },
   {
     "id": "D-08",
@@ -1393,10 +1326,289 @@
     "reviewers": [
       "B"
     ],
-    "canStartWithMock": true
+    "canStartWithMock": true,
+    "phase": 2,
+    "phaseTitle": "模板、执行恢复与持久化扩展",
+    "mergeDependencies": [
+      "D-01",
+      "D-02"
+    ],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "D"
   },
   {
-    "id": "INT-02",
+    "id": "A-07",
+    "role": "A",
+    "ownerRole": "A",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P0",
+    "milestone": "M3 完整功能集成",
+    "title": "完成设置与用户规则编辑、保存和重启恢复界面",
+    "dependencies": [
+      "A-03",
+      "A-04",
+      "C-05",
+      "D-04"
+    ],
+    "paths": "App/Application、App.Tests",
+    "deliverables": [
+      "完成默认模板/模式偏好、用户分类规则和人工修正的编辑/保存反馈，AI 默认关闭。",
+      "启动加载持久设置，处理无效规则、坏设置、写入失败；不得将一次临时修改伪装成已保存。"
+    ],
+    "acceptance": [
+      "关闭重开后设置/规则仍在，用户能修改或撤销；缺少唯一身份的覆盖不跨会话误套。",
+      "不需要手改配置文件，设置变化不触发后台整理，失败与回退状态明确。"
+    ],
+    "requirements": [
+      "FR-02",
+      "FR-12",
+      "NFR-05",
+      "NFR-06"
+    ],
+    "coverageAreas": [
+      "settings-ui",
+      "rule-ui"
+    ],
+    "collaborators": [
+      "C",
+      "D"
+    ],
+    "reviewers": [
+      "C"
+    ],
+    "canStartWithMock": true,
+    "phase": 3,
+    "phaseTitle": "应用完善与Native闭环",
+    "mergeDependencies": [
+      "A-03",
+      "A-04",
+      "C-05",
+      "D-04"
+    ],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "A"
+  },
+  {
+    "id": "A-08",
+    "role": "A",
+    "ownerRole": "A",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P0",
+    "milestone": "M3 完整功能集成",
+    "title": "完善七页面可用性、键盘操作和所有错误提示",
+    "dependencies": [
+      "A-01",
+      "A-02",
+      "A-05",
+      "A-07",
+      "A-06"
+    ],
+    "paths": "App/Application、App.Tests",
+    "deliverables": [
+      "统一扫描/编辑/预览/提交/恢复/结果/异常导航，防双击重入，耗时操作不阻塞 UI。",
+      "实现 Tab/焦点、清晰禁用原因、非单色错误提示、窗口缩放与100%/125%DPI布局；结果显示真实移动数和逐项差异。"
+    ],
+    "acceptance": [
+      "从每种失败状态能找到可行下一步，取消文案不谎称已取消发出的 Shell 操作。",
+      "设计支持窗口尺寸与DPI不截断关键确认/恢复控件，正式 UI 无占位按钮和演示数据泄漏。"
+    ],
+    "requirements": [
+      "FR-05",
+      "NFR-01",
+      "NFR-06"
+    ],
+    "coverageAreas": [
+      "keyboard-accessibility",
+      "complete-ui",
+      "error-ui"
+    ],
+    "collaborators": [
+      "B",
+      "C",
+      "D"
+    ],
+    "reviewers": [
+      "C"
+    ],
+    "canStartWithMock": true,
+    "phase": 3,
+    "phaseTitle": "应用完善与Native闭环",
+    "mergeDependencies": [
+      "A-01",
+      "A-02",
+      "A-05",
+      "A-06"
+    ],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "A"
+  },
+  {
+    "id": "A-09",
+    "role": "A",
+    "priority": "P0",
+    "milestone": "M2 原生整理闭环",
+    "title": "集成真实 Native 整理闭环（中间检查点）",
+    "dependencies": [
+      "A-02",
+      "B-03",
+      "B-04",
+      "C-02",
+      "D-02"
+    ],
+    "paths": "src/SmartDesktop.App 组合根、相关集成测试",
+    "deliverables": [
+      "集中评审并接入生产 Shell/Planner/Store，保持默认 Mock 和可切换适配器边界。",
+      "在已授权的隔离环境走通完整整理与恢复链，统一错误和真实状态。"
+    ],
+    "acceptance": [
+      "全仓CI通过，真实 P0 闭环有记录，未经确认/保存失败/过期0写入。",
+      "多人接口版本一致，不出现重复DTO或UI静默回退Mock成功。",
+      "本卡只证明基础闭环，不代表完整产品可交付；继续 A-11/A-12/B-09、质量、打包与 A-14。"
+    ],
+    "track": "product",
+    "ownerRole": "A",
+    "collaborators": [
+      "B",
+      "C",
+      "D"
+    ],
+    "reviewers": [
+      "B",
+      "D"
+    ],
+    "requirements": [
+      "FR-01",
+      "FR-02",
+      "FR-03",
+      "FR-05",
+      "FR-06",
+      "FR-07",
+      "FR-08",
+      "FR-12"
+    ],
+    "coverageAreas": [
+      "native-integration"
+    ],
+    "canStartWithMock": true,
+    "requiredForProduct": true,
+    "phase": 3,
+    "phaseTitle": "应用完善与Native闭环",
+    "mergeDependencies": [
+      "A-02",
+      "B-03",
+      "B-04",
+      "C-02",
+      "D-02"
+    ],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "INT"
+  },
+  {
+    "id": "B-07",
+    "role": "B",
+    "ownerRole": "B",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P0",
+    "milestone": "M3 完整功能集成",
+    "title": "完成串行 STA、超时诊断及未知写入的解锁条件",
+    "dependencies": [
+      "B-03",
+      "B-02",
+      "D-05"
+    ],
+    "paths": "Shell.Windows、Application 接口、Windows.IntegrationTests",
+    "deliverables": [
+      "落实专用串行 STA 和调用追踪，区分写前取消、已发出调用、超时和可确认结束，UI不阻塞。",
+      "定义真实 unknown 的诊断/再次放行条件，与 A 的单实例和 D 的诊断记录衔接；不盲目中断 COM 或释放仍被使用的对象。"
+    ],
+    "acceptance": [
+      "挂起/超时/异常/重入测试不会放行并发写入；新写入只能在能证明前次操作终止且重扫重新确认后进行。",
+      "重启程序不被自动视作安全解锁；需要人工处理时给出准确步骤和当前状态。"
+    ],
+    "requirements": [
+      "FR-07",
+      "NFR-01",
+      "NFR-06"
+    ],
+    "coverageAreas": [
+      "unknown-write-recovery",
+      "sta-timeouts"
+    ],
+    "collaborators": [
+      "A",
+      "D"
+    ],
+    "reviewers": [
+      "D"
+    ],
+    "canStartWithMock": true,
+    "phase": 3,
+    "phaseTitle": "应用完善与Native闭环",
+    "mergeDependencies": [
+      "B-03",
+      "B-02",
+      "D-05"
+    ],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "B"
+  },
+  {
+    "id": "A-10",
+    "role": "A",
+    "ownerRole": "A",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P0",
+    "milestone": "M3 完整功能集成",
+    "title": "完成单实例、退出释放和写入中的应用生命周期",
+    "dependencies": [
+      "A-02",
+      "A-03",
+      "D-06",
+      "B-07"
+    ],
+    "paths": "App/Application、App.Tests",
+    "deliverables": [
+      "防止多开实例并行写桌面，定义启动只读检查、窗口关闭与进行中调用的协调。",
+      "退出调用 Zones 释放、解除自有订阅/句柄；不自动恢复/重排，不把进程重启当未知 COM 已结束的证明。"
+    ],
+    "acceptance": [
+      "二次启动、提交中关闭、正常退出和异常后重开均有可复现实验，不能产生第二条未受控写通道。",
+      "无残留自有窗口；未确认写入状态有明确诊断路径，不自动修改 Explorer 设置。"
+    ],
+    "requirements": [
+      "NFR-01",
+      "NFR-04",
+      "NFR-06"
+    ],
+    "coverageAreas": [
+      "single-instance",
+      "lifecycle"
+    ],
+    "collaborators": [
+      "B",
+      "D"
+    ],
+    "reviewers": [
+      "C"
+    ],
+    "canStartWithMock": true,
+    "phase": 4,
+    "phaseTitle": "完整应用集成与核心回归",
+    "mergeDependencies": [
+      "A-02",
+      "A-03",
+      "D-06",
+      "B-07"
+    ],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "A"
+  },
+  {
+    "id": "A-11",
     "role": "A",
     "ownerRole": "A",
     "track": "product",
@@ -1405,18 +1617,18 @@
     "milestone": "M3 完整功能集成",
     "title": "集成全部产品功能：规则/模板/锁定/设置/Zones",
     "dependencies": [
-      "INT-01",
-      "A-04",
+      "A-09",
       "A-05",
-      "A-06",
       "A-07",
+      "A-06",
       "A-08",
-      "B-04",
+      "A-10",
+      "B-02",
       "B-05",
-      "B-06",
       "B-07",
-      "C-04",
+      "B-06",
       "C-05",
+      "C-04",
       "C-06",
       "D-04",
       "D-05",
@@ -1459,10 +1671,33 @@
       "B",
       "D"
     ],
-    "canStartWithMock": true
+    "canStartWithMock": true,
+    "phase": 4,
+    "phaseTitle": "完整应用集成与核心回归",
+    "mergeDependencies": [
+      "A-09",
+      "A-05",
+      "A-07",
+      "A-06",
+      "A-08",
+      "B-02",
+      "B-05",
+      "B-07",
+      "B-06",
+      "C-05",
+      "C-04",
+      "C-06",
+      "D-04",
+      "D-05",
+      "D-06",
+      "D-07",
+      "D-08"
+    ],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "INT"
   },
   {
-    "id": "INT-03",
+    "id": "A-12",
     "role": "A",
     "ownerRole": "A",
     "track": "product",
@@ -1471,7 +1706,7 @@
     "milestone": "M3 完整功能集成",
     "title": "完成生产启动配置并分离开发 Mock 模式",
     "dependencies": [
-      "INT-02"
+      "A-11"
     ],
     "paths": "App 启动/组合根、启动集成测试",
     "deliverables": [
@@ -1499,10 +1734,67 @@
     "reviewers": [
       "B"
     ],
-    "canStartWithMock": true
+    "canStartWithMock": true,
+    "phase": 4,
+    "phaseTitle": "完整应用集成与核心回归",
+    "mergeDependencies": [],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "INT"
   },
   {
-    "id": "INT-04",
+    "id": "B-08",
+    "role": "B",
+    "priority": "P0",
+    "milestone": "M2 原生整理闭环",
+    "title": "完成原生闭环 T01–T16/G1/G2 回归（中间检查点）",
+    "dependencies": [
+      "A-09"
+    ],
+    "paths": "tests、docs/testing、docs/handoffs",
+    "deliverables": [
+      "按T01–T16/G1/G2检查生产实现，整理真实通过/失败/未执行清单。",
+      "覆盖部分执行、未知结果、恢复身份、存储损坏、计划变化和重入。"
+    ],
+    "acceptance": [
+      "对本卡要求的所有场景完成实际测试执行并逐项记录通过/失败/未执行及原因，附固定基线commit/候选包版本与哈希（适用时）；未执行不能写通过。",
+      "每个失败均登记可复现缺陷、归属角色和回归方案，提交审查后的测试报告；关闭本测试执行卡不代表产品已通过，严格产品标准保留在releaseCriteria并由C-09/A-14核验。"
+    ],
+    "track": "product",
+    "ownerRole": "B",
+    "collaborators": [
+      "A",
+      "C",
+      "D"
+    ],
+    "reviewers": [
+      "D"
+    ],
+    "requirements": [
+      "NFR-01",
+      "NFR-02",
+      "NFR-05",
+      "NFR-06"
+    ],
+    "coverageAreas": [
+      "core-regression"
+    ],
+    "canStartWithMock": true,
+    "requiredForProduct": true,
+    "phase": 4,
+    "phaseTitle": "完整应用集成与核心回归",
+    "mergeDependencies": [
+      "A-09"
+    ],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "releaseCriteria": [
+      "修复有回归记录，未跑项目明确标注，CI与实机证据分开。",
+      "main仍可运行，剩余缺陷有优先级和负责人，满足V2.0 P0门槛才称真实可交付。"
+    ],
+    "completionMode": "test-execution-report",
+    "workType": "QA"
+  },
+  {
+    "id": "B-09",
     "role": "B",
     "ownerRole": "B",
     "track": "product",
@@ -1511,7 +1803,7 @@
     "milestone": "M3 完整功能集成",
     "title": "验证安装后重启与多会话连续使用的完整闭环",
     "dependencies": [
-      "INT-03"
+      "A-12"
     ],
     "paths": "Windows.IntegrationTests、App/Storage 联调",
     "deliverables": [
@@ -1539,10 +1831,17 @@
     "reviewers": [
       "D"
     ],
-    "canStartWithMock": true
+    "canStartWithMock": true,
+    "phase": 5,
+    "phaseTitle": "重启和多会话闭环",
+    "mergeDependencies": [
+      "A-12"
+    ],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "INT"
   },
   {
-    "id": "PKG-01",
+    "id": "D-09",
     "role": "D",
     "ownerRole": "D",
     "track": "product",
@@ -1551,7 +1850,7 @@
     "milestone": "M4 候选包与质量验证",
     "title": "制作 Windows x64 自包含产品候选包",
     "dependencies": [
-      "INT-04"
+      "B-09"
     ],
     "paths": "发布构建脚本、配置、artifacts 输出",
     "deliverables": [
@@ -1572,125 +1871,17 @@
     "reviewers": [
       "B"
     ],
-    "canStartWithMock": false
-  },
-  {
-    "id": "PKG-02",
-    "role": "B",
-    "ownerRole": "B",
-    "track": "product",
-    "requiredForProduct": true,
-    "priority": "P0",
-    "milestone": "M4 候选包与质量验证",
-    "title": "完成无开发环境的部署、卸载和更新回退验证",
-    "dependencies": [
-      "PKG-01",
-      "D-08"
-    ],
-    "paths": "干净 Windows 11 x64 验证、用户部署说明",
-    "deliverables": [
-      "在无 .NET SDK/IDE 的独立测试账号/机器验证解压部署、普通用户权限、中文/空格路径与真实功能。",
-      "验证替换应用版本保留 LocalAppData 数据，卸载仅删除自有应用；清除用户数据须单独明确确认。"
-    ],
-    "acceptance": [
-      "无需组员源代码目录即可运行；需要运行时/权限时已由包解决或明确安装步骤，不以开发机成功替代。",
-      "更新/失败回退后快照与设置仍可核验，卸载不改桌面文件；记录包哈希/环境/结果。"
-    ],
-    "requirements": [
-      "NFR-03",
-      "NFR-05"
-    ],
-    "coverageAreas": [
-      "clean-machine-deployment",
-      "uninstall",
-      "rollback"
-    ],
-    "collaborators": [
-      "A",
-      "D"
-    ],
-    "reviewers": [
-      "C"
-    ],
-    "canStartWithMock": false
-  },
-  {
-    "id": "PKG-03",
-    "role": "D",
-    "ownerRole": "D",
-    "track": "product",
-    "requiredForProduct": true,
-    "priority": "P0",
-    "milestone": "M4 候选包与质量验证",
-    "title": "固化与测试证据一致的最终候选产物",
-    "dependencies": [
-      "PKG-01",
-      "PKG-02",
-      "QA-07"
-    ],
-    "paths": "可重复打包脚本、产物清单、源码标签",
-    "deliverables": [
-      "用已回归的源码生成最终版本，记录源码commit、版本、包SHA-256、构建命令、依赖和支持范围。",
-      "核对最新包与测试证据对应，在干净环境做最终冒烟；变更会使相关验证重新待确认。"
-    ],
-    "acceptance": [
-      "另一位成员能够复现构建和识别相同功能版本，最终交付物无需SDK且默认真实模式。",
-      "产物、测试、用户说明和已知限制一致，无未实施模块或Mock成功路径混入。"
-    ],
-    "requirements": [],
-    "coverageAreas": [
-      "artifact-traceability"
-    ],
-    "collaborators": [
-      "A",
-      "B"
-    ],
-    "reviewers": [
-      "C"
-    ],
-    "canStartWithMock": false
-  },
-  {
-    "id": "QA-02",
-    "role": "C",
-    "priority": "P0",
-    "milestone": "M4 候选包与质量验证",
-    "title": "在完整候选包上组织真实 3–5 人可用性走查",
-    "dependencies": [
-      "PKG-01",
-      "QA-03"
-    ],
-    "paths": "docs/testing、脱敏UAT记录",
-    "deliverables": [
-      "邀请真实参与者无引导完成扫描、预览、执行和恢复，匿名记录问题与任务完成。",
-      "按反馈改进恢复入口、确认与错误说明，保留修改依据。"
-    ],
-    "acceptance": [
-      "UAT-01 有真实记录，AI不代替参与者，不虚构访谈或通过结论。",
-      "最终验收使用完整真实候选包；Mock 早期试用仅作为补充记录，不能替代产品 UAT。发现的问题进入 QA-07 闭环。"
-    ],
-    "track": "product",
-    "ownerRole": "C",
-    "collaborators": [
-      "A",
-      "D"
-    ],
-    "reviewers": [
-      "B"
-    ],
-    "requirements": [
-      "FR-02",
-      "FR-05",
-      "FR-08"
-    ],
-    "coverageAreas": [
-      "real-uat"
-    ],
     "canStartWithMock": false,
-    "requiredForProduct": true
+    "phase": 6,
+    "phaseTitle": "首个完整候选包",
+    "mergeDependencies": [
+      "B-09"
+    ],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "PKG"
   },
   {
-    "id": "QA-03",
+    "id": "A-13",
     "role": "A",
     "ownerRole": "A",
     "track": "product",
@@ -1699,8 +1890,8 @@
     "milestone": "M4 候选包与质量验证",
     "title": "执行完整功能与键盘/DPI交互验收",
     "dependencies": [
-      "PKG-01",
-      "A-07"
+      "D-09",
+      "A-08"
     ],
     "paths": "App/Windows 集成测试、完整候选包记录",
     "deliverables": [
@@ -1708,8 +1899,8 @@
       "测试100%/125%DPI、键盘焦点、禁用原因、二次确认、部分成功和未知结果；逐项记录通过/失败。"
     ],
     "acceptance": [
-      "真实功能没有占位、假成功或不可达入口，所有关键动作可由普通用户完成。",
-      "缺陷关联代码位置与复现步骤，进入 QA-07 修复回归；G1/G2/G3 的真实证据齐全。"
+      "对本卡要求的所有场景完成实际测试执行并逐项记录通过/失败/未执行及原因，附固定基线commit/候选包版本与哈希（适用时）；未执行不能写通过。",
+      "每个失败均登记可复现缺陷、归属角色和回归方案，提交审查后的测试报告；关闭本测试执行卡不代表产品已通过，严格产品标准保留在releaseCriteria并由C-09/A-14核验。"
     ],
     "requirements": [
       "FR-01",
@@ -1737,47 +1928,76 @@
     "reviewers": [
       "C"
     ],
-    "canStartWithMock": false
+    "canStartWithMock": false,
+    "phase": 7,
+    "phaseTitle": "固定候选包的并行质量检查",
+    "mergeDependencies": [
+      "D-09",
+      "A-08"
+    ],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "releaseCriteria": [
+      "真实功能没有占位、假成功或不可达入口，所有关键动作可由普通用户完成。",
+      "缺陷关联代码位置与复现步骤，进入 C-09 修复回归；G1/G2/G3 的真实证据齐全。"
+    ],
+    "completionMode": "test-execution-report",
+    "workType": "QA"
   },
   {
-    "id": "QA-04",
-    "role": "C",
-    "ownerRole": "C",
+    "id": "B-10",
+    "role": "B",
+    "ownerRole": "B",
     "track": "product",
     "requiredForProduct": true,
     "priority": "P0",
     "milestone": "M4 候选包与质量验证",
-    "title": "实测并修复扫描、规划和资源性能问题",
+    "title": "完成无开发环境的部署、卸载和更新回退验证",
     "dependencies": [
-      "PKG-01",
-      "C-05",
-      "B-04"
+      "D-09",
+      "D-08"
     ],
-    "paths": "性能测试输入、测量脚本、候选包记录",
+    "paths": "干净 Windows 11 x64 验证、用户部署说明",
     "deliverables": [
-      "实测80图标扫描与100图标规划，参考 V2.0 的≤5秒/≤1秒建议目标，记录设备、数据和统计。",
-      "检查Idle扫描频率、UI阻塞、CPU/内存及开关Zones后资源；问题定位并由归属成员修复。"
+      "在无 .NET SDK/IDE 的独立测试账号/机器验证解压部署、普通用户权限、中文/空格路径与真实功能。",
+      "验证替换应用版本保留 LocalAppData 数据，卸载仅删除自有应用；清除用户数据须单独明确确认。"
     ],
     "acceptance": [
-      "有真实可复现性能结果，无未解决的明显卡死/高频空转；目标调整需说明环境与理由并经组内确认。",
-      "算法/扫描改动后进行相关功能回归，不通过减少图标或隐藏异常制造达标。"
+      "对本卡要求的所有场景完成实际测试执行并逐项记录通过/失败/未执行及原因，附固定基线commit/候选包版本与哈希（适用时）；未执行不能写通过。",
+      "每个失败均登记可复现缺陷、归属角色和回归方案，提交审查后的测试报告；关闭本测试执行卡不代表产品已通过，严格产品标准保留在releaseCriteria并由C-09/A-14核验。"
     ],
-    "requirements": [],
+    "requirements": [
+      "NFR-03",
+      "NFR-05"
+    ],
     "coverageAreas": [
-      "performance"
+      "clean-machine-deployment",
+      "uninstall",
+      "rollback"
     ],
     "collaborators": [
       "A",
-      "B",
       "D"
     ],
     "reviewers": [
-      "B"
+      "C"
     ],
-    "canStartWithMock": false
+    "canStartWithMock": false,
+    "phase": 7,
+    "phaseTitle": "固定候选包的并行质量检查",
+    "mergeDependencies": [
+      "D-09",
+      "D-08"
+    ],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "releaseCriteria": [
+      "无需组员源代码目录即可运行；需要运行时/权限时已由包解决或明确安装步骤，不以开发机成功替代。",
+      "更新/失败回退后快照与设置仍可核验，卸载不改桌面文件；记录包哈希/环境/结果。"
+    ],
+    "completionMode": "test-execution-report",
+    "workType": "PKG"
   },
   {
-    "id": "QA-05",
+    "id": "B-11",
     "role": "B",
     "ownerRole": "B",
     "track": "product",
@@ -1786,7 +2006,7 @@
     "milestone": "M4 候选包与质量验证",
     "title": "审计离线、隐私、文件边界与零写入阻断",
     "dependencies": [
-      "PKG-01",
+      "D-09",
       "D-05"
     ],
     "paths": "源码审查、故障注入、候选包",
@@ -1795,8 +2015,8 @@
       "对取消、过期、伪审批、保存/复读失败、环境变化、unknown重入进行系统级回归。"
     ],
     "acceptance": [
-      "NFR-01/03/05 和离线能力有证据，真实位置写入只来自受控确认链。",
-      "无密钥/个人数据入包，历史删除只作用于应用快照，不清理用户桌面；问题进入QA-07。"
+      "对本卡要求的所有场景完成实际测试执行并逐项记录通过/失败/未执行及原因，附固定基线commit/候选包版本与哈希（适用时）；未执行不能写通过。",
+      "每个失败均登记可复现缺陷、归属角色和回归方案，提交审查后的测试报告；关闭本测试执行卡不代表产品已通过，严格产品标准保留在releaseCriteria并由C-09/A-14核验。"
     ],
     "requirements": [
       "FR-12",
@@ -1816,10 +2036,74 @@
     "reviewers": [
       "C"
     ],
-    "canStartWithMock": false
+    "canStartWithMock": false,
+    "phase": 7,
+    "phaseTitle": "固定候选包的并行质量检查",
+    "mergeDependencies": [
+      "D-09",
+      "D-05"
+    ],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "releaseCriteria": [
+      "NFR-01/03/05 和离线能力有证据，真实位置写入只来自受控确认链。",
+      "无密钥/个人数据入包，历史删除只作用于应用快照，不清理用户桌面；问题进入C-09。"
+    ],
+    "completionMode": "test-execution-report",
+    "workType": "QA"
   },
   {
-    "id": "QA-06",
+    "id": "C-07",
+    "role": "C",
+    "ownerRole": "C",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P0",
+    "milestone": "M4 候选包与质量验证",
+    "title": "实测扫描、规划和资源性能并登记缺陷",
+    "dependencies": [
+      "D-09",
+      "C-04",
+      "B-02"
+    ],
+    "paths": "性能测试输入、测量脚本、候选包记录",
+    "deliverables": [
+      "实测80图标扫描与100图标规划，参考 V2.0 的≤5秒/≤1秒建议目标，记录设备、数据和统计。",
+      "检查Idle扫描频率、UI阻塞、CPU/内存及开关Zones后资源；定位并建立归属缺陷，跨模块修复和统一回归放在C-09。"
+    ],
+    "acceptance": [
+      "对本卡要求的所有场景完成实际测试执行并逐项记录通过/失败/未执行及原因，附固定基线commit/候选包版本与哈希（适用时）；未执行不能写通过。",
+      "每个失败均登记可复现缺陷、归属角色和回归方案，提交审查后的测试报告；关闭本测试执行卡不代表产品已通过，严格产品标准保留在releaseCriteria并由C-09/A-14核验。"
+    ],
+    "requirements": [],
+    "coverageAreas": [
+      "performance"
+    ],
+    "collaborators": [
+      "A",
+      "B",
+      "D"
+    ],
+    "reviewers": [
+      "B"
+    ],
+    "canStartWithMock": false,
+    "phase": 7,
+    "phaseTitle": "固定候选包的并行质量检查",
+    "mergeDependencies": [
+      "D-09",
+      "C-04",
+      "B-02"
+    ],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "releaseCriteria": [
+      "有真实可复现性能结果，无未解决的明显卡死/高频空转；目标调整需说明环境与理由并经组内确认。",
+      "算法/扫描改动后进行相关功能回归，不通过减少图标或隐藏异常制造达标。"
+    ],
+    "completionMode": "test-execution-report",
+    "workType": "QA"
+  },
+  {
+    "id": "D-10",
     "role": "D",
     "ownerRole": "D",
     "track": "product",
@@ -1828,9 +2112,9 @@
     "milestone": "M4 候选包与质量验证",
     "title": "完成长时间运行、资源释放和故障恢复验证",
     "dependencies": [
-      "PKG-01",
-      "A-08",
-      "B-06",
+      "D-09",
+      "A-10",
+      "B-07",
       "D-06"
     ],
     "paths": "Windows 集成/资源观察、候选包",
@@ -1839,8 +2123,8 @@
       "覆盖断开可选网络、存储只读/满盘、坏索引、Explorer变化和退出/重开；只在隔离环境进行。"
     ],
     "acceptance": [
-      "无未解决的持续资源增长、残留覆盖/焦点干扰、崩溃或数据丢失；实际持续时间和负载明确。",
-      "不把2小时结果夸大为全天兼容，不自动重排或重启Explorer；缺陷进入QA-07。"
+      "对本卡要求的所有场景完成实际测试执行并逐项记录通过/失败/未执行及原因，附固定基线commit/候选包版本与哈希（适用时）；未执行不能写通过。",
+      "每个失败均登记可复现缺陷、归属角色和回归方案，提交审查后的测试报告；关闭本测试执行卡不代表产品已通过，严格产品标准保留在releaseCriteria并由C-09/A-14核验。"
     ],
     "requirements": [
       "NFR-04",
@@ -1858,10 +2142,77 @@
     "reviewers": [
       "B"
     ],
-    "canStartWithMock": false
+    "canStartWithMock": false,
+    "phase": 7,
+    "phaseTitle": "固定候选包的并行质量检查",
+    "mergeDependencies": [
+      "D-09",
+      "A-10",
+      "B-07",
+      "D-06"
+    ],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "releaseCriteria": [
+      "无未解决的持续资源增长、残留覆盖/焦点干扰、崩溃或数据丢失；实际持续时间和负载明确。",
+      "不把2小时结果夸大为全天兼容，不自动重排或重启Explorer；缺陷进入C-09。"
+    ],
+    "completionMode": "test-execution-report",
+    "workType": "QA"
   },
   {
-    "id": "QA-07",
+    "id": "C-08",
+    "role": "C",
+    "priority": "P0",
+    "milestone": "M4 候选包与质量验证",
+    "title": "在完整候选包上组织真实 3–5 人可用性走查",
+    "dependencies": [
+      "D-09",
+      "A-13"
+    ],
+    "paths": "docs/testing、脱敏UAT记录",
+    "deliverables": [
+      "邀请真实参与者无引导完成扫描、预览、执行和恢复，匿名记录问题与任务完成。",
+      "按真实反馈记录恢复入口、确认和错误说明的改进建议并登记缺陷；修复和回归进入后续C-09，不等待同阶段他人新实现才能完成走查报告。"
+    ],
+    "acceptance": [
+      "对本卡要求的所有场景完成实际测试执行并逐项记录通过/失败/未执行及原因，附固定基线commit/候选包版本与哈希（适用时）；未执行不能写通过。",
+      "每个失败均登记可复现缺陷、归属角色和回归方案，提交审查后的测试报告；关闭本测试执行卡不代表产品已通过，严格产品标准保留在releaseCriteria并由C-09/A-14核验。"
+    ],
+    "track": "product",
+    "ownerRole": "C",
+    "collaborators": [
+      "A",
+      "D"
+    ],
+    "reviewers": [
+      "B"
+    ],
+    "requirements": [
+      "FR-02",
+      "FR-05",
+      "FR-08"
+    ],
+    "coverageAreas": [
+      "real-uat"
+    ],
+    "canStartWithMock": false,
+    "requiredForProduct": true,
+    "phase": 8,
+    "phaseTitle": "真人可用性走查",
+    "mergeDependencies": [
+      "D-09",
+      "A-13"
+    ],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "releaseCriteria": [
+      "UAT-01 有真实记录，AI不代替参与者，不虚构访谈或通过结论。",
+      "最终验收使用完整真实候选包；Mock 早期试用仅作为补充记录，不能替代产品 UAT。发现的问题进入 C-09 闭环。"
+    ],
+    "completionMode": "test-execution-report",
+    "workType": "QA"
+  },
+  {
+    "id": "C-09",
     "role": "C",
     "ownerRole": "C",
     "track": "product",
@@ -1870,18 +2221,19 @@
     "milestone": "M4 候选包与质量验证",
     "title": "关闭产品阻断缺陷并完成修复回归",
     "dependencies": [
-      "QA-01",
-      "QA-02",
-      "QA-03",
-      "QA-04",
-      "QA-05",
-      "QA-06",
-      "PKG-02"
+      "B-08",
+      "C-08",
+      "A-13",
+      "C-07",
+      "B-11",
+      "D-10",
+      "B-10"
     ],
     "paths": "缺陷Issues、对应实现/测试、验收记录",
     "deliverables": [
       "汇总全部功能、UAT、性能、隐私、稳定性、部署问题，按模块指定修复负责人和严重度。",
-      "修复后用新候选包复测受影响场景，更新版本/commit/哈希；旧包通过结果不能直接沿用到新包。"
+      "修复后用新候选包复测受影响场景，更新版本/commit/哈希；旧包通过结果不能直接沿用到新包。",
+      "先核对前序报告登记的缺陷，按角色安排修复轮次；全部修复PR审查合并后重建候选包统一复测。测试卡关闭但仍为失败的项目不能跳过，未解决阻断缺陷不得进入D-11/A-14。"
     ],
     "acceptance": [
       "阻断和高严重度未解决缺陷为0；其余已知限制逐项记录并真实评审，不以演示路径绕过问题。",
@@ -1899,10 +2251,68 @@
     "reviewers": [
       "A"
     ],
-    "canStartWithMock": false
+    "canStartWithMock": false,
+    "phase": 9,
+    "phaseTitle": "缺陷闭环与统一复测",
+    "mergeDependencies": [
+      "B-08",
+      "C-08",
+      "A-13",
+      "C-07",
+      "B-11",
+      "D-10",
+      "B-10"
+    ],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "QA"
   },
   {
-    "id": "ACC-01",
+    "id": "D-11",
+    "role": "D",
+    "ownerRole": "D",
+    "track": "product",
+    "requiredForProduct": true,
+    "priority": "P0",
+    "milestone": "M4 候选包与质量验证",
+    "title": "固化与测试证据一致的最终候选产物",
+    "dependencies": [
+      "D-09",
+      "B-10",
+      "C-09"
+    ],
+    "paths": "可重复打包脚本、产物清单、源码标签",
+    "deliverables": [
+      "用已回归的源码生成最终版本，记录源码commit、版本、包SHA-256、构建命令、依赖和支持范围。",
+      "核对最新包与测试证据对应，在干净环境做最终冒烟；变更会使相关验证重新待确认。"
+    ],
+    "acceptance": [
+      "另一位成员能够复现构建和识别相同功能版本，最终交付物无需SDK且默认真实模式。",
+      "产物、测试、用户说明和已知限制一致，无未实施模块或Mock成功路径混入。"
+    ],
+    "requirements": [],
+    "coverageAreas": [
+      "artifact-traceability"
+    ],
+    "collaborators": [
+      "A",
+      "B"
+    ],
+    "reviewers": [
+      "C"
+    ],
+    "canStartWithMock": false,
+    "phase": 10,
+    "phaseTitle": "固化最终产物",
+    "mergeDependencies": [
+      "D-09",
+      "B-10",
+      "C-09"
+    ],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "PKG"
+  },
+  {
+    "id": "A-14",
     "role": "A",
     "ownerRole": "A",
     "track": "product",
@@ -1913,8 +2323,8 @@
     "dependencies": [
       "TEAM-01",
       "TEAM-03",
-      "INT-04",
-      "PKG-03"
+      "B-09",
+      "D-11"
     ],
     "paths": "完整产品验收记录、最终候选包",
     "deliverables": [
@@ -1959,21 +2369,31 @@
       "C",
       "D"
     ],
-    "canStartWithMock": false
+    "canStartWithMock": false,
+    "phase": 11,
+    "phaseTitle": "完整产品验收",
+    "mergeDependencies": [
+      "TEAM-01",
+      "TEAM-03",
+      "B-09",
+      "D-11"
+    ],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "ACC"
   },
   {
-    "id": "REL-01",
+    "id": "A-15",
     "role": "A",
     "priority": "P0",
     "milestone": "M6 交付与演示",
     "title": "产品验收后整理课程报告与用户交付文档",
     "dependencies": [
       "TEAM-02",
-      "ACC-01"
+      "A-14"
     ],
     "paths": "docs、课程要求的最终材料",
     "deliverables": [
-      "ACC-01 通过后，按老师实际要求整理需求/设计、源码说明、真实测试/缺陷报告、用户手册和部署/卸载/回退说明。",
+      "A-14 通过后，按老师实际要求整理需求/设计、源码说明、真实测试/缺陷报告、用户手册和部署/卸载/回退说明。",
       "报告引用已验收包的版本、commit、SHA-256 与真实支持范围；问卷保留29份真实口径。"
     ],
     "acceptance": [
@@ -1994,10 +2414,18 @@
       "course-docs"
     ],
     "canStartWithMock": false,
-    "requiredForProduct": false
+    "requiredForProduct": false,
+    "phase": 12,
+    "phaseTitle": "交付与课程文档",
+    "mergeDependencies": [
+      "TEAM-02",
+      "A-14"
+    ],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "REL"
   },
   {
-    "id": "REL-02",
+    "id": "C-10",
     "role": "C",
     "ownerRole": "C",
     "track": "course",
@@ -2006,8 +2434,8 @@
     "milestone": "M6 交付与演示",
     "title": "在已验收产品上制作演示与答辩材料",
     "dependencies": [
-      "ACC-01",
-      "REL-01"
+      "A-14",
+      "A-15"
     ],
     "paths": "演示脚本、脱敏测试桌面、录屏/PPT",
     "deliverables": [
@@ -2015,7 +2443,7 @@
       "准备真实技术结果、限制和分工说明，演示失败有可验证的备用证据，不伪造结果。"
     ],
     "acceptance": [
-      "演示使用的包与ACC-01一致，不用Mock录屏冒充生产能力；真实问卷与模拟分开。",
+      "演示使用的包与A-14一致，不用Mock录屏冒充生产能力；真实问卷与模拟分开。",
       "答辩材料在产品通过后定稿，不以完成PPT代替修复软件缺陷。"
     ],
     "requirements": [],
@@ -2030,10 +2458,18 @@
     "reviewers": [
       "A"
     ],
-    "canStartWithMock": false
+    "canStartWithMock": false,
+    "phase": 13,
+    "phaseTitle": "演示答辩",
+    "mergeDependencies": [
+      "A-14",
+      "A-15"
+    ],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "REL"
   },
   {
-    "id": "REL-03",
+    "id": "A-16",
     "role": "A",
     "ownerRole": "A",
     "track": "course",
@@ -2042,9 +2478,9 @@
     "milestone": "M6 交付与演示",
     "title": "完成源码、产物、文档与证据的最终移交",
     "dependencies": [
-      "ACC-01",
-      "REL-01",
-      "REL-02"
+      "A-14",
+      "A-15",
+      "C-10"
     ],
     "paths": "课程提交归档、用户手册、可追溯清单",
     "deliverables": [
@@ -2067,10 +2503,19 @@
     "reviewers": [
       "D"
     ],
-    "canStartWithMock": false
+    "canStartWithMock": false,
+    "phase": 14,
+    "phaseTitle": "最终移交",
+    "mergeDependencies": [
+      "A-14",
+      "A-15",
+      "C-10"
+    ],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "REL"
   },
   {
-    "id": "AI-01",
+    "id": "A-17",
     "role": "A",
     "ownerRole": "A",
     "track": "optional-ai",
@@ -2079,7 +2524,7 @@
     "milestone": "M7 AI可选扩展",
     "title": "可选：设计并实现AI授权、配置和提供方适配边界",
     "dependencies": [
-      "CON-01",
+      "A-03",
       "D-04"
     ],
     "paths": "可选AI接口/设置、App授权页、测试",
@@ -2104,10 +2549,18 @@
     "reviewers": [
       "B"
     ],
-    "canStartWithMock": true
+    "canStartWithMock": true,
+    "phase": 15,
+    "phaseTitle": "可选AI基础",
+    "mergeDependencies": [
+      "A-03",
+      "D-04"
+    ],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "AI"
   },
   {
-    "id": "AI-02",
+    "id": "C-11",
     "role": "C",
     "ownerRole": "C",
     "track": "optional-ai",
@@ -2116,8 +2569,8 @@
     "milestone": "M7 AI可选扩展",
     "title": "可选：实现结构化AI分类建议与离线降级",
     "dependencies": [
-      "AI-01",
-      "C-04"
+      "A-17",
+      "C-05"
     ],
     "paths": "Planning可选适配、App建议确认、测试",
     "deliverables": [
@@ -2142,10 +2595,18 @@
     "reviewers": [
       "B"
     ],
-    "canStartWithMock": true
+    "canStartWithMock": true,
+    "phase": 16,
+    "phaseTitle": "可选AI分类与自然语言",
+    "mergeDependencies": [
+      "A-17",
+      "C-05"
+    ],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "AI"
   },
   {
-    "id": "AI-03",
+    "id": "C-12",
     "role": "C",
     "ownerRole": "C",
     "track": "optional-ai",
@@ -2154,10 +2615,10 @@
     "milestone": "M7 AI可选扩展",
     "title": "可选：自然语言转布局参数并进入普通预览确认链",
     "dependencies": [
-      "AI-01",
+      "A-17",
       "C-03",
       "C-06",
-      "A-04"
+      "A-05"
     ],
     "paths": "Planning参数解析、App输入与预览、测试",
     "deliverables": [
@@ -2184,6 +2645,16 @@
     "reviewers": [
       "B"
     ],
-    "canStartWithMock": true
+    "canStartWithMock": true,
+    "phase": 16,
+    "phaseTitle": "可选AI分类与自然语言",
+    "mergeDependencies": [
+      "A-17",
+      "C-03",
+      "C-06",
+      "A-05"
+    ],
+    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "workType": "AI"
   }
 ]

@@ -1,7 +1,9 @@
 # 可复制的 Agent 启动提示词
 
+当前执行范围（2026-11-05）：仅task-cards.json中executionScope=development的33项、第1～4阶段；其余18项为deferred、3项为setup，不自动实施。专项测试/打包/验收/交付/AI后续另排，完整产品目标仍保留；功能自检、审查和必要实机关卡不得省略。
+
 先把角色和 Issue 编号填好。不要向 agent 粘贴令牌、真实桌面路径清单或其他成员的私人信息。
-全部开发任务见docs/tasks/task-cards.json；目标为P0+P1完整可用产品，基础闭环只是中间节点，必须通过A-14再交付演示。可选AI任务另列。
+当前开发只做task-cards.json中executionScope=development的33项、第1～4阶段；暂缓项不自动开工。完整需求仍见该文件；目标为P0+P1完整可用产品，基础闭环只是中间节点，必须通过A-14再交付演示。可选AI任务另列。
 
 ## 所有角色通用
 

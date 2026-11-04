@@ -1,5 +1,7 @@
 # SmartDesktop 开发约定
 
+当前执行范围（2026-11-05）：仅task-cards.json中executionScope=development的33项、第1～4阶段；其余18项为deferred、3项为setup，不自动实施。专项测试/打包/验收/交付/AI后续另排，完整产品目标仍保留；功能自检、审查和必要实机关卡不得省略。
+
 先读 README.md、docs/START_HERE.md、docs/CONTRACTS.md 和你的 docs/members/ 任务说明。
 需求基线是根目录的 V2.0 DOCX；可直接读取 docs/design/V2.0-extracted.md 与其图示。
 docs/decisions/ADR-0001-contract-details.md 补齐代码层细节。

@@ -85,18 +85,23 @@ foreach ($number in 0..(($phasePlan.phases|Measure-Object number -Maximum).Maxim
     $label = 'phase:' + $number.ToString('00')
     $null = Invoke-GitHub @('label','create',$label,'--repo',$Repository,'--color','0E8A16','--description','Execution phase; all prior phase PRs must be reviewed and merged','--force')
 }
-foreach ($label in @('stage:current','stage:later','stage:previous','stage:setup')) {
+foreach ($label in @('stage:current','stage:later','stage:previous','stage:setup','stage:deferred','scope:development','scope:deferred','scope:setup')) {
     $null = Invoke-GitHub @('label','create',$label,'--repo',$Repository,'--color','0052CC','--description','Current execution availability','--force')
 }
 function Task-Labels($Task) {
+    $scope = 'scope:' + $Task.executionScope
+    if($Task.executionScope -eq 'deferred'){
+        return @(('role:' + $Task.role), ('priority:' + $Task.priority), ('track:' + $Task.track), $scope, 'stage:deferred')
+    }
     $stage = if ($Task.phase -eq 0) { 'stage:setup' } elseif ($Task.phase -eq $phasePlan.currentPhase) { 'stage:current' } elseif ($Task.phase -lt $phasePlan.currentPhase) { 'stage:previous' } else { 'stage:later' }
-    return @(('role:' + $Task.role), ('priority:' + $Task.priority), ('track:' + $Task.track), ('phase:' + ([int]$Task.phase).ToString('00')), $stage)
+    return @(('role:' + $Task.role), ('priority:' + $Task.priority), ('track:' + $Task.track), ('phase:' + ([int]$Task.phase).ToString('00')), $stage, $scope)
 }
 function Body($Task) {
     $deps = @($Task.dependencies | ForEach-Object {
         if ($map.ContainsKey($_)) { "[$_]($($map[$_].html_url))" } else { "``$_``" }
     }) -join ', '
-    $startNote = if ($Task.canStartWithMock) { '本阶段正式开启后，可用已合并 Contracts/Mock 独立开发；同角色本阶段依赖按顺序完成，真实验收不得用Mock冒充。后续阶段未开启前不提前实施。' }
+    $startNote = if ($Task.executionScope -eq 'deferred') { '本卡暂缓，未排入当前33项开发流程。保留原需求和依赖，后续由组长另行开启并重新排期，不自动接在第4阶段后。' }
+        elseif ($Task.canStartWithMock) { '本阶段正式开启后，可用已合并 Contracts/Mock 独立开发；同角色本阶段依赖按顺序完成，真实验收不得用Mock冒充。后续阶段未开启前不提前实施。' }
         else { '最终验证使用真实实现和候选产物；依赖未完成时只能准备测试/文档，不能关闭本卡或代填结果。' }
     $note = switch ($Task.track) {
         'product' { '本卡属于完整 P0+P1 产品必需工作，最终汇入 A-14。基础闭环或演示通过不能替代本卡。' }
@@ -105,7 +110,8 @@ function Body($Task) {
         default { '本卡是人员、环境或课程条件准备；只由实际参与者补充真人信息，不伪造确认。' }
     }
     if (-not $deps) { $deps = '无代码前置依赖；成员环境与契约确认仍按 TEAM-01/03 执行。' }
-    $phaseRule = if ($Task.phase -eq 0) { '通用准备：组长已确认ABCD分工；姓名/账号字段按真实信息补充。各成员的环境检查随第一阶段完成，不等待他人的实现代码。' }
+    $phaseRule = if ($Task.executionScope -eq 'deferred') { '**暂缓：不属于当前开发流程，没有开工阶段。** 当前只做第1～4阶段33项功能开发/集成；本卡待组长后续另排。保留Issue编号与真实进度，未完成不假关闭。' }
+        elseif ($Task.phase -eq 0) { '通用准备（不计入33项开发流程）：组长已确认ABCD分工；姓名/账号字段按真实信息补充。各成员的环境检查随第一阶段完成，不等待他人的实现代码。' }
         elseif ($Task.phase -eq $phasePlan.currentPhase) { '当前第' + $Task.phase + '阶段：从同一冻结main提交独立开发；本角色按连续编号在同一阶段分支依次完成多卡，提交一个PR。只用冻结公共边界和本人代码，不取同阶段他人未合并实现。第一阶段A-03仅兼容新增，新API下一阶段才采用。本阶段全部PR审查合并且main CI通过后才进入下一阶段。' }
         elseif ($Task.phase -lt $phasePlan.currentPhase) { '此前第' + $Task.phase + '阶段：保留原验收记录；维护或补修另开Bug，不覆盖真实进度。' }
         else { '后续第' + $Task.phase + '阶段：上一阶段的任务、审查、PR合并和合并后CI全部完成后统一开启。跨角色代码依赖已来自更早阶段；同角色的本阶段连续任务在一个阶段分支内依次完成。' }
@@ -164,7 +170,7 @@ foreach ($task in $tasks) {
         $desired = [regex]::Replace($oldBody, $pattern, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $replacement })
     }
     elseif ($current.comments -gt 0 -or $current.state -ne 'open') { throw "Unmanaged issue #$number has human activity; inspect before takeover." }
-    $labels = @($current.labels | ForEach-Object { $_.name } | Where-Object { $_ -notmatch '^(role:|priority:|track:|phase:|stage:)' })
+    $labels = @($current.labels | ForEach-Object { $_.name } | Where-Object { $_ -notmatch '^(role:|priority:|track:|phase:|stage:|scope:)' })
     $labels += @(Task-Labels $task)
     $expectedBodies[$task.id] = $desired
     $title = '[' + $task.id + '] ' + $task.title
@@ -180,6 +186,8 @@ $mapping = @()
 foreach ($task in $tasks) {
     $issue = Find-TaskIssue $task $final
     if ($null -eq $issue -or $issue.title -ne ('[' + $task.id + '] ' + $task.title) -or $issue.body.Trim() -ne $expectedBodies[$task.id].Trim()) { throw "Read-back mismatch: $($task.id)" }
+    $actualLabels=@($issue.labels|ForEach-Object {$_.name}|Where-Object {$_ -match '^(role:|priority:|track:|phase:|stage:|scope:)'}|Sort-Object)
+    if(($actualLabels -join '|') -ne (@(Task-Labels $task|Sort-Object) -join '|')){throw "Read-back label mismatch: $($task.id)"}
     $mapping += [pscustomobject]@{ id = $task.id; number = $issue.number; url = $issue.html_url }
 }
 [System.IO.File]::WriteAllText((Join-Path $root 'docs/tasks/github-issues.json'), ($mapping | ConvertTo-Json -Depth 6) + "`n", [System.Text.UTF8Encoding]::new($false))

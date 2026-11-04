@@ -10,7 +10,14 @@ $cases=@(
     @{name='cross-role-wait';expected='Same-phase cross-role dependency';change={param($tasks,$plan) ($tasks|Where-Object id -eq 'A-01').dependencies=@('B-01')}},
     @{name='future-phase-wait';expected='Future-phase dependency';change={param($tasks,$plan) ($tasks|Where-Object id -eq 'A-01').dependencies=@('B-03')}},
     @{name='same-role-reversed';expected='Same-role execution order invalid';change={param($tasks,$plan) ($tasks|Where-Object id -eq 'C-01').dependencies=@('C-02')}},
-    @{name='unscheduled-task';expected='Unscheduled task';change={param($tasks,$plan) $plan.phases[15].roles.C=@('C-11');$plan.phases[15].requiredIssueIds=@('C-11')}},
+    @{name='unscheduled-task';expected='Unscheduled task';change={param($tasks,$plan) $plan.phases[1].roles.C=@('C-05');$plan.phases[1].requiredIssueIds=@($plan.phases[1].requiredIssueIds|Where-Object {$_ -ne 'C-06'})}},
+    @{name='deferred-dependency';expected='Development depends on deferred task';change={param($tasks,$plan) ($tasks|Where-Object id -eq 'A-01').dependencies=@('B-08')}},
+    @{name='deferred-scheduled';expected='Non-development task scheduled';change={param($tasks,$plan) $plan.phases[3].roles.B=@('B-08');$plan.phases[3].requiredIssueIds+=@('B-08')}},
+    @{name='deferred-list-mismatch';expected='Deferred list mismatch';change={param($tasks,$plan) $plan.deferredIssueIds=@($plan.deferredIssueIds|Where-Object {$_ -ne 'B-08'})}},
+    @{name='unnecessary-delay';expected='Task scheduled later than earliest independent phase';change={param($tasks,$plan)
+        $plan.phases[1].roles.C=@('C-05');$plan.phases[1].requiredIssueIds=@($plan.phases[1].requiredIssueIds|Where-Object {$_ -ne 'C-06'})
+        $plan.phases[2].roles.C=@('C-06');$plan.phases[2].requiredIssueIds+=@('C-06');($tasks|Where-Object id -eq 'C-06').phase=3
+    }},
     @{name='scope-overlap';expected='Role write paths overlap';change={param($tasks,$plan) $plan.phase1WritePaths.B+=@('src/SmartDesktop.Contracts/')}},
     @{name='shared-fixture-write';expected='Phase one writes shared baseline';change={param($tasks,$plan) $plan.phase1WritePaths.C+=@('fixtures/')}},
     @{name='personal-number-order';expected='Personal numbering is not continuous';change={param($tasks,$plan) $plan.phases[1].roles.A=@('A-04','A-06','A-05')}}
@@ -28,4 +35,4 @@ foreach($case in $cases){
     if(($success -and $code -ne 0)-or(-not $success -and $code -eq 0)-or($output|Out-String)-notmatch [regex]::Escape($case.expected)){throw "Phase regression $($case.name): $output"}
     Write-Host "PASS phase case: $($case.name)"
 }
-Write-Host 'PASS: expanded plan accepted; seven invalid dependency/order/scope plans rejected.'
+Write-Host 'PASS: development plan accepted; eleven invalid dependency/order/scope/packing plans rejected.'

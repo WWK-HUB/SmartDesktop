@@ -37,7 +37,8 @@
     "phaseTitle": "通用准备",
     "startPolicy": "按实际情况记录，ABCD分工已由组长确认；不因姓名字段待填写而重复阻塞独立编码。",
     "workType": "TEAM",
-    "mergeDependencies": []
+    "mergeDependencies": [],
+    "executionScope": "setup"
   },
   {
     "id": "TEAM-02",
@@ -77,7 +78,8 @@
     "phaseTitle": "通用准备",
     "startPolicy": "按实际情况记录，ABCD分工已由组长确认；不因姓名字段待填写而重复阻塞独立编码。",
     "workType": "TEAM",
-    "mergeDependencies": []
+    "mergeDependencies": [],
+    "executionScope": "setup"
   },
   {
     "id": "TEAM-03",
@@ -119,7 +121,8 @@
     "phaseTitle": "通用准备",
     "startPolicy": "按实际情况记录，ABCD分工已由组长确认；不因姓名字段待填写而重复阻塞独立编码。",
     "workType": "TEAM",
-    "mergeDependencies": []
+    "mergeDependencies": [],
+    "executionScope": "setup"
   },
   {
     "id": "A-01",
@@ -161,7 +164,8 @@
     "phaseTitle": "独立模块与共同契约",
     "mergeDependencies": [],
     "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "A"
+    "workType": "A",
+    "executionScope": "development"
   },
   {
     "id": "A-02",
@@ -209,7 +213,8 @@
     "phaseTitle": "独立模块与共同契约",
     "mergeDependencies": [],
     "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "A"
+    "workType": "A",
+    "executionScope": "development"
   },
   {
     "id": "A-03",
@@ -261,7 +266,8 @@
       "TEAM-01"
     ],
     "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "CON"
+    "workType": "CON",
+    "executionScope": "development"
   },
   {
     "id": "B-01",
@@ -303,7 +309,8 @@
     "phaseTitle": "独立模块与共同契约",
     "mergeDependencies": [],
     "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "B"
+    "workType": "B",
+    "executionScope": "development"
   },
   {
     "id": "B-02",
@@ -351,7 +358,8 @@
     "workType": "B",
     "integrationAcceptance": [
       "旧计划和Zones消费环境失效通知的端到端效果在A-11统一验收；本卡以Shell状态版本/重核验/资源释放的独立证据验收。"
-    ]
+    ],
+    "executionScope": "development"
   },
   {
     "id": "C-01",
@@ -392,7 +400,8 @@
     "phaseTitle": "独立模块与共同契约",
     "mergeDependencies": [],
     "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "C"
+    "workType": "C",
+    "executionScope": "development"
   },
   {
     "id": "C-02",
@@ -435,7 +444,8 @@
     "phaseTitle": "独立模块与共同契约",
     "mergeDependencies": [],
     "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "C"
+    "workType": "C",
+    "executionScope": "development"
   },
   {
     "id": "C-03",
@@ -478,7 +488,8 @@
     "phaseTitle": "独立模块与共同契约",
     "mergeDependencies": [],
     "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "C"
+    "workType": "C",
+    "executionScope": "development"
   },
   {
     "id": "C-04",
@@ -495,7 +506,7 @@
     ],
     "paths": "Planning、Planning.Tests",
     "deliverables": [
-      "覆盖稀疏/满网格、多个固定项、未分类、区域空缺/重叠/越界、容量不足及稳定排序。",
+      "实现稀疏/满网格、多个固定项、未分类、区域空缺/重叠/越界、容量不足的处理与稳定排序；用相应数据证明实现正确。",
       "固定候选枚举/评分和文化无关排序，评估100图标输入，避免组合爆炸和整数边界问题。"
     ],
     "acceptance": [
@@ -522,7 +533,8 @@
     "phaseTitle": "独立模块与共同契约",
     "mergeDependencies": [],
     "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "C"
+    "workType": "C",
+    "executionScope": "development"
   },
   {
     "id": "D-01",
@@ -562,7 +574,8 @@
     "phaseTitle": "独立模块与共同契约",
     "mergeDependencies": [],
     "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "D"
+    "workType": "D",
+    "executionScope": "development"
   },
   {
     "id": "D-02",
@@ -607,7 +620,8 @@
     "phaseTitle": "独立模块与共同契约",
     "mergeDependencies": [],
     "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "D"
+    "workType": "D",
+    "executionScope": "development"
   },
   {
     "id": "D-03",
@@ -649,7 +663,8 @@
     "phaseTitle": "独立模块与共同契约",
     "mergeDependencies": [],
     "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "D"
+    "workType": "D",
+    "executionScope": "development"
   },
   {
     "id": "A-04",
@@ -698,7 +713,8 @@
       "C-01"
     ],
     "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "A"
+    "workType": "A",
+    "executionScope": "development"
   },
   {
     "id": "A-05",
@@ -748,7 +764,8 @@
       "D-02"
     ],
     "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "A"
+    "workType": "A",
+    "executionScope": "development"
   },
   {
     "id": "A-06",
@@ -771,8 +788,8 @@
       "接入真实可用性检测和 N/P/Z/F，G3 失败禁用入口并解释，视觉失败不覆盖执行结果。"
     ],
     "acceptance": [
-      "显示/隐藏既有兼容分区时 B 写入计数为0；改变模板或区域必须重新确认。",
-      "Native→Zones→Native、重复点击、部分执行、分区失效等均有测试；不能用 Mock Z 状态冒充桌面分区。"
+      "显示/隐藏及兼容方案切换时，对Shell边界的写调用为0；改变模式需要重新分析和确认。",
+      "通过明确标识的Mock Shell验证Native→Zones→Native、重复开关、部分执行和环境失效的UI/编排行为；真实视觉能力仅凭已合并D-03及其独立环境G3证据判定，不用Mock Z状态冒充生产能力。"
     ],
     "requirements": [
       "FR-10",
@@ -800,7 +817,11 @@
       "A-03"
     ],
     "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "A"
+    "workType": "A",
+    "executionScope": "development",
+    "integrationAcceptance": [
+      "本卡不依赖同阶段B-03和D-06的新增实现；真实执行、长期Zones生命周期与完整双模式链路统一由A-11接通并验证。"
+    ]
   },
   {
     "id": "B-03",
@@ -849,7 +870,8 @@
       "D-01"
     ],
     "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "B"
+    "workType": "B",
+    "executionScope": "development"
   },
   {
     "id": "B-04",
@@ -865,7 +887,7 @@
     "paths": "src/SmartDesktop.Shell.Windows、tests/SmartDesktop.Windows.IntegrationTests",
     "deliverables": [
       "实现 PrepareRestore 和 RestoreSnapshot，以 persistentKey 唯一复核身份、目标占位和显示环境。",
-      "与 D/A 联通恢复前备份与重新确认，不按显示名猜测。"
+      "使用已合并D-02存储和独立调用入口接通恢复前再备份、二次确认及阻断提示；恢复预览保持只读。"
     ],
     "acceptance": [
       "G2-05/G2-06/T16，丢失/同名不同身份/新占位/DPI变化严格阻断。",
@@ -898,7 +920,11 @@
       "D-02"
     ],
     "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "B"
+    "workType": "B",
+    "executionScope": "development",
+    "integrationAcceptance": [
+      "本卡在独立测试账号/VM验证真实恢复，不等待A的UI组合根；正式页面接入由A-09完成。"
+    ]
   },
   {
     "id": "B-05",
@@ -948,7 +974,8 @@
       "B-02"
     ],
     "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "B"
+    "workType": "B",
+    "executionScope": "development"
   },
   {
     "id": "B-06",
@@ -996,7 +1023,8 @@
       "B-02"
     ],
     "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "B"
+    "workType": "B",
+    "executionScope": "development"
   },
   {
     "id": "C-05",
@@ -1014,10 +1042,10 @@
     "paths": "Planning、Planning.Tests",
     "deliverables": [
       "实现精确/关键词/扩展名规则校验、优先级与来源解释；人工指定不会被默认建议改回。",
-      "将持久人工覆盖与唯一身份复核关联，缺键/重复键保守处理，与 D 的存储协议衔接。"
+      "持久人工覆盖只按唯一身份应用；缺失/重复项不误套用。消费已合并A-03存储协议，以自有测试数据作为规则输入。"
     ],
     "acceptance": [
-      "新增、编辑、撤销和跨会话重载规则均有效，冲突可解释且人工优先。",
+      "新增、编辑、禁用及重新载入同一规则数据后，分类语义一致；冲突可解释、人工优先。以独立输入验证算法，不等待同阶段D-04磁盘存储。",
       "用多个图标集和同名不同身份负例验证，不靠演示名称硬编码；离线可完整工作。"
     ],
     "requirements": [
@@ -1043,7 +1071,11 @@
       "C-01"
     ],
     "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "C"
+    "workType": "C",
+    "executionScope": "development",
+    "integrationAcceptance": [
+      "真实磁盘保存和重启加载由A-07连接已合并C-05/D-04，完整应用链路由A-11核验。"
+    ]
   },
   {
     "id": "C-06",
@@ -1092,7 +1124,8 @@
       "A-03"
     ],
     "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "C"
+    "workType": "C",
+    "executionScope": "development"
   },
   {
     "id": "D-04",
@@ -1140,7 +1173,8 @@
       "D-01"
     ],
     "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "D"
+    "workType": "D",
+    "executionScope": "development"
   },
   {
     "id": "D-05",
@@ -1186,7 +1220,8 @@
       "A-03"
     ],
     "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "D"
+    "workType": "D",
+    "executionScope": "development"
   },
   {
     "id": "D-06",
@@ -1234,7 +1269,8 @@
       "B-02"
     ],
     "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "D"
+    "workType": "D",
+    "executionScope": "development"
   },
   {
     "id": "D-07",
@@ -1285,7 +1321,8 @@
     "integrationAcceptance": [
       "历史页真实删除确认和状态显示在A-11/A-13联调验收，不作为等待同阶段A代码才能完成D存储模块的条件。"
     ],
-    "workType": "D"
+    "workType": "D",
+    "executionScope": "development"
   },
   {
     "id": "D-08",
@@ -1334,7 +1371,8 @@
       "D-02"
     ],
     "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "D"
+    "workType": "D",
+    "executionScope": "development"
   },
   {
     "id": "A-07",
@@ -1387,7 +1425,8 @@
       "D-04"
     ],
     "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "A"
+    "workType": "A",
+    "executionScope": "development"
   },
   {
     "id": "A-08",
@@ -1442,7 +1481,8 @@
       "A-06"
     ],
     "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "A"
+    "workType": "A",
+    "executionScope": "development"
   },
   {
     "id": "A-09",
@@ -1503,7 +1543,8 @@
       "D-02"
     ],
     "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "INT"
+    "workType": "INT",
+    "executionScope": "development"
   },
   {
     "id": "B-07",
@@ -1519,10 +1560,10 @@
       "B-02",
       "D-05"
     ],
-    "paths": "Shell.Windows、Application 接口、Windows.IntegrationTests",
+    "paths": "src/SmartDesktop.Shell.Windows、tests/SmartDesktop.Windows.IntegrationTests/Shell",
     "deliverables": [
       "落实专用串行 STA 和调用追踪，区分写前取消、已发出调用、超时和可确认结束，UI不阻塞。",
-      "定义真实 unknown 的诊断/再次放行条件，与 A 的单实例和 D 的诊断记录衔接；不盲目中断 COM 或释放仍被使用的对象。"
+      "实现真实unknown后的解锁/再次分析条件，接入已合并D-05诊断；使用既有Contracts边界，不修改A的Application代码，不盲目中断COM或释放仍被使用的对象。"
     ],
     "acceptance": [
       "挂起/超时/异常/重入测试不会放行并发写入；新写入只能在能证明前次操作终止且重扫重新确认后进行。",
@@ -1553,7 +1594,11 @@
       "D-05"
     ],
     "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "B"
+    "workType": "B",
+    "executionScope": "development",
+    "integrationAcceptance": [
+      "本卡完成Shell串行执行、超时诊断及可证明的解锁条件；A单实例与退出协调由下一阶段A-10接入，A-11完成全应用联调。"
+    ]
   },
   {
     "id": "A-10",
@@ -1597,7 +1642,7 @@
     ],
     "canStartWithMock": true,
     "phase": 4,
-    "phaseTitle": "完整应用集成与核心回归",
+    "phaseTitle": "完整应用集成与生产入口",
     "mergeDependencies": [
       "A-02",
       "A-03",
@@ -1605,7 +1650,8 @@
       "B-07"
     ],
     "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "A"
+    "workType": "A",
+    "executionScope": "development"
   },
   {
     "id": "A-11",
@@ -1673,7 +1719,7 @@
     ],
     "canStartWithMock": true,
     "phase": 4,
-    "phaseTitle": "完整应用集成与核心回归",
+    "phaseTitle": "完整应用集成与生产入口",
     "mergeDependencies": [
       "A-09",
       "A-05",
@@ -1694,7 +1740,8 @@
       "D-08"
     ],
     "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "INT"
+    "workType": "INT",
+    "executionScope": "development"
   },
   {
     "id": "A-12",
@@ -1736,10 +1783,11 @@
     ],
     "canStartWithMock": true,
     "phase": 4,
-    "phaseTitle": "完整应用集成与核心回归",
+    "phaseTitle": "完整应用集成与生产入口",
     "mergeDependencies": [],
     "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "INT"
+    "workType": "INT",
+    "executionScope": "development"
   },
   {
     "id": "B-08",
@@ -1780,18 +1828,17 @@
     ],
     "canStartWithMock": true,
     "requiredForProduct": true,
-    "phase": 4,
-    "phaseTitle": "完整应用集成与核心回归",
-    "mergeDependencies": [
-      "A-09"
-    ],
-    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "phase": -1,
+    "phaseTitle": "暂缓，未排入当前开发流程",
+    "mergeDependencies": [],
+    "startPolicy": "暂不实施；保留原需求、依赖和Issue编号，后续由组长另行开启并重新排期，不自动接在第4阶段后。",
     "releaseCriteria": [
       "修复有回归记录，未跑项目明确标注，CI与实机证据分开。",
       "main仍可运行，剩余缺陷有优先级和负责人，满足V2.0 P0门槛才称真实可交付。"
     ],
     "completionMode": "test-execution-report",
-    "workType": "QA"
+    "workType": "QA",
+    "executionScope": "deferred"
   },
   {
     "id": "B-09",
@@ -1832,13 +1879,12 @@
       "D"
     ],
     "canStartWithMock": true,
-    "phase": 5,
-    "phaseTitle": "重启和多会话闭环",
-    "mergeDependencies": [
-      "A-12"
-    ],
-    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "INT"
+    "phase": -1,
+    "phaseTitle": "暂缓，未排入当前开发流程",
+    "mergeDependencies": [],
+    "startPolicy": "暂不实施；保留原需求、依赖和Issue编号，后续由组长另行开启并重新排期，不自动接在第4阶段后。",
+    "workType": "INT",
+    "executionScope": "deferred"
   },
   {
     "id": "D-09",
@@ -1872,13 +1918,12 @@
       "B"
     ],
     "canStartWithMock": false,
-    "phase": 6,
-    "phaseTitle": "首个完整候选包",
-    "mergeDependencies": [
-      "B-09"
-    ],
-    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "PKG"
+    "phase": -1,
+    "phaseTitle": "暂缓，未排入当前开发流程",
+    "mergeDependencies": [],
+    "startPolicy": "暂不实施；保留原需求、依赖和Issue编号，后续由组长另行开启并重新排期，不自动接在第4阶段后。",
+    "workType": "PKG",
+    "executionScope": "deferred"
   },
   {
     "id": "A-13",
@@ -1929,19 +1974,17 @@
       "C"
     ],
     "canStartWithMock": false,
-    "phase": 7,
-    "phaseTitle": "固定候选包的并行质量检查",
-    "mergeDependencies": [
-      "D-09",
-      "A-08"
-    ],
-    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "phase": -1,
+    "phaseTitle": "暂缓，未排入当前开发流程",
+    "mergeDependencies": [],
+    "startPolicy": "暂不实施；保留原需求、依赖和Issue编号，后续由组长另行开启并重新排期，不自动接在第4阶段后。",
     "releaseCriteria": [
       "真实功能没有占位、假成功或不可达入口，所有关键动作可由普通用户完成。",
       "缺陷关联代码位置与复现步骤，进入 C-09 修复回归；G1/G2/G3 的真实证据齐全。"
     ],
     "completionMode": "test-execution-report",
-    "workType": "QA"
+    "workType": "QA",
+    "executionScope": "deferred"
   },
   {
     "id": "B-10",
@@ -1982,19 +2025,17 @@
       "C"
     ],
     "canStartWithMock": false,
-    "phase": 7,
-    "phaseTitle": "固定候选包的并行质量检查",
-    "mergeDependencies": [
-      "D-09",
-      "D-08"
-    ],
-    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "phase": -1,
+    "phaseTitle": "暂缓，未排入当前开发流程",
+    "mergeDependencies": [],
+    "startPolicy": "暂不实施；保留原需求、依赖和Issue编号，后续由组长另行开启并重新排期，不自动接在第4阶段后。",
     "releaseCriteria": [
       "无需组员源代码目录即可运行；需要运行时/权限时已由包解决或明确安装步骤，不以开发机成功替代。",
       "更新/失败回退后快照与设置仍可核验，卸载不改桌面文件；记录包哈希/环境/结果。"
     ],
     "completionMode": "test-execution-report",
-    "workType": "PKG"
+    "workType": "PKG",
+    "executionScope": "deferred"
   },
   {
     "id": "B-11",
@@ -2037,19 +2078,17 @@
       "C"
     ],
     "canStartWithMock": false,
-    "phase": 7,
-    "phaseTitle": "固定候选包的并行质量检查",
-    "mergeDependencies": [
-      "D-09",
-      "D-05"
-    ],
-    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "phase": -1,
+    "phaseTitle": "暂缓，未排入当前开发流程",
+    "mergeDependencies": [],
+    "startPolicy": "暂不实施；保留原需求、依赖和Issue编号，后续由组长另行开启并重新排期，不自动接在第4阶段后。",
     "releaseCriteria": [
       "NFR-01/03/05 和离线能力有证据，真实位置写入只来自受控确认链。",
       "无密钥/个人数据入包，历史删除只作用于应用快照，不清理用户桌面；问题进入C-09。"
     ],
     "completionMode": "test-execution-report",
-    "workType": "QA"
+    "workType": "QA",
+    "executionScope": "deferred"
   },
   {
     "id": "C-07",
@@ -2087,20 +2126,17 @@
       "B"
     ],
     "canStartWithMock": false,
-    "phase": 7,
-    "phaseTitle": "固定候选包的并行质量检查",
-    "mergeDependencies": [
-      "D-09",
-      "C-04",
-      "B-02"
-    ],
-    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "phase": -1,
+    "phaseTitle": "暂缓，未排入当前开发流程",
+    "mergeDependencies": [],
+    "startPolicy": "暂不实施；保留原需求、依赖和Issue编号，后续由组长另行开启并重新排期，不自动接在第4阶段后。",
     "releaseCriteria": [
       "有真实可复现性能结果，无未解决的明显卡死/高频空转；目标调整需说明环境与理由并经组内确认。",
       "算法/扫描改动后进行相关功能回归，不通过减少图标或隐藏异常制造达标。"
     ],
     "completionMode": "test-execution-report",
-    "workType": "QA"
+    "workType": "QA",
+    "executionScope": "deferred"
   },
   {
     "id": "D-10",
@@ -2143,21 +2179,17 @@
       "B"
     ],
     "canStartWithMock": false,
-    "phase": 7,
-    "phaseTitle": "固定候选包的并行质量检查",
-    "mergeDependencies": [
-      "D-09",
-      "A-10",
-      "B-07",
-      "D-06"
-    ],
-    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "phase": -1,
+    "phaseTitle": "暂缓，未排入当前开发流程",
+    "mergeDependencies": [],
+    "startPolicy": "暂不实施；保留原需求、依赖和Issue编号，后续由组长另行开启并重新排期，不自动接在第4阶段后。",
     "releaseCriteria": [
       "无未解决的持续资源增长、残留覆盖/焦点干扰、崩溃或数据丢失；实际持续时间和负载明确。",
       "不把2小时结果夸大为全天兼容，不自动重排或重启Explorer；缺陷进入C-09。"
     ],
     "completionMode": "test-execution-report",
-    "workType": "QA"
+    "workType": "QA",
+    "executionScope": "deferred"
   },
   {
     "id": "C-08",
@@ -2197,19 +2229,17 @@
     ],
     "canStartWithMock": false,
     "requiredForProduct": true,
-    "phase": 8,
-    "phaseTitle": "真人可用性走查",
-    "mergeDependencies": [
-      "D-09",
-      "A-13"
-    ],
-    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
+    "phase": -1,
+    "phaseTitle": "暂缓，未排入当前开发流程",
+    "mergeDependencies": [],
+    "startPolicy": "暂不实施；保留原需求、依赖和Issue编号，后续由组长另行开启并重新排期，不自动接在第4阶段后。",
     "releaseCriteria": [
       "UAT-01 有真实记录，AI不代替参与者，不虚构访谈或通过结论。",
       "最终验收使用完整真实候选包；Mock 早期试用仅作为补充记录，不能替代产品 UAT。发现的问题进入 C-09 闭环。"
     ],
     "completionMode": "test-execution-report",
-    "workType": "QA"
+    "workType": "QA",
+    "executionScope": "deferred"
   },
   {
     "id": "C-09",
@@ -2252,19 +2282,12 @@
       "A"
     ],
     "canStartWithMock": false,
-    "phase": 9,
-    "phaseTitle": "缺陷闭环与统一复测",
-    "mergeDependencies": [
-      "B-08",
-      "C-08",
-      "A-13",
-      "C-07",
-      "B-11",
-      "D-10",
-      "B-10"
-    ],
-    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "QA"
+    "phase": -1,
+    "phaseTitle": "暂缓，未排入当前开发流程",
+    "mergeDependencies": [],
+    "startPolicy": "暂不实施；保留原需求、依赖和Issue编号，后续由组长另行开启并重新排期，不自动接在第4阶段后。",
+    "workType": "QA",
+    "executionScope": "deferred"
   },
   {
     "id": "D-11",
@@ -2301,15 +2324,12 @@
       "C"
     ],
     "canStartWithMock": false,
-    "phase": 10,
-    "phaseTitle": "固化最终产物",
-    "mergeDependencies": [
-      "D-09",
-      "B-10",
-      "C-09"
-    ],
-    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "PKG"
+    "phase": -1,
+    "phaseTitle": "暂缓，未排入当前开发流程",
+    "mergeDependencies": [],
+    "startPolicy": "暂不实施；保留原需求、依赖和Issue编号，后续由组长另行开启并重新排期，不自动接在第4阶段后。",
+    "workType": "PKG",
+    "executionScope": "deferred"
   },
   {
     "id": "A-14",
@@ -2370,16 +2390,12 @@
       "D"
     ],
     "canStartWithMock": false,
-    "phase": 11,
-    "phaseTitle": "完整产品验收",
-    "mergeDependencies": [
-      "TEAM-01",
-      "TEAM-03",
-      "B-09",
-      "D-11"
-    ],
-    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "ACC"
+    "phase": -1,
+    "phaseTitle": "暂缓，未排入当前开发流程",
+    "mergeDependencies": [],
+    "startPolicy": "暂不实施；保留原需求、依赖和Issue编号，后续由组长另行开启并重新排期，不自动接在第4阶段后。",
+    "workType": "ACC",
+    "executionScope": "deferred"
   },
   {
     "id": "A-15",
@@ -2415,14 +2431,12 @@
     ],
     "canStartWithMock": false,
     "requiredForProduct": false,
-    "phase": 12,
-    "phaseTitle": "交付与课程文档",
-    "mergeDependencies": [
-      "TEAM-02",
-      "A-14"
-    ],
-    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "REL"
+    "phase": -1,
+    "phaseTitle": "暂缓，未排入当前开发流程",
+    "mergeDependencies": [],
+    "startPolicy": "暂不实施；保留原需求、依赖和Issue编号，后续由组长另行开启并重新排期，不自动接在第4阶段后。",
+    "workType": "REL",
+    "executionScope": "deferred"
   },
   {
     "id": "C-10",
@@ -2459,14 +2473,12 @@
       "A"
     ],
     "canStartWithMock": false,
-    "phase": 13,
-    "phaseTitle": "演示答辩",
-    "mergeDependencies": [
-      "A-14",
-      "A-15"
-    ],
-    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "REL"
+    "phase": -1,
+    "phaseTitle": "暂缓，未排入当前开发流程",
+    "mergeDependencies": [],
+    "startPolicy": "暂不实施；保留原需求、依赖和Issue编号，后续由组长另行开启并重新排期，不自动接在第4阶段后。",
+    "workType": "REL",
+    "executionScope": "deferred"
   },
   {
     "id": "A-16",
@@ -2504,15 +2516,12 @@
       "D"
     ],
     "canStartWithMock": false,
-    "phase": 14,
-    "phaseTitle": "最终移交",
-    "mergeDependencies": [
-      "A-14",
-      "A-15",
-      "C-10"
-    ],
-    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "REL"
+    "phase": -1,
+    "phaseTitle": "暂缓，未排入当前开发流程",
+    "mergeDependencies": [],
+    "startPolicy": "暂不实施；保留原需求、依赖和Issue编号，后续由组长另行开启并重新排期，不自动接在第4阶段后。",
+    "workType": "REL",
+    "executionScope": "deferred"
   },
   {
     "id": "A-17",
@@ -2550,14 +2559,12 @@
       "B"
     ],
     "canStartWithMock": true,
-    "phase": 15,
-    "phaseTitle": "可选AI基础",
-    "mergeDependencies": [
-      "A-03",
-      "D-04"
-    ],
-    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "AI"
+    "phase": -1,
+    "phaseTitle": "暂缓，未排入当前开发流程",
+    "mergeDependencies": [],
+    "startPolicy": "暂不实施；保留原需求、依赖和Issue编号，后续由组长另行开启并重新排期，不自动接在第4阶段后。",
+    "workType": "AI",
+    "executionScope": "deferred"
   },
   {
     "id": "C-11",
@@ -2596,14 +2603,12 @@
       "B"
     ],
     "canStartWithMock": true,
-    "phase": 16,
-    "phaseTitle": "可选AI分类与自然语言",
-    "mergeDependencies": [
-      "A-17",
-      "C-05"
-    ],
-    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "AI"
+    "phase": -1,
+    "phaseTitle": "暂缓，未排入当前开发流程",
+    "mergeDependencies": [],
+    "startPolicy": "暂不实施；保留原需求、依赖和Issue编号，后续由组长另行开启并重新排期，不自动接在第4阶段后。",
+    "workType": "AI",
+    "executionScope": "deferred"
   },
   {
     "id": "C-12",
@@ -2646,15 +2651,11 @@
       "B"
     ],
     "canStartWithMock": true,
-    "phase": 16,
-    "phaseTitle": "可选AI分类与自然语言",
-    "mergeDependencies": [
-      "A-17",
-      "C-03",
-      "C-06",
-      "A-05"
-    ],
-    "startPolicy": "跨角色依赖必须已在更早阶段合并；同角色本阶段依赖按角色分支内顺序完成，无需先单独合并前一张卡。",
-    "workType": "AI"
+    "phase": -1,
+    "phaseTitle": "暂缓，未排入当前开发流程",
+    "mergeDependencies": [],
+    "startPolicy": "暂不实施；保留原需求、依赖和Issue编号，后续由组长另行开启并重新排期，不自动接在第4阶段后。",
+    "workType": "AI",
+    "executionScope": "deferred"
   }
 ]

@@ -38,3 +38,11 @@ task-cards.json为任务源，github-issues.json为ID到远端Issue的映射。
 APP默认Mock的当前事实与A-12/PKG将实现的交付默认真实模式须分清，不在文档里提前宣布已上线。
 
 脚本含中文时使用UTF-8 BOM，以兼容Windows PowerShell 5.1；不要把内容误存为系统ANSI编码。
+
+
+## 当前开发范围维护
+
+`executionScope`区分development（阶段1～4共33项）、deferred（phase=-1，18项）和setup（phase=0，3项）。`track`/requiredForProduct保留最终产品归属，不能据此自动开工。deferredIssueIds须与暂缓卡完全一致；开发卡不能依赖暂缓卡。
+阶段校验还计算每卡最早阶段：同角色依赖可同阶段顺序完成，跨角色依赖至少隔一个阶段。能提前的卡不应人为推后；新增约束要明确写入任务依赖和完成边界。
+后续由组长明确开启暂缓工作时，按当时基线重新排期，并更新验证规则/入口/标签；不可直接把phase=-1当作已完成前置，也不可恢复旧阶段号自动开工。
+同步脚本保留Issue编号、进度和状态，scope:development为当前开发筛选，暂缓卡没有phase标签。默认所有Issues包含历史/暂缓清单，这是保留需求，不表示可以实施。

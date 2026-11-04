@@ -43,6 +43,6 @@ A↔C、B↔D审查。只有单个实施角色的后期阶段按Issue指定审�
 网页改文档也走分支和PR；ZIP不能替代Git协作。网页/Codespaces不能代替Windows实机验证。
 独立Bug或文档任务可以用原start-task.ps1；阶段模块开发优先用start-phase.ps1，避免每张卡都等main合并。
 
-54张任务源在task-cards.json，阶段源在phases/phase-plan.json。修改后跑validate-backlog/validate-phase-plan。
+task-cards.json保留54项总需求，当前只排33项开发、4个阶段；18项暂缓、3项准备另列。阶段源在phases/phase-plan.json。修改后跑validate-backlog/validate-phase-plan。
 sync-backlog默认只预览，加-Apply才修改远端。保留Issue编号、真实评论/进度和已分配账号；普通组员无需GitHub CLI。
 AI只在当前Issue和阶段范围工作，不添加无关框架、不上传密钥/私人桌面数据。

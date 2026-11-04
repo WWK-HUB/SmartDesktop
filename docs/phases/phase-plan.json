@@ -1,7 +1,7 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "currentPhase": 1,
-  "version": "2026-11-04-stage-plan.2",
+  "version": "2026-11-05-development-only.1",
   "roleAssignmentConfirmed": true,
   "roleAssignmentEvidence": "组长在当前会话确认已分好ABCD；未提供姓名/账号映射，不代填。",
   "baselinePolicy": "组长在阶段开始时冻结一个main提交SHA，四人从同一SHA开分支；开发中不拉取本阶段其他角色未合并实现。",
@@ -173,7 +173,7 @@
     },
     {
       "number": 4,
-      "title": "完整应用集成与核心回归",
+      "title": "完整应用集成与生产入口",
       "mode": "integration",
       "optional": false,
       "roles": {
@@ -182,249 +182,39 @@
           "A-11",
           "A-12"
         ],
-        "B": [
-          "B-08"
-        ],
+        "B": [],
         "C": [],
         "D": []
       },
       "requiredIssueIds": [
         "A-10",
         "A-11",
-        "A-12",
-        "B-08"
+        "A-12"
       ],
-      "gate": "本阶段任务按阶段完成标准审查、对应角色PR合并到main、合并后CI通过，再由组长统一开启下一阶段。"
-    },
-    {
-      "number": 5,
-      "title": "重启和多会话闭环",
-      "mode": "integration",
-      "optional": false,
-      "roles": {
-        "A": [],
-        "B": [
-          "B-09"
-        ],
-        "C": [],
-        "D": []
-      },
-      "requiredIssueIds": [
-        "B-09"
-      ],
-      "gate": "本阶段任务按阶段完成标准审查、对应角色PR合并到main、合并后CI通过，再由组长统一开启下一阶段。"
-    },
-    {
-      "number": 6,
-      "title": "首个完整候选包",
-      "mode": "packaging",
-      "optional": false,
-      "roles": {
-        "A": [],
-        "B": [],
-        "C": [],
-        "D": [
-          "D-09"
-        ]
-      },
-      "requiredIssueIds": [
-        "D-09"
-      ],
-      "gate": "本阶段任务按阶段完成标准审查、对应角色PR合并到main、合并后CI通过，再由组长统一开启下一阶段。"
-    },
-    {
-      "number": 7,
-      "title": "固定候选包的并行质量检查",
-      "mode": "test-report",
-      "optional": false,
-      "roles": {
-        "A": [
-          "A-13"
-        ],
-        "B": [
-          "B-10",
-          "B-11"
-        ],
-        "C": [
-          "C-07"
-        ],
-        "D": [
-          "D-10"
-        ]
-      },
-      "requiredIssueIds": [
-        "A-13",
-        "B-10",
-        "B-11",
-        "C-07",
-        "D-10"
-      ],
-      "gate": "本阶段任务按阶段完成标准审查、对应角色PR合并到main、合并后CI通过，再由组长统一开启下一阶段。"
-    },
-    {
-      "number": 8,
-      "title": "真人可用性走查",
-      "mode": "test-report",
-      "optional": false,
-      "roles": {
-        "A": [],
-        "B": [],
-        "C": [
-          "C-08"
-        ],
-        "D": []
-      },
-      "requiredIssueIds": [
-        "C-08"
-      ],
-      "gate": "本阶段任务按阶段完成标准审查、对应角色PR合并到main、合并后CI通过，再由组长统一开启下一阶段。"
-    },
-    {
-      "number": 9,
-      "title": "缺陷闭环与统一复测",
-      "mode": "quality-gate",
-      "optional": false,
-      "roles": {
-        "A": [],
-        "B": [],
-        "C": [
-          "C-09"
-        ],
-        "D": []
-      },
-      "requiredIssueIds": [
-        "C-09"
-      ],
-      "gate": "本阶段任务按阶段完成标准审查、对应角色PR合并到main、合并后CI通过，再由组长统一开启下一阶段。"
-    },
-    {
-      "number": 10,
-      "title": "固化最终产物",
-      "mode": "packaging",
-      "optional": false,
-      "roles": {
-        "A": [],
-        "B": [],
-        "C": [],
-        "D": [
-          "D-11"
-        ]
-      },
-      "requiredIssueIds": [
-        "D-11"
-      ],
-      "gate": "本阶段任务按阶段完成标准审查、对应角色PR合并到main、合并后CI通过，再由组长统一开启下一阶段。"
-    },
-    {
-      "number": 11,
-      "title": "完整产品验收",
-      "mode": "acceptance",
-      "optional": false,
-      "roles": {
-        "A": [
-          "A-14"
-        ],
-        "B": [],
-        "C": [],
-        "D": []
-      },
-      "requiredIssueIds": [
-        "A-14"
-      ],
-      "gate": "本阶段任务按阶段完成标准审查、对应角色PR合并到main、合并后CI通过，再由组长统一开启下一阶段。"
-    },
-    {
-      "number": 12,
-      "title": "交付与课程文档",
-      "mode": "course",
-      "optional": false,
-      "roles": {
-        "A": [
-          "A-15"
-        ],
-        "B": [],
-        "C": [],
-        "D": []
-      },
-      "requiredIssueIds": [
-        "A-15"
-      ],
-      "gate": "本阶段任务按阶段完成标准审查、对应角色PR合并到main、合并后CI通过，再由组长统一开启下一阶段。"
-    },
-    {
-      "number": 13,
-      "title": "演示答辩",
-      "mode": "course",
-      "optional": false,
-      "roles": {
-        "A": [],
-        "B": [],
-        "C": [
-          "C-10"
-        ],
-        "D": []
-      },
-      "requiredIssueIds": [
-        "C-10"
-      ],
-      "gate": "本阶段任务按阶段完成标准审查、对应角色PR合并到main、合并后CI通过，再由组长统一开启下一阶段。"
-    },
-    {
-      "number": 14,
-      "title": "最终移交",
-      "mode": "course",
-      "optional": false,
-      "roles": {
-        "A": [
-          "A-16"
-        ],
-        "B": [],
-        "C": [],
-        "D": []
-      },
-      "requiredIssueIds": [
-        "A-16"
-      ],
-      "gate": "本阶段任务按阶段完成标准审查、对应角色PR合并到main、合并后CI通过，再由组长统一开启下一阶段。"
-    },
-    {
-      "number": 15,
-      "title": "可选AI基础",
-      "mode": "optional-ai",
-      "optional": true,
-      "roles": {
-        "A": [
-          "A-17"
-        ],
-        "B": [],
-        "C": [],
-        "D": []
-      },
-      "requiredIssueIds": [
-        "A-17"
-      ],
-      "gate": "本阶段任务按阶段完成标准审查、对应角色PR合并到main、合并后CI通过，再由组长统一开启下一阶段。"
-    },
-    {
-      "number": 16,
-      "title": "可选AI分类与自然语言",
-      "mode": "optional-ai",
-      "optional": true,
-      "roles": {
-        "A": [],
-        "B": [],
-        "C": [
-          "C-11",
-          "C-12"
-        ],
-        "D": []
-      },
-      "requiredIssueIds": [
-        "C-11",
-        "C-12"
-      ],
-      "gate": "本阶段任务按阶段完成标准审查、对应角色PR合并到main、合并后CI通过，再由组长统一开启下一阶段。"
+      "gate": "全部开发任务真实完成、PR审查合并且最终main CI通过后，本轮开发流程结束；后续测试、打包、验收与交付另行排期，不自动开启。"
     }
   ],
-  "phase1ContractPolicy": "A-03由A独占兼容新增；旧签名/枚举/摘要/schema/黄金行为不变。B/C/D本阶段不使用新增API，下阶段统一采用。"
+  "phase1ContractPolicy": "A-03由A独占兼容新增；旧签名/枚举/摘要/schema/黄金行为不变。B/C/D本阶段不使用新增API，下阶段统一采用。",
+  "executionScope": "development",
+  "deferredIssueIds": [
+    "B-08",
+    "B-09",
+    "D-09",
+    "A-13",
+    "B-10",
+    "B-11",
+    "C-07",
+    "D-10",
+    "C-08",
+    "C-09",
+    "D-11",
+    "A-14",
+    "A-15",
+    "C-10",
+    "A-16",
+    "A-17",
+    "C-11",
+    "C-12"
+  ],
+  "scopePolicy": "当前仅排原阶段1～4的33项功能开发/集成；原B-08专项回归及原阶段5以后任务暂缓。每项实现自检、审查和必要G1/G2/G3仍是完成条件。"
 }

@@ -196,6 +196,8 @@ A完善集成时，B用本阶段开始时冻结的旧版本独立出回归报告
 
 C-09是总协调卡，实际修复按新建Bug Issue分配ABCD；未知缺陷不预造编号。同批仅安排可独立修复的Bug，有跨角色前置就分下一批。每批修复PR分别审查合并，D协助重建候选包，原测试负责人复测受影响场景；循环至阻断/高严重度未解决缺陷为0后，才能关闭C-09并进入第十阶段。
 
+本阶段例外：新增Bug各用独立任务分支/修复PR，按[协作说明](../GITHUB_WORKFLOW.md)使用start-task.ps1；C-09仍由C提交phase/09-c汇总PR。A/B/D没有预置的第九阶段主责卡，不用start-phase强行建空阶段分支。组长除阶段检查外，还须逐项核对实际Bug的审查、合并和复测。
+
 **完成后：**按上方五步完成提交→审查→修复复核→全部合并→main CI与阶段核对，再由组长统一通知第10阶段。所有实际修复Bug也必须闭环。
 
 ## 第十阶段：固化最终候选包
@@ -302,6 +304,8 @@ git rev-parse origin/main
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-phase.ps1 -Role A -Phase 1 -BaseCommit 组长公布的40位SHA
 ```
+
+第九阶段新建Bug的修复分支按该阶段例外处理，不套用以上空角色阶段分支命令。
 
 同一人完成本阶段全部任务后运行verify并检查diff，再提交/推送本人分支，按[GitHub简明说明](../GITHUB_WORKFLOW.md)创建PR。第一阶段分支是phase/01-a等，第二阶段是phase/02-a等；不沿用上一阶段分支。
 

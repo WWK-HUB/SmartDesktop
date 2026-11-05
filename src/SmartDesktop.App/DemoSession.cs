@@ -11,9 +11,12 @@ public sealed class DemoSession
     public MockZones Zones { get; } = new();
     public MockShellAdapter Shell { get; }
     public AppCoordinator Coordinator { get; }
+    public DesktopWorkspace Workspace { get; }
     public DemoSession()
     {
         Shell = new MockShellAdapter(Store);
         Coordinator = new AppCoordinator(Shell, Planner, Store, Zones);
+        Workspace = new DesktopWorkspace(Coordinator, Store, Store,
+            [DemoFixture.Template(), DemoFixture.Template(SmartDesktop.Contracts.LayoutMode.Zones)]);
     }
 }

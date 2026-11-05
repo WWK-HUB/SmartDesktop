@@ -2,6 +2,10 @@
 
 日期：2026-11-05。状态：实现与本机自动化自检完成，待真实他人审查；不是阶段合并或产品验收结论。
 
+远端状态更新：用户在GitHub网页从main建立`phase/01-a`后，普通快进推送成功，
+已创建[阶段PR #58](https://github.com/WWK-HUB/SmartDesktop/pull/58)。创建时的head为`118c4c1`；
+后续提交仅更新本交接的恢复记录。CI结果以PR最终提交的Checks为准，不把本机结果代填为远端通过。
+
 - 角色/分支：A / `phase/01-a`。
 - 阶段共同起点：`ba09c4c40f32a7958d8ff43850232e52012c2f92`（当时最新origin/main，脚本记录于本机`artifacts/phase-context/phase-01-a.json`）。
 - 实现/验证提交：`78f8e0f4e951ff9ba1fb54bfba8325b61983a968`；此后的提交仅补充交接中的远端阻塞记录。
@@ -69,12 +73,13 @@ WPF自检调用实际绑定及路由按钮事件，确认在专用Mock自检模�
 - A/B/C/D真人契约确认、各自验机尚待本人记录；本机WPF自检不能替代TEAM-01/03。
 - G1/G2/G3、真实Shell/Zones、真实JSON落盘/日志/迁移、物理键盘及不同系统DPI、人工UAT未验证。
 - 没有构建候选包、安装/发布、改系统设置、重启Explorer或移动/删除真实桌面文件。
-- PR尚未创建：`git push -u origin phase/01-a`两次均被GitHub服务端以`fatal error in commit_refs`拒绝；
+- 历史故障（现已恢复推送）：`git push -u origin phase/01-a`两次曾被GitHub服务端以`fatal error in commit_refs`拒绝；
   GitHub连接器从实现SHA或main创建同名分支也均返回HTTP422 `Reference update failed`。
-  已只读核对：远端仍仅main，账号有push/admin权限，未发现同名分支；未修改仓库设置、权限、分支规则或改用不符合阶段约定的分支名。
-- 远端CI没有运行结果；本机verify/WPF结果如上。不得将本机通过冒充PR CI或他人审查。
+  当时只读核对：远端仅main，账号有push/admin权限，未发现同名分支；未修改仓库设置、权限、分支规则或改用不符合阶段约定的分支名。
+- 本次用户网页建分支后，Git快进更新`ba09c4c..118c4c1`已成功；PR #58已建立。尚未证明此前所有API创建路径恢复，也未确认GitHub内部根因。
+- 远端CI由推送/PR触发，等待最终提交的实际结果；本机verify/WPF结果如上。不得将本机通过冒充PR CI或他人审查。
 - 本机保留`artifacts/phase-context/phase-01-a-pr.md`完整PR说明，另生成`artifacts/phase-01-a.bundle`与`artifacts/phase-01-a-patches/`源码补丁供复核。
-- 远端允许创建分支后重试`git push -u origin phase/01-a`，再以main为base创建一个阶段PR，复制上述PR说明并保留Phase-Base和Closes行。
+- PR #58已保留生成说明中的Phase-Base与三条Closes。下一步由C审查A-01/A-02、B/C/D审查A-03及成员本人确认契约。
   本轮没有其他成员建分支证据或真实审查；不合并、不手动关闭Issue、不推进第2阶段。
 - 组长在四角色PR审查合并且最终main CI通过、实际证据齐全后，才按既有流程推进。
 

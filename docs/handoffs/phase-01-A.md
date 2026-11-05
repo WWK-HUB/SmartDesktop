@@ -4,7 +4,8 @@
 
 - 角色/分支：A / `phase/01-a`。
 - 阶段共同起点：`ba09c4c40f32a7958d8ff43850232e52012c2f92`（当时最新origin/main，脚本记录于本机`artifacts/phase-context/phase-01-a.json`）。
-- 工作提交：以本阶段PR最终head为准；提交前检查全部差异，仅包含A的允许路径。
+- 实现/验证提交：`78f8e0f4e951ff9ba1fb54bfba8325b61983a968`；此后的提交仅补充交接中的远端阻塞记录。
+- 提交前检查全部差异，仅包含A的允许路径；最终工作树干净。
 - Issue：[A-01 #4](https://github.com/WWK-HUB/SmartDesktop/issues/4)、[A-02 #6](https://github.com/WWK-HUB/SmartDesktop/issues/6)、[A-03 #20](https://github.com/WWK-HUB/SmartDesktop/issues/20)。
 - 旧合同：`2.0-predev.1` / schema2保持不变；新增可选合同：`2.0-predev.1+preferences.1` / 独立schema1。
 - 未使用B/C/D本阶段未合并实现；未修改共享fixtures、工程/锁文件、CI、脚本或其他成员目录。
@@ -68,7 +69,13 @@ WPF自检调用实际绑定及路由按钮事件，确认在专用Mock自检模�
 - A/B/C/D真人契约确认、各自验机尚待本人记录；本机WPF自检不能替代TEAM-01/03。
 - G1/G2/G3、真实Shell/Zones、真实JSON落盘/日志/迁移、物理键盘及不同系统DPI、人工UAT未验证。
 - 没有构建候选包、安装/发布、改系统设置、重启Explorer或移动/删除真实桌面文件。
-- PR可供审查，但本轮没有合并权限确认或其他成员建分支证据；不合并、不手动关闭Issue、不推进第2阶段。
+- PR尚未创建：`git push -u origin phase/01-a`两次均被GitHub服务端以`fatal error in commit_refs`拒绝；
+  GitHub连接器从实现SHA或main创建同名分支也均返回HTTP422 `Reference update failed`。
+  已只读核对：远端仍仅main，账号有push/admin权限，未发现同名分支；未修改仓库设置、权限、分支规则或改用不符合阶段约定的分支名。
+- 远端CI没有运行结果；本机verify/WPF结果如上。不得将本机通过冒充PR CI或他人审查。
+- 本机保留`artifacts/phase-context/phase-01-a-pr.md`完整PR说明，另生成`artifacts/phase-01-a.bundle`与`artifacts/phase-01-a-patches/`源码补丁供复核。
+- 远端允许创建分支后重试`git push -u origin phase/01-a`，再以main为base创建一个阶段PR，复制上述PR说明并保留Phase-Base和Closes行。
+  本轮没有其他成员建分支证据或真实审查；不合并、不手动关闭Issue、不推进第2阶段。
 - 组长在四角色PR审查合并且最终main CI通过、实际证据齐全后，才按既有流程推进。
 
 复现页面：运行`scripts/start-demo.ps1`。先扫描→查看分类→模式与模板→预览→取消/确认→历史→选择记录→预览恢复→确认。

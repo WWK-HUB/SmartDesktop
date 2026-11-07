@@ -42,7 +42,7 @@ internal sealed class WpfZonesWindow : IZonesWindow
         }
         if (!_attached)
         {
-            AttachBehindDesktopIcons(_window);
+            AttachBehindDesktopIcons(_window, grid.Display);
             _attached = true;
         }
         // Render only after the HWND exists, so GetDpi reflects the real monitor scaling.
@@ -147,27 +147,22 @@ internal sealed class WpfZonesWindow : IZonesWindow
     }
 
     /// <summary>
-    /// The desktop is Progman → WorkerW (or directly the icon list). Parenting under that window and
-    /// moving to the bottom of its z-order keeps the layer behind the icons and never above apps.
+    /// Uses an existing WorkerW that already sits behind the icon view (child layout first, then the
+    /// classic top-level layout). It never sends WorkerW creation messages, reorders Explorer windows
+    /// or restarts Explorer; an unknown layout fails and the overlay stays hidden.
     /// </summary>
-    private static void AttachBehindDesktopIcons(Window window)
+    private static void AttachBehindDesktopIcons(Window window, DisplayInfo display)
     {
         var handle = new WindowInteropHelper(window).Handle;
         if (handle == IntPtr.Zero) throw new InvalidOperationException("视觉层窗口句柄不可用。");
 
-        var progman = FindWindow("Progman", null);
-        if (progman == IntPtr.Zero) throw new InvalidOperationException("找不到桌面 Progman 窗口。");
-        // Ask Explorer to create the WorkerW that hosts the wallpaper area; failure is not fatal,
-        // because the icon view may already be a direct child of Progman.
-        _ = SendMessageTimeout(progman, 0x052C, IntPtr.Zero, IntPtr.Zero, SmtoNormal, 1000, out _);
+        var host = DesktopHostFinder.Find(display, out var reason);
+        if (host == IntPtr.Zero) throw new InvalidOperationException("找不到图标后的桌面背景窗口：" + reason);
 
-        var parent = FindWorkerWBehindIcons();
-        if (parent == IntPtr.Zero) parent = progman;
-
-        if (SetParent(handle, parent) == IntPtr.Zero && Marshal.GetLastWin32Error() != 0)
+        if (SetParent(handle, host) == IntPtr.Zero && Marshal.GetLastWin32Error() != 0)
             throw new InvalidOperationException("无法把视觉层挂到桌面背景窗口。");
 
-        if (!GetClientRect(parent, out var rect))
+        if (!GetClientRect(host, out var rect))
             throw new InvalidOperationException("无法读取桌面背景窗口尺寸。");
         var width = Math.Max(1, rect.Right - rect.Left);
         var height = Math.Max(1, rect.Bottom - rect.Top);
@@ -176,39 +171,15 @@ internal sealed class WpfZonesWindow : IZonesWindow
             throw new InvalidOperationException("无法把视觉层放到图标后方。");
     }
 
-    private static IntPtr FindWorkerWBehindIcons()
-    {
-        var defViewHost = IntPtr.Zero;
-        EnumWindows((hwnd, _) =>
-        {
-            if (FindWindowEx(hwnd, IntPtr.Zero, "SHELLDLL_DefView", null) == IntPtr.Zero) return true;
-            defViewHost = hwnd;
-            return false;
-        }, IntPtr.Zero);
-        return defViewHost == IntPtr.Zero ? IntPtr.Zero : FindWindowEx(IntPtr.Zero, defViewHost, "WorkerW", null);
-    }
-
     private const int GwlExStyle = -20;
     private const long WsExTransparent = 0x00000020L;
     private const long WsExToolWindow = 0x00000080L;
     private const long WsExAppWindow = 0x00040000L;
     private const long WsExNoActivate = 0x08000000L;
-    private const uint SmtoNormal = 0x0000;
     private static readonly IntPtr HwndBottom = new(1);
     private const uint SwpNoActivate = 0x0010;
     private const uint SwpShowWindow = 0x0040;
     private const uint SwpNoOwnerZOrder = 0x0200;
-
-    private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern IntPtr FindWindow(string className, string? windowName);
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string className, string? windowName);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern IntPtr SetParent(IntPtr child, IntPtr newParent);
@@ -218,10 +189,6 @@ internal sealed class WpfZonesWindow : IZonesWindow
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool GetClientRect(IntPtr hwnd, out Rect rect);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern IntPtr SendMessageTimeout(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam,
-        uint flags, uint timeout, out IntPtr result);
 
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
     private static extern IntPtr GetWindowLongPtr(IntPtr hwnd, int index);

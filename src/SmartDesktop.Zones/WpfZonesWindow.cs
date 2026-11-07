@@ -1,6 +1,6 @@
-using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using SmartDesktop.Contracts;
@@ -8,10 +8,10 @@ using SmartDesktop.Contracts;
 namespace SmartDesktop.Zones;
 
 /// <summary>
-/// D: B1 prototype. Creates one HwndSource as a WS_CHILD of the WorkerW that already sits behind the
-/// desktop icons, so it is born behind them instead of being re-parented afterwards (WPF top-level
-/// windows do not survive SetParent and never render). It is disabled, no-activate, click-through and
-/// never topmost. Any native step that fails throws and the overlay hides.
+/// D: B1 prototype, non-activating visual layer (design candidate 2). A transparent, click-through,
+/// non-activating window kept at the bottom of the top-level z-order: above the desktop and below every
+/// application, so it never covers a window and never takes focus. It never moves icons and never writes
+/// to the Shell. G3 has not been recorded yet, so the overlay itself stays disabled by default.
 /// </summary>
 internal sealed class WpfZonesWindowFactory : IZonesWindowFactory
 {
@@ -20,10 +20,11 @@ internal sealed class WpfZonesWindowFactory : IZonesWindowFactory
 
 internal sealed class WpfZonesWindow : IZonesWindow
 {
-    private HwndSource? _source;
+    private Window? _window;
+    private Canvas? _canvas;
     private bool _disposed;
 
-    public bool IsVisible => _source is not null && IsWindowVisible(_source.Handle);
+    public bool IsVisible => _window?.IsVisible == true;
 
     public void Show(IReadOnlyList<Zone> zones, DesktopGrid grid)
     {
@@ -31,106 +32,135 @@ internal sealed class WpfZonesWindow : IZonesWindow
         if (Thread.CurrentThread.GetApartmentState() != ApartmentState.STA)
             throw new InvalidOperationException("视觉层必须在 STA UI 线程创建。");
 
-        if (_source is null)
-        {
-            var host = DesktopHostFinder.Find(grid.Display, out var reason);
-            if (host == 0) throw new InvalidOperationException("找不到图标后的桌面背景窗口：" + reason);
-            var parameters = new HwndSourceParameters("SmartDesktop Zones",
-                grid.Display.WidthPixels, grid.Display.HeightPixels)
-            {
-                ParentWindow = host,
-                WindowStyle = WsChild | WsDisabled,
-                ExtendedWindowStyle = WsExNoActivate | WsExTransparent | WsExToolWindow,
-                UsesPerPixelTransparency = true,
-                PositionX = 0,
-                PositionY = 0
-            };
-            var source = new HwndSource(parameters);
-            source.CompositionTarget.BackgroundColor = Colors.Transparent;
-            source.AddHook(WindowHook);
-            _source = source;
-        }
-
+        EnsureWindow();
         Render(zones, grid);
-        _ = ShowWindow(_source.Handle, SwShowNoActivate);
-        if (!IsWindowVisible(_source.Handle))
-            throw new InvalidOperationException("视觉层显示后仍不可见。");
+        if (!_window!.IsVisible)
+        {
+            // Keep the surface invisible until it is at the bottom of the z-order; a top-level flash
+            // would be a G3-02 defect.
+            _window.Opacity = 0;
+            _window.Show();
+            var handle = new WindowInteropHelper(_window).Handle;
+            if (handle == IntPtr.Zero) throw new InvalidOperationException("视觉层窗口句柄不可用。");
+            ApplyNonActivatingStyles(handle);
+            if (!SetWindowPos(handle, HwndBottom, 0, 0, 0, 0,
+                    SwpNoMove | SwpNoSize | SwpNoActivate | SwpNoOwnerZOrder | SwpShowWindow))
+                throw new InvalidOperationException("无法把视觉层放到窗口最底层。");
+        }
+        _window.Opacity = 1;
     }
 
     public void Hide()
     {
-        if (_disposed || _source is null) return;
-        _ = ShowWindow(_source.Handle, SwHide);
+        if (_disposed) return;
+        if (_window is { IsVisible: true }) _window.Hide();
     }
 
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
-        var source = _source;
-        _source = null;
-        if (source is null) return;
-        _ = ShowWindow(source.Handle, SwHide);
-        source.RemoveHook(WindowHook);
-        source.Dispose();
+        var window = _window;
+        _window = null;
+        _canvas = null;
+        if (window is null) return;
+        try
+        {
+            window.Hide();
+            window.Close();
+        }
+        catch (InvalidOperationException)
+        {
+        }
+    }
+
+    private void EnsureWindow()
+    {
+        if (_window is not null) return;
+        _canvas = new Canvas();
+        _window = new Window
+        {
+            WindowStyle = WindowStyle.None,
+            ResizeMode = ResizeMode.NoResize,
+            AllowsTransparency = true,
+            Background = Brushes.Transparent,
+            ShowInTaskbar = false,
+            ShowActivated = false,
+            Opacity = 0,
+            Focusable = false,
+            IsHitTestVisible = false,
+            Topmost = false,
+            Left = SystemParameters.VirtualScreenLeft,
+            Top = SystemParameters.VirtualScreenTop,
+            Width = SystemParameters.VirtualScreenWidth,
+            Height = SystemParameters.VirtualScreenHeight,
+            Content = _canvas
+        };
     }
 
     private void Render(IReadOnlyList<Zone> zones, DesktopGrid grid)
     {
-        if (_source is null) return;
-        var visual = new DrawingVisual();
-        var transform = _source.CompositionTarget.TransformFromDevice;
+        if (_canvas is null || _window is null) return;
+        _canvas.Children.Clear();
+        var scale = VisualTreeHelper.GetDpi(_window).DpiScaleX;
+        if (scale <= 0) scale = 1;
         var originX = grid.Origin?.X ?? 0;
         var originY = grid.Origin?.Y ?? 0;
-        using (var drawing = visual.RenderOpen())
+
+        foreach (var zone in zones.Where(zone => zone.VisualEnabled))
         {
-            foreach (var zone in zones.Where(zone => zone.VisualEnabled))
+            var left = (originX + zone.Col * grid.SpacingX) / scale;
+            var top = (originY + zone.Row * grid.SpacingY) / scale;
+            var width = zone.Width * grid.SpacingX / scale;
+            var height = zone.Height * grid.SpacingY / scale;
+            var border = new Border
             {
-                var start = transform.Transform(new System.Windows.Point(
-                    originX + (double)zone.Col * grid.SpacingX, originY + (double)zone.Row * grid.SpacingY));
-                var end = transform.Transform(new System.Windows.Point(
-                    originX + ((double)zone.Col + zone.Width) * grid.SpacingX,
-                    originY + ((double)zone.Row + zone.Height) * grid.SpacingY));
-                var bounds = new Rect(start, end);
-                drawing.DrawRoundedRectangle(
-                    new SolidColorBrush(Color.FromArgb(70, 43, 87, 130)), new Pen(Brushes.SlateGray, 1), bounds, 8, 8);
-                drawing.PushClip(new RectangleGeometry(bounds));
-                drawing.DrawText(new FormattedText(zone.Title, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-                        new Typeface("Segoe UI"), 12, Brushes.White, grid.Display.DpiX / 96d),
-                    new System.Windows.Point(start.X + 6, start.Y + 4));
-                drawing.Pop();
-            }
+                Width = Math.Max(0, width),
+                Height = Math.Max(0, height),
+                Background = new SolidColorBrush(Color.FromArgb(70, 43, 87, 130)),
+                BorderBrush = new SolidColorBrush(Color.FromArgb(140, 43, 87, 130)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(6),
+                Child = new TextBlock
+                {
+                    Text = zone.Title,
+                    Margin = new Thickness(8, 4, 0, 0),
+                    FontSize = 12,
+                    Foreground = new SolidColorBrush(Color.FromArgb(160, 20, 40, 80))
+                }
+            };
+            Canvas.SetLeft(border, left);
+            Canvas.SetTop(border, top);
+            _canvas.Children.Add(border);
         }
-        _source.RootVisual = visual;
     }
 
-    /// <summary>点击穿透 + 不激活；消息里不处理任何输入语义，只让原生桌面继续收到输入。</summary>
-    private static nint WindowHook(nint hwnd, int message, nint wParam, nint lParam, ref bool handled)
+    private static void ApplyNonActivatingStyles(IntPtr handle)
     {
-        switch (message)
-        {
-            case 0x0084: // WM_NCHITTEST
-                handled = true;
-                return -1; // HTTRANSPARENT
-            case 0x0021: // WM_MOUSEACTIVATE
-                handled = true;
-                return 3; // MA_NOACTIVATE
-            default:
-                return 0;
-        }
+        var style = GetWindowLongPtr(handle, GwlExStyle).ToInt64();
+        style |= WsExNoActivate | WsExTransparent | WsExToolWindow;
+        style &= ~WsExAppWindow;
+        SetWindowLongPtr(handle, GwlExStyle, new IntPtr(style));
     }
 
-    private const int WsChild = 0x40000000;
-    private const int WsDisabled = 0x08000000;
-    private const int WsExTransparent = 0x00000020;
-    private const int WsExToolWindow = 0x00000080;
-    private const int WsExNoActivate = 0x08000000;
-    private const int SwHide = 0;
-    private const int SwShowNoActivate = 4;
+    private const int GwlExStyle = -20;
+    private const long WsExTransparent = 0x00000020L;
+    private const long WsExToolWindow = 0x00000080L;
+    private const long WsExAppWindow = 0x00040000L;
+    private const long WsExNoActivate = 0x08000000L;
+    private static readonly IntPtr HwndBottom = new(1);
+    private const uint SwpNoMove = 0x0002;
+    private const uint SwpNoSize = 0x0001;
+    private const uint SwpNoActivate = 0x0010;
+    private const uint SwpNoOwnerZOrder = 0x0200;
+    private const uint SwpShowWindow = 0x0040;
 
-    [DllImport("user32.dll")]
-    private static extern bool IsWindowVisible(nint hwnd);
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
 
-    [DllImport("user32.dll")]
-    private static extern bool ShowWindow(nint hwnd, int command);
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
+    private static extern IntPtr GetWindowLongPtr(IntPtr hwnd, int index);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
+    private static extern IntPtr SetWindowLongPtr(IntPtr hwnd, int index, IntPtr value);
 }

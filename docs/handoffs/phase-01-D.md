@@ -41,9 +41,9 @@
 
 - `WindowsZonesOverlay` 状态机 N（隐藏）→ P（准备）→ Z（可见），任何校验或显示异常都回到隐藏的 F；`Hide`/`Dispose` 幂等。
 - 显示前重新校验：必须 `LayoutMode.Zones`、计划 `Valid` 且无阻断项、`ExecutionStatus.Ok`、实际快照指纹自洽且等于执行回读指纹、计划内每个图标实际格点与目标格点一致、分区不重复且不越界；不满足就隐藏并返回 `ZONES_UNAVAILABLE`。
-- 视觉层（`WpfZonesWindow`）：透明、非激活、点击穿透、不置顶的 WPF 窗口，创建后挂到图标宿主后方并置于图标列表之后；任一原生步骤失败即抛错，由 overlay 隐藏。先以 `Opacity=0` 创建，挂好后再显示，避免顶层闪一下。
-- 宿主选择（`DesktopHostFinder`/`DesktopHostSelection`）：先找含 `SHELLDLL_DefView` 的图标宿主，再在**同一 z 序**里选它后方、可见、尺寸/DPI/进程都与桌面一致的 `WorkerW`；先试 Progman 内的子窗口布局，再试传统顶层布局。125% 与 150% 各自匹配真实 DPI，不硬编码 144。找不到宿主就失败隐藏；**不再发送 `0x052C` 创建 WorkerW，也不重排 Explorer 窗口**。
-- 只读探测（非 G3 证据）：本机 3840×2160、桌面图标宿主 DPI=144 时，选中 Progman 子窗口 `0x10270`（可见、全尺寸、explorer 进程，位于 `SHELLDLL_DefView` 之后）；此前只看顶层 WorkerW 的实现在该布局下会找不到宿主。
+- 视觉层（`WpfZonesWindow`）采用设计里的**候选 2：非激活视觉窗口**——顶层透明 WPF 窗口，`WS_EX_TRANSPARENT|NOACTIVATE|TOOLWINDOW`，通过 `SetWindowPos(HWND_BOTTOM)` 停在桌面之上、所有应用窗口之下；点击穿透、非激活、不置顶。先以 `Opacity=0` 创建并置底，再显示，避免闪一下。
+- 为什么不用候选 1（WorkerW 子窗口）：`HwndSource` 作为跨进程 `WS_CHILD` + 分层透明窗口时**不渲染**（隔离账号实测 `zones-rendered=0/60`，截图全空）；顶层窗口的 `SetParent` 则会被 WPF 退回顶层。宿主选择代码保留在 `DesktopHostSelection`/`DesktopHostFinder`，作为将来候选 1 与诊断用，当前不参与显示；不发送 `0x052C`、不重排 Explorer。
+- 2026-11-07 隔离测试账号（`SmartDesktopTest`，3840×2160 / 144 DPI）用预演工具跑完整自动化：**12/12 PASS**，其中 `zones-rendered` 59/60 像素点变化、`bottom-most` 紧邻 `Progman`、100 次显隐 0 失败、退出无残留；`02-shown.png` 肉眼可见分区。这是**预演证据**，不是正式 G3 签字。
 - 默认 `ZonesOverlayOptions.Disabled`：G3 未记录前，生产入口不会显示真实分区，只保持 Native；测试用 `Prototype` + 注入窗口假件驱动真实状态机。
 - overlay 不引用 `IShellAdapter`，不移动图标、不重启 Explorer、不抢焦点（T14 的自动化部分是“重复显隐 100 次、只创建一个窗口、结束隐藏、无 Shell 调用”）。
 
@@ -53,7 +53,7 @@
 - `src/SmartDesktop.Zones/DesktopHostSelection.cs`、`AssemblyInfo.cs`
 - `tests/SmartDesktop.Windows.IntegrationTests/Zones/`（`ZonesFixture.cs`、`FakeZonesWindow.cs`、`ZonesOverlayTests.cs`、`DesktopHostSelectionTests.cs`）
 
-**G3 未执行**：本机是个人日常桌面，不是独立测试账号或可回退 VM；G3-01/02/03 需要真人观察 Win+D、Alt+Tab、全屏、右键/框选/拖动、Explorer 重启、锁屏、100%/125% DPI。因此本次**不声称支持真实 Zones**，也不把自动化假件结果当作 G3 证据。
+**G3 人工项仍未执行**：自动化预演已在隔离账号通过，但 G3-01（点击/双击/右键/框选/拖动）、G3-02（Win+D/Alt+Tab/全屏）、G3-03（锁屏、100%/125% DPI、Explorer 变化）必须由本人肉眼确认并记录；因此仍不声称支持真实 Zones，也不把预演报告当正式 G3 证据。
 
 ## 验证命令、实际结果、证据路径
 

@@ -106,7 +106,7 @@
 
 ## PR 链接、真实审查人和审查状态
 
-- PR：[#59](https://github.com/WWK-HUB/SmartDesktop/pull/59)（open，head `93773ad`）
+- PR：[#59](https://github.com/WWK-HUB/SmartDesktop/pull/59)（open，head 以 PR 页面为准）
 - 审查人：B；状态：未审查（0 条 review）
 
 ## 附录 A：G3 执行清单（2026-11-07 已在隔离账号执行）

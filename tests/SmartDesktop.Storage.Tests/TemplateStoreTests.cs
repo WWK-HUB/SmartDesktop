@@ -127,6 +127,22 @@ public sealed class TemplateStoreTests
     }
 
     [Fact]
+    public async Task Saving_the_same_template_replaces_the_previous_content()
+    {
+        using var directory = new StorageTestDirectory();
+        var store = new JsonStore(directory.Options());
+        var template = DemoFixture.Template();
+        Assert.True((await store.SaveTemplateAsync(template with { Name = "旧名称" })).Ok);
+
+        var second = await store.SaveTemplateAsync(template with { Name = "新名称" });
+
+        Assert.True(second.Ok, second.Message);
+        Assert.Equal("新名称", (await store.LoadTemplateAsync(template.TemplateId)).Data!.Name);
+        Assert.Single(Directory.GetFiles(directory.Templates));
+        Assert.Single((await store.ListTemplatesAsync()).Data!);
+    }
+
+    [Fact]
     public async Task List_is_sorted_by_template_id()
     {
         using var directory = new StorageTestDirectory();

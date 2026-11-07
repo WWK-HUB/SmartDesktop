@@ -31,7 +31,7 @@
 - 索引损坏或缺失时按快照目录**只读重建**（列出时重写 `index.json` 视为越权，本卡不做）；保存时在内存合并重建结果再写索引，并把旧索引保留为 `index.json.bak`；写后复读确认新记录存在。
 - 模板：`tpl-<sha256(templateId)>.json`，内容为 `{schemaVersion, checksum, template}` 信封；读取校验版本、大小、checksum、TemplateId 与文件名一致、区域/类别/锁定键基本有效性；损坏模板在 `List` 中跳过、在 `Load` 返回 `STORAGE_CORRUPT`。
 - 模板写入同样原子替换：新版本失败时旧文件保持可读（有测试）。
-- 与 B 的契约往返：`SnapshotRef.SourceSnapshotId == snapshot.SnapshotId`、`SnapshotRef.Checksum == SnapshotRecord.Checksum`、`Load` 回来的 `SnapshotRecord.Snapshot` 满足 `PlanGuard.SameState`，可直接作为恢复前备份引用。
+- 与 B 的契约往返：`SnapshotRef.SourceSnapshotId == snapshot.SnapshotId`、`SnapshotRef.Checksum == SnapshotRecord.Checksum`、`Load` 回来的 `SnapshotRecord.Snapshot` 满足 `PlanGuard.SameState`；另用 B 的替身 `MockShellAdapter.PrepareRestoreAsync` 验证“D 保存的恢复前备份能被 B 的恢复入口接受”，以及 checksum 被篡改的记录会被拒绝（`RestoreContractTests`）。
 
 已知契约缺口：`ErrorCodes` 没有模板专用失败码，模板保存/读取失败暂用 `STORAGE_CORRUPT`。是否由 A-03 增补 `TEMPLATE_SAVE_FAILED` 之类错误码，请契约负责人确认；本阶段不擅自改公共契约。
 
@@ -59,7 +59,7 @@
 | 命令 | 结果 |
 |---|---|
 | `dotnet build SmartDesktop.sln -c Release --no-restore` | 0 警告 0 错误 |
-| `dotnet test SmartDesktop.sln -c Release --no-build --no-restore` | 通过 79、跳过 3（G1/G2/G3 人工关卡）、失败 0；其中 Storage 32、Zones 16 |
+| `dotnet test SmartDesktop.sln -c Release --no-build --no-restore` | 通过 83、跳过 3（G1/G2/G3 人工关卡）、失败 0；其中 Storage 36、Zones 16 |
 | `powershell -File scripts/verify.ps1` | PASS：backlog/phase 校验、restore --locked-mode、Release build、全部测试、DevHarness 9 个 Mock 场景、`git diff --check` 全过 |
 
 对应验收点：
@@ -68,7 +68,9 @@
 - T12（保存后复读失败）：`Save_returns_no_reference_when_the_read_back_checksum_differs`
 - T13（ID 含路径符号）：`Saved_file_is_named_from_the_record_id_and_ignores_display_text`、`Template_id_with_path_characters_never_escapes_the_root`
 - T14（重复 Show/Hide）：`Hundred_show_hide_cycles_keep_one_window_and_end_hidden`、`Hide_is_idempotent`、`Dispose_is_idempotent_and_releases_the_window`
-- 索引/模板：`List_rebuilds_when_the_index_is_corrupt_without_rewriting_it`、`Snapshot_file_that_the_index_does_not_know_is_listed_as_unavailable`、`Index_entry_that_points_outside_the_snapshot_directory_is_ignored`、`Failed_template_save_keeps_the_previous_version`
+- 索引/模板：`List_rebuilds_when_the_index_is_corrupt_without_rewriting_it`、`Snapshot_file_that_the_index_does_not_know_is_listed_as_unavailable`、`Index_entry_that_points_outside_the_snapshot_directory_is_ignored`、`Failed_template_save_keeps_the_previous_version`、`Saving_the_same_template_replaces_the_previous_content`
+- B 恢复对接：`Saved_pre_restore_snapshot_is_accepted_by_the_shell_restore_contract`、`Restore_preview_rejects_a_record_whose_checksum_no_longer_matches`
+- 限额：`Save_rejects_more_snapshots_than_the_configured_limit`
 
 证据类型：以上全部为**自动化单元/集成测试（合成数据）**，不含真实 Windows 桌面写入，也不含真实 G3。
 

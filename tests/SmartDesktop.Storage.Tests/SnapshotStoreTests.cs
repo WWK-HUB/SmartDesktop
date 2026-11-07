@@ -269,6 +269,21 @@ public sealed class SnapshotStoreTests
     }
 
     [Fact]
+    public async Task Save_rejects_more_snapshots_than_the_configured_limit()
+    {
+        using var directory = new StorageTestDirectory();
+        var store = new JsonStore(directory.Options() with { MaxSnapshots = 1 });
+        Assert.True((await store.SaveSnapshotAsync(DemoFixture.Snapshot(), SnapshotKind.Manual)).Ok);
+
+        var second = await store.SaveSnapshotAsync(DemoFixture.Snapshot(), SnapshotKind.Manual);
+
+        Assert.False(second.Ok);
+        Assert.Equal(ErrorCodes.SnapshotSaveFailed, second.Code);
+        Assert.Contains("上限", second.Message);
+        Assert.Single(Directory.GetFiles(directory.Snapshots));
+    }
+
+    [Fact]
     public async Task Concurrent_saves_produce_two_distinct_available_records()
     {
         using var directory = new StorageTestDirectory();

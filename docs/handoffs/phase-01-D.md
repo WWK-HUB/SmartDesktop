@@ -44,7 +44,7 @@
 - 视觉层（`WpfZonesWindow`）采用设计里的**候选 2：非激活视觉窗口**——顶层透明 WPF 窗口，`WS_EX_TRANSPARENT|NOACTIVATE|TOOLWINDOW`，通过 `SetWindowPos(HWND_BOTTOM)` 停在桌面之上、所有应用窗口之下；点击穿透、非激活、不置顶。先以 `Opacity=0` 创建并置底，再显示，避免闪一下。
 - 为什么不用候选 1（WorkerW 子窗口）：`HwndSource` 作为跨进程 `WS_CHILD` + 分层透明窗口时**不渲染**（隔离账号实测 `zones-rendered=0/60`，截图全空）；顶层窗口的 `SetParent` 则会被 WPF 退回顶层。宿主选择代码保留在 `DesktopHostSelection`/`DesktopHostFinder`，作为将来候选 1 与诊断用，当前不参与显示；不发送 `0x052C`、不重排 Explorer。
 - 2026-11-07 隔离测试账号（`SmartDesktopTest`，3840×2160）四轮：150% 自动 12/12；125% `-Manual` 保持 148s + 自动 13/13；125% 手动重启 Explorer 后 15/15（`explorer-desktop-ready`、`explorer-reshow` 通过，恢复截图正常）；100% `-Manual` + 自动 13/13。本人确认 **G3-01/02/03 全部通过**，G3 记录完成。证据草稿 `artifacts/g3-20261107/G3-evidence-draft.md`（不入库）。
-- 默认 `ZonesOverlayOptions.Disabled`：G3 未记录前，生产入口不会显示真实分区，只保持 Native；测试用 `Prototype` + 注入窗口假件驱动真实状态机。
+- 默认 `ZonesOverlayOptions.Disabled`：G3 已记录（2026-11-07），但生产入口仍不显示真实分区，只保持 Native；测试用 `Prototype` + 注入窗口假件驱动真实状态机。
 - overlay 不引用 `IShellAdapter`，不移动图标、不重启 Explorer、不抢焦点（T14 的自动化部分是“重复显隐 100 次、只创建一个窗口、结束隐藏、无 Shell 调用”）。
 
 修改文件：
@@ -81,7 +81,7 @@
 
 ## 仍未完成或未验证
 
-- D-03 的 G3-01/02/03 未执行；真实 Zones 对外仍为不可用（默认 Disabled），Native 不受影响。
+- D-03 的 G3-01/02/03 已在隔离测试账号执行并通过；真实 Zones 对外仍默认关闭（`Disabled`），Native 不受影响。
 - D-04 设置持久化、D-05 诊断日志、D-06 Zones 长期生命周期/环境变化降级、D-07 历史删除与磁盘异常、D-08 数据升级/备份恢复/索引重建，均属第二～四阶段，本阶段未做。
 - 删除能力按设计“只允许用户显式删除”，本阶段没有删除 API；`index.json.bak` 只是索引备份，不是快照保留策略。
 - 存储写入假设单进程（`JsonStore` 内部用信号量串行化；同一根目录被两个进程同时写索引未做跨进程锁）。
@@ -106,12 +106,12 @@
 
 ## PR 链接、真实审查人和审查状态
 
-- PR：[#59](https://github.com/WWK-HUB/SmartDesktop/pull/59)（open，head `997411d` 起）
-- 审查人：B；状态：未审查
+- PR：[#59](https://github.com/WWK-HUB/SmartDesktop/pull/59)（open，head `93773ad`）
+- 审查人：B；状态：未审查（0 条 review）
 
-## 附录 A：G3 执行清单（待独立测试账号或可回退 VM）
+## 附录 A：G3 执行清单（2026-11-07 已在隔离账号执行）
 
-> 状态：**未执行**。必须在独立 Windows 11 x64 测试账号或可回退 VM 上，由 D 本人逐项操作并记录；
+> 状态：**已执行**（四轮，证据草稿 `artifacts/g3-20261107/G3-evidence-draft.md`，不入库）。以下清单保留供复测；
 > 任一子项失败即隐藏视觉层、保持 Zones 禁用，**不能用 Mock / 假件结果替代真实验收**。
 > 记录字段对齐 `docs/testing/EVIDENCE_TEMPLATE.md`。
 

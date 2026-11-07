@@ -70,7 +70,8 @@ public sealed class WindowsZonesOverlay : IZonesOverlay
                 LastError = ex.Message;
                 HideCore();
                 State = VisualState.F;
-                return Task.FromResult(Fail("视觉层显示失败，已隐藏：" + ex.Message));
+                return Task.FromResult(Fail("视觉层显示失败，已隐藏：" +
+                    $"{ex.GetType().Name} 0x{ex.HResult:X8} {ex.Message}{FirstFrame(ex)}"));
             }
         }
     }
@@ -146,6 +147,12 @@ public sealed class WindowsZonesOverlay : IZonesOverlay
         State = VisualState.F;
         LastError = message;
         return Result<VisualState>.Failure(ErrorCodes.ZonesUnavailable, message);
+    }
+
+    private static string FirstFrame(Exception ex)
+    {
+        var frame = ex.StackTrace?.Split('\n').FirstOrDefault()?.Trim();
+        return string.IsNullOrEmpty(frame) ? string.Empty : " @ " + frame;
     }
 
     /// <summary>Only a fully successful, current Zones execution may be painted.</summary>

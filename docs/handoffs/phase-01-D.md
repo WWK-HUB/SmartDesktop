@@ -43,7 +43,7 @@
 - 显示前重新校验：必须 `LayoutMode.Zones`、计划 `Valid` 且无阻断项、`ExecutionStatus.Ok`、实际快照指纹自洽且等于执行回读指纹、计划内每个图标实际格点与目标格点一致、分区不重复且不越界；不满足就隐藏并返回 `ZONES_UNAVAILABLE`。
 - 视觉层（`WpfZonesWindow`）采用设计里的**候选 2：非激活视觉窗口**——顶层透明 WPF 窗口，`WS_EX_TRANSPARENT|NOACTIVATE|TOOLWINDOW`，通过 `SetWindowPos(HWND_BOTTOM)` 停在桌面之上、所有应用窗口之下；点击穿透、非激活、不置顶。先以 `Opacity=0` 创建并置底，再显示，避免闪一下。
 - 为什么不用候选 1（WorkerW 子窗口）：`HwndSource` 作为跨进程 `WS_CHILD` + 分层透明窗口时**不渲染**（隔离账号实测 `zones-rendered=0/60`，截图全空）；顶层窗口的 `SetParent` 则会被 WPF 退回顶层。宿主选择代码保留在 `DesktopHostSelection`/`DesktopHostFinder`，作为将来候选 1 与诊断用，当前不参与显示；不发送 `0x052C`、不重排 Explorer。
-- 2026-11-07 隔离测试账号（`SmartDesktopTest`，3840×2160）两轮预演：150% 下自动 **12/12 PASS**；改 125% 重登后 `-Manual` 保持 148 秒由本人操作，自动 **13/13 PASS**（`zones-rendered 47/60`、`cycles 0 失败`、`dispose 无残留`）。本人确认 **G3-01、G3-02 通过**；G3-03 的锁屏、125%、100 次显隐、退出通过，**100% DPI 与手动重启 Explorer 仍未执行**，故 G3 整体尚未通过。证据草稿见 `artifacts/g3-20261107/G3-evidence-draft.md`（不入库）。
+- 2026-11-07 隔离测试账号（`SmartDesktopTest`，3840×2160）四轮：150% 自动 12/12；125% `-Manual` 保持 148s + 自动 13/13；125% 手动重启 Explorer 后 15/15（`explorer-desktop-ready`、`explorer-reshow` 通过，恢复截图正常）；100% `-Manual` + 自动 13/13。本人确认 **G3-01/02/03 全部通过**，G3 记录完成。证据草稿 `artifacts/g3-20261107/G3-evidence-draft.md`（不入库）。
 - 默认 `ZonesOverlayOptions.Disabled`：G3 未记录前，生产入口不会显示真实分区，只保持 Native；测试用 `Prototype` + 注入窗口假件驱动真实状态机。
 - overlay 不引用 `IShellAdapter`，不移动图标、不重启 Explorer、不抢焦点（T14 的自动化部分是“重复显隐 100 次、只创建一个窗口、结束隐藏、无 Shell 调用”）。
 
@@ -53,7 +53,7 @@
 - `src/SmartDesktop.Zones/DesktopHostSelection.cs`、`AssemblyInfo.cs`
 - `tests/SmartDesktop.Windows.IntegrationTests/Zones/`（`ZonesFixture.cs`、`FakeZonesWindow.cs`、`ZonesOverlayTests.cs`、`DesktopHostSelectionTests.cs`）
 
-**G3 人工项仍未执行**：自动化预演已在隔离账号通过，但 G3-01（点击/双击/右键/框选/拖动）、G3-02（Win+D/Alt+Tab/全屏）、G3-03（锁屏、100%/125% DPI、Explorer 变化）必须由本人肉眼确认并记录；因此仍不声称支持真实 Zones，也不把预演报告当正式 G3 证据。
+**G3 已在隔离账号完成**：G3-01/02/03 由本人在 `SmartDesktopTest` 账号逐项确认（含 100%/125% DPI、锁屏、手动重启 Explorer），自动化四轮全 PASS。产品默认仍为 `ZonesOverlayOptions.Disabled`，真实 Zones 是否在 App 侧启用由 A 的集成任务决定，且需 B 评审合并后再谈。
 
 ## 验证命令、实际结果、证据路径
 

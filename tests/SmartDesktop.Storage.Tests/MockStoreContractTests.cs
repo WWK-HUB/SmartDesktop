@@ -4,15 +4,8 @@ using SmartDesktop.Storage;
 
 namespace SmartDesktop.Storage.Tests;
 
-public sealed class StorageSeamTests
+public sealed class MockStoreContractTests
 {
-    [Fact]
-    public async Task Production_placeholder_does_not_claim_disk_persistence()
-    {
-        var store = new JsonStore();
-        Assert.Equal(ErrorCodes.NotImplemented, (await store.SaveSnapshotAsync(DemoFixture.Snapshot(), SnapshotKind.Manual)).Code);
-    }
-
     [Fact]
     public async Task Mock_detects_corruption_and_does_not_return_a_restorable_record()
     {

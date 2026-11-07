@@ -1,0 +1,105 @@
+# 第一阶段交接：角色 D（Storage / Zones）
+
+- 任务 ID / Issue：D-01 [#13](https://github.com/WWK-HUB/SmartDesktop/issues/13)、D-02 [#14](https://github.com/WWK-HUB/SmartDesktop/issues/14)、D-03 [#15](https://github.com/WWK-HUB/SmartDesktop/issues/15)
+- 角色、分支、基于的 main Commit：D；`phase/01-d`；基线 `ba09c4c40f32a7958d8ff43850232e52012c2f92`
+- Contracts 版本：`2.0-predev.1`，本阶段未修改 Contracts/Mocks/fixtures/工程文件；未使用 A-03 新增 API
+
+## D-01 实现可核验的 JSON 快照存储
+
+实现行为：
+
+- `JsonStore` 接受注入根目录（`JsonStoreOptions.RootPath`，生产默认 `%LOCALAPPDATA%\SmartDesktop`），测试只写临时目录。
+- 文件名只由应用生成的 GUID 组成（`snap-<32位小写hex>.json`），用户标题/路径文本从不参与路径；索引里的文件名也要与 recordId 重新推导一致才被采用，避免借索引做目录穿越。
+- 保存前校验：schema=2、SnapshotId 非空、itemId 唯一、`Fingerprint` 与 `ContractJson.ComputeFingerprint` 一致、类型枚举有效、超过大小/数量上限即拒绝。
+- 写入：同目录新临时文件 → `FileOptions.WriteThrough` → `Flush(true)` → 关闭句柄 → `File.Move(overwrite:true)` 原子替换；索引同样原子写。
+- checksum 按 ADR-0001 覆盖整个 `SnapshotRecord`（checksum 字段置空），保存后重新读文件、重算 checksum 和指纹；索引写完后再次读回并确认记录存在。任一步失败：删除刚写的快照文件、不写索引、返回 `SNAPSHOT_SAVE_FAILED` 且 `Data=null`。
+- 文件系统通过 `IStorageFileSystem` 注入，测试用装饰器制造“写失败 / 写后损坏 / 读失败”的真实磁盘故障，而不是用 Mock 成功冒充。
+- 说明写入保障边界：rename 在同一目录内原子；未实现目录 fsync，掉电瞬间的目录项一致性由 NTFS 负责，未在真实断电场景验证。
+
+修改文件：
+
+- `src/SmartDesktop.Storage/JsonStore.cs`（实现 `ISnapshotStore`/`ITemplateStore` 入口）
+- `src/SmartDesktop.Storage/JsonStoreOptions.cs`、`IStorageFileSystem.cs`、`PhysicalStorageFileSystem.cs`
+- `src/SmartDesktop.Storage/JsonStore.Index.cs`、`JsonStore.Templates.cs`、`JsonStoreModels.cs`
+- 删除占位断言 `tests/SmartDesktop.Storage.Tests/StorageSeamTests.cs`，改为真实用例（占位测试已不能代表实现）
+
+## D-02 实现快照历史、索引与模板接口
+
+实现行为：
+
+- `ListSnapshots`/`LoadSnapshot` 同时以 `index.json` 和 `snapshots/` 目录为准：坏 JSON、缺文件、版本不支持、checksum 不一致、指纹不一致、索引未登记都返回可解释的 `UnavailableReason`，`Load` 不返回任何可恢复对象，绝不生成空布局。
+- 索引损坏或缺失时按快照目录**只读重建**（列出时重写 `index.json` 视为越权，本卡不做）；保存时在内存合并重建结果再写索引，并把旧索引保留为 `index.json.bak`；写后复读确认新记录存在。
+- 模板：`tpl-<sha256(templateId)>.json`，内容为 `{schemaVersion, checksum, template}` 信封；读取校验版本、大小、checksum、TemplateId 与文件名一致、区域/类别/锁定键基本有效性；损坏模板在 `List` 中跳过、在 `Load` 返回 `STORAGE_CORRUPT`。
+- 模板写入同样原子替换：新版本失败时旧文件保持可读（有测试）。
+- 与 B 的契约往返：`SnapshotRef.SourceSnapshotId == snapshot.SnapshotId`、`SnapshotRef.Checksum == SnapshotRecord.Checksum`、`Load` 回来的 `SnapshotRecord.Snapshot` 满足 `PlanGuard.SameState`，可直接作为恢复前备份引用。
+
+已知契约缺口：`ErrorCodes` 没有模板专用失败码，模板保存/读取失败暂用 `STORAGE_CORRUPT`。是否由 A-03 增补 `TEMPLATE_SAVE_FAILED` 之类错误码，请契约负责人确认；本阶段不擅自改公共契约。
+
+## D-03 验证 Zones B1 视觉原型与 G3
+
+实现行为：
+
+- `WindowsZonesOverlay` 状态机 N（隐藏）→ P（准备）→ Z（可见），任何校验或显示异常都回到隐藏的 F；`Hide`/`Dispose` 幂等。
+- 显示前重新校验：必须 `LayoutMode.Zones`、计划 `Valid` 且无阻断项、`ExecutionStatus.Ok`、实际快照指纹自洽且等于执行回读指纹、计划内每个图标实际格点与目标格点一致、分区不重复且不越界；不满足就隐藏并返回 `ZONES_UNAVAILABLE`。
+- 视觉层（`WpfZonesWindow`）：透明、非激活、点击穿透、不置顶的 WPF 窗口，创建后挂到 Progman/WorkerW 背景层并置于图标列表之后；任一原生步骤失败即抛错，由 overlay 隐藏。先以 `Opacity=0` 创建，挂好后再显示，避免顶层闪一下。
+- 默认 `ZonesOverlayOptions.Disabled`：G3 未记录前，生产入口不会显示真实分区，只保持 Native；测试用 `Prototype` + 注入窗口假件驱动真实状态机。
+- overlay 不引用 `IShellAdapter`，不移动图标、不重启 Explorer、不抢焦点（T14 的自动化部分是“重复显隐 100 次、只创建一个窗口、结束隐藏、无 Shell 调用”）。
+
+修改文件：
+
+- `src/SmartDesktop.Zones/WindowsZonesOverlay.cs`、`IZonesWindow.cs`、`ZonesOverlayOptions.cs`、`WpfZonesWindow.cs`
+- `tests/SmartDesktop.Windows.IntegrationTests/Zones/`（`ZonesFixture.cs`、`FakeZonesWindow.cs`、`ZonesOverlayTests.cs`）
+
+**G3 未执行**：本机是个人日常桌面，不是独立测试账号或可回退 VM；G3-01/02/03 需要真人观察 Win+D、Alt+Tab、全屏、右键/框选/拖动、Explorer 重启、锁屏、100%/125% DPI。因此本次**不声称支持真实 Zones**，也不把自动化假件结果当作 G3 证据。
+
+## 验证命令、实际结果、证据路径
+
+在仓库副本 `D:\sm-work`（`phase/01-d` 同一提交）执行，SDK 10.0.301：
+
+| 命令 | 结果 |
+|---|---|
+| `dotnet build SmartDesktop.sln -c Release --no-restore` | 0 警告 0 错误 |
+| `dotnet test SmartDesktop.sln -c Release --no-build --no-restore` | 通过 79、跳过 3（G1/G2/G3 人工关卡）、失败 0；其中 Storage 32、Zones 16 |
+| `powershell -File scripts/verify.ps1` | PASS：backlog/phase 校验、restore --locked-mode、Release build、全部测试、DevHarness 9 个 Mock 场景、`git diff --check` 全过 |
+
+对应验收点：
+
+- T11（错误 JSON/不支持版本）：`Load_reports_json_corruption_and_list_marks_the_record_unavailable`、`Load_reports_an_unsupported_version_without_returning_a_record`
+- T12（保存后复读失败）：`Save_returns_no_reference_when_the_read_back_checksum_differs`
+- T13（ID 含路径符号）：`Saved_file_is_named_from_the_record_id_and_ignores_display_text`、`Template_id_with_path_characters_never_escapes_the_root`
+- T14（重复 Show/Hide）：`Hundred_show_hide_cycles_keep_one_window_and_end_hidden`、`Hide_is_idempotent`、`Dispose_is_idempotent_and_releases_the_window`
+- 索引/模板：`List_rebuilds_when_the_index_is_corrupt_without_rewriting_it`、`Snapshot_file_that_the_index_does_not_know_is_listed_as_unavailable`、`Index_entry_that_points_outside_the_snapshot_directory_is_ignored`、`Failed_template_save_keeps_the_previous_version`
+
+证据类型：以上全部为**自动化单元/集成测试（合成数据）**，不含真实 Windows 桌面写入，也不含真实 G3。
+
+验证环境备注：本机 `D:\deepc` 由宿主沙箱打了 Low 完整性标签，从该目录启动的任何可执行文件都以 Low IL 运行，VSTest 测试宿主因此无法打开父进程而崩溃；所以本次在**工作区外的同一提交副本**运行构建与测试。CI/其他机器无此限制，PR 前请在正常目录复跑一次 `scripts/verify.ps1`。
+
+## 仍未完成或未验证
+
+- D-03 的 G3-01/02/03 未执行；真实 Zones 对外仍为不可用（默认 Disabled），Native 不受影响。
+- D-04 设置持久化、D-05 诊断日志、D-06 Zones 长期生命周期/环境变化降级、D-07 历史删除与磁盘异常、D-08 数据升级/备份恢复/索引重建，均属第二～四阶段，本阶段未做。
+- 删除能力按设计“只允许用户显式删除”，本阶段没有删除 API；`index.json.bak` 只是索引备份，不是快照保留策略。
+- 存储写入假设单进程（`JsonStore` 内部用信号量串行化；同一根目录被两个进程同时写索引未做跨进程锁）。
+- 未做目录 fsync；未在真实断电/磁盘满场景验证，只做了注入的 IO 异常与写后损坏。
+- 模板错误码复用 `STORAGE_CORRUPT`，待契约确认。
+- Zones 只实现“后置桌面窗口”一路；非激活置顶窗口方案未实现（会遮挡全屏应用，G3-02 风险），WorkerW/Progman 结构变化时按失败隐藏。
+- DPI 换算只用 `VisualTreeHelper.GetDpi` 做了一次近似，125% 未实测；多显示器不在基线。
+- 未接入 A 的正式页面与组合根（A-11/A-12 之前仍默认 Mock）。
+
+## 阻塞项及需要谁解决
+
+- 审查：B（按安排 B↔D）。未代填审查结论。
+- G3 真实证据：需要组长提供独立 Windows 11 测试账号或可回退 VM，并由 D 本人按 `docs/testing/EVIDENCE_TEMPLATE.md` 记录；未通过前不得把 Zones 标为“支持”。
+- 模板错误码：需要契约负责人（A-03/组长）确认是否新增。
+
+## 下一步可直接执行的动作
+
+1. 审查本分支 diff，重点看 `JsonStore.SaveSnapshotAsync` 的失败回滚、索引只读重建、`WindowsZonesOverlay.Validate` 的前置条件。
+2. `git switch main && git pull --ff-only`，在正常目录执行 `scripts/verify.ps1` 复核。
+3. 若要做真实 G3：在测试账号/VM 中临时以 `new WindowsZonesOverlay(ZonesOverlayOptions.Prototype)` 组合到 A 的预览页，按 G3-01/02/03 逐项记录；任一项失败即保持 Disabled 并记缺陷。
+4. 第二阶段按 `docs/members/D.md` 顺序开 D-04～D-08。
+
+## PR 链接、真实审查人和审查状态
+
+- PR：待创建（本阶段一个 PR，正文使用 `artifacts/phase-context/phase-01-d-pr.md` 的生成内容并补写实际结果）
+- 审查人：B；状态：未审查

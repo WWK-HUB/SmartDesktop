@@ -34,7 +34,6 @@ internal sealed class WpfZonesWindow : IZonesWindow
             throw new InvalidOperationException("视觉层必须在 STA UI 线程创建。");
 
         EnsureWindow();
-        Render(zones, grid);
         if (!_window!.IsVisible)
         {
             // Keep the surface invisible until it is behind the icons; a top-level flash would be a G3-02 defect.
@@ -46,6 +45,8 @@ internal sealed class WpfZonesWindow : IZonesWindow
             AttachBehindDesktopIcons(_window);
             _attached = true;
         }
+        // Render only after the HWND exists, so GetDpi reflects the real monitor scaling.
+        Render(zones, grid);
         _window.Opacity = 1;
     }
 

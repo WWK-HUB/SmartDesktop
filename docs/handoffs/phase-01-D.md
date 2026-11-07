@@ -98,10 +98,108 @@
 
 1. 审查本分支 diff，重点看 `JsonStore.SaveSnapshotAsync` 的失败回滚、索引只读重建、`WindowsZonesOverlay.Validate` 的前置条件。
 2. `git switch main && git pull --ff-only`，在正常目录执行 `scripts/verify.ps1` 复核。
-3. 若要做真实 G3：在测试账号/VM 中临时以 `new WindowsZonesOverlay(ZonesOverlayOptions.Prototype)` 组合到 A 的预览页，按 G3-01/02/03 逐项记录；任一项失败即保持 Disabled 并记缺陷。
+3. 若要做真实 G3：在测试账号/VM 中按**附录 A** 的清单执行，逐项记录；任一项失败即保持 Disabled 并把缺陷写回本交接。
 4. 第二阶段按 `docs/members/D.md` 顺序开 D-04～D-08。
 
 ## PR 链接、真实审查人和审查状态
 
-- PR：待创建（本阶段一个 PR，正文使用 `artifacts/phase-context/phase-01-d-pr.md` 的生成内容并补写实际结果）
+- PR：[#59](https://github.com/WWK-HUB/SmartDesktop/pull/59)（open，head `997411d` 起）
 - 审查人：B；状态：未审查
+
+## 附录 A：G3 执行清单（待独立测试账号或可回退 VM）
+
+> 状态：**未执行**。必须在独立 Windows 11 x64 测试账号或可回退 VM 上，由 D 本人逐项操作并记录；
+> 任一子项失败即隐藏视觉层、保持 Zones 禁用，**不能用 Mock / 假件结果替代真实验收**。
+> 记录字段对齐 `docs/testing/EVIDENCE_TEMPLATE.md`。
+
+### A.0 先填环境（复制到证据文件开头）
+
+| 项目 | 填写 |
+|---|---|
+| 测试日期 / 执行人 | |
+| Windows build（`winver`） | |
+| 是否独立账号 / VM | 账号：______　VM 快照名：______ |
+| 分辨率 / DPI | 1920×1080 / 100%：____　125%：____ |
+| 显示器数量 | 1（基线只支持单显示器） |
+| Explorer 会话 / 自动排列 / 显示图标 | |
+| 代码 Commit | `git rev-parse HEAD`：__________ |
+| 程序入口 | `dotnet run --project src/SmartDesktop.App -c Release`（Mock 数据） |
+| 恢复手段 | 系统还原点 / VM 回滚 / 删除临时账号 |
+
+### A.1 建立可测环境（只在本机临时改，不提交）
+
+1. 确认 `git status` 干净，记录当前 commit。
+2. 临时修改 `src/SmartDesktop.App/DemoSession.cs`：
+   - 顶部加 `using SmartDesktop.Contracts;`、`using SmartDesktop.Zones;`
+   - `public MockZones Zones { get; } = new();`
+     → `public IZonesOverlay Zones { get; } = new WindowsZonesOverlay(ZonesOverlayOptions.Prototype);`
+3. 临时注释 `src/SmartDesktop.App/MainWindow.xaml.cs:75` 的 `_session.Zones.FailShow = ...`（真实 overlay 没有该属性；这一行只服务 Mock 的 zones-failure 场景）。
+4. `dotnet run --project src/SmartDesktop.App -c Release`，模式选 **Zones** → 预览 → 确认；应看到半透明分区出现在**图标后方**。
+5. 测试结束必须还原：
+   ```powershell
+   git checkout -- src/SmartDesktop.App/DemoSession.cs src/SmartDesktop.App/MainWindow.xaml.cs
+   git status   # 必须干净
+   ```
+
+> 不想改 A 的文件时，用 A.6 的独立小工具；两者都只验证视觉层，不能代替 A.2–A.4 的人工输入测试。
+
+### A.2 G3-01 桌面输入：视觉层不得拦截
+
+| # | 操作 | 预期 | 实际 / 截图 | 判定 |
+|---|---|---|---|---|
+| 1 | 单击桌面图标 | 正常选中；图标仍在分区前景 | | |
+| 2 | 双击图标 | 正常打开程序 | | |
+| 3 | 右键图标 / 右键桌面空白 | 正常弹出原生菜单 | | |
+| 4 | 空白处按住拖出框选 | 正常框选多个图标 | | |
+| 5 | 把一个图标拖到另一格 | 图标跟随移动，不被分区挡住 | | |
+
+### A.3 G3-02 系统切换与焦点
+
+| # | 操作 | 预期 | 实际 / 截图 | 判定 |
+|---|---|---|---|---|
+| 6 | 分区可见时在记事本输入 | 光标/输入都在记事本，不抢焦点 | | |
+| 7 | Win+D 显示桌面 | 分区仍在图标后；不遮挡任务栏 | | |
+| 8 | Alt+Tab（按住观察列表） | 分区不出现在切换列表，不抢焦点 | | |
+| 9 | 打开普通窗口并最大化 | 分区不覆盖窗口 | | |
+| 10 | 打开全屏内容（视频全屏 / 浏览器 F11） | 分区完全不可见或不遮挡 | | |
+
+### A.4 G3-03 环境变化与反复显隐
+
+| # | 操作 | 预期 | 实际 / 截图 | 判定 |
+|---|---|---|---|---|
+| 11 | 任务管理器重启 Explorer | 无残留分区；程序不崩溃；能重新显示 | | |
+| 12 | Win+L 锁屏再解锁 | 安全隐藏或重新验证，无残影 | | |
+| 13 | 显示设置改 125% | 分区仍与图标网格对齐（不偏移） | | |
+| 14 | 改回 100% | 同上 | | |
+| 15 | 连续显隐 20 次（隐藏 / 确认交替） | 每次状态正确，无窗口残留 | | |
+| 16 | 关闭程序 | Alt+Tab / 任务管理器无残留窗口，桌面恢复 | | |
+
+> 严格“100 次显隐”可用 A.6 循环工具跑，记录实际次数与结果；只做 20 次就如实写 20 次。
+
+### A.5 判定、证据与收尾
+
+- **全部通过**：在本交接和 Issue #15 写“G3-01/02/03 通过 + 证据路径 + commit”，Zones 才能对外称支持（仍需 D-06 的生命周期与环境变化处理）。
+- **任一失败**：立即点“隐藏”或结束程序 → 记录现象、错误码（应为 `ZONES_UNAVAILABLE`）、截图 → 保持 `ZonesOverlayOptions.Disabled` → 在本交接写缺陷并通知组长/B；**不得修改测试或跳过**。
+- 证据：截图/录屏放 `artifacts/g3-YYYYMMDD/`（`.gitignore` 已忽略，不入库）；截图前关掉与个人内容相关的窗口，路径信息打码。
+- 收尾：恢复 DPI、还原 A 的两处临时改动、按需回滚 VM / 删除测试账号。
+
+### A.6 可选：循环显隐小工具（不改 A 的文件）
+
+在仓库外建一个临时 WPF 程序，引用构建出的 `SmartDesktop.Zones.dll`、`SmartDesktop.Mocks.dll`、`SmartDesktop.Contracts.dll`，按钮里执行：
+
+```csharp
+var overlay = new WindowsZonesOverlay(ZonesOverlayOptions.Prototype);
+var snapshot = DemoFixture.Snapshot();
+var plan = DemoFixture.Plan(snapshot, LayoutMode.Zones);
+var state = new VerifiedActualState(snapshot, new ExecutionResult(plan.PlanId, ExecutionStatus.Ok,
+    [.. plan.TargetCells.Select(t => new ItemExecutionResult(t.ItemId, t.Cell, t.Cell, ExecutionStatus.Ok, null))],
+    Guid.NewGuid().ToString("N"), snapshot.Fingerprint));
+for (var i = 0; i < 100; i++)
+{
+    await overlay.ShowZonesAsync(plan, state);
+    await overlay.HideZonesAsync();
+}
+await overlay.DisposeAsync();
+```
+
+只记录“窗口是否出现/消失、是否残留”，输入的 G3-01/02 仍必须按 A.2–A.4 人工做。

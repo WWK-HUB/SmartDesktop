@@ -102,7 +102,7 @@ public sealed class RuleBasedPlanner : IPlanner
                     !lockedItems.Contains(item) &&
                     assignmentMap.TryGetValue(item.ItemId, out var assign) &&
                     assign.CategoryId == categoryId)
-                .OrderBy(item => item.ItemId)
+                                .OrderBy(item => item.ItemId, StringComparer.Ordinal)
                 .ToList();
 
             int capacity = region.Width * region.Height;

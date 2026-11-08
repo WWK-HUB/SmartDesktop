@@ -10,7 +10,6 @@ namespace SmartDesktop.Planning;
 /// <summary>C implements rules and deterministic layout here. Fixture planning lives in Mocks.</summary>
 public sealed class RuleBasedPlanner : IPlanner
 {
-    // 复用你刚才写的分类器
     private readonly OfflineRuleClassifier _classifier = new();
 
     public Task<Result<CategoryAssignment[]>> ClassifyAsync(DesktopSnapshot snapshot,
@@ -19,7 +18,6 @@ public sealed class RuleBasedPlanner : IPlanner
         var assignments = new List<CategoryAssignment>();
         foreach (var item in snapshot.Items)
         {
-            // 查找是否有外部传入的人工覆盖分类
             var manualOverride = overrides?.FirstOrDefault(o => o.ItemId == item.ItemId);
             var result = _classifier.Classify(item, options, manualOverride?.CategoryId);
             assignments.Add(result);
@@ -34,7 +32,20 @@ public sealed class RuleBasedPlanner : IPlanner
         var targetCells = new List<TargetCell>();
         var zones = new List<Zone>();
 
-        // 1. 检查 Region 越界
+        // --- 1. Native 模式处理 ---
+        // 如果是 Native 模式，说明依赖系统原生排列，不需要我们计算区域
+        if (template.Mode == LayoutMode.Native)
+        {
+            // 在 Native 模式下，如果存在未锁定的项，通常建议直接返回 Blocked，或者空计划
+            // 根据业务逻辑，这里我们允许通过，但不生成自定义目标位置
+            var emptyPlan = new LayoutPlan(
+                Guid.NewGuid(), snapshot.SnapshotId, snapshot.Fingerprint, template.Mode,
+                Array.Empty<TargetCell>(), Array.Empty<Zone>(), PlanStatus.Valid,
+                Array.Empty<string>(), Array.Empty<string>(), "Digest-Native", template.LockedPersistentKeys);
+            return Task.FromResult(Result<LayoutPlan>.Success(emptyPlan));
+        }
+
+        // --- 2. Zones 模式处理：区域与容量校验 ---
         foreach (var region in template.Regions)
         {
             if (region.Col < 0 || region.Row < 0 ||
@@ -45,7 +56,6 @@ public sealed class RuleBasedPlanner : IPlanner
             }
         }
 
-        // 2. 检查 Region 重叠
         for (int i = 0; i < template.Regions.Length; i++)
         {
             for (int j = i + 1; j < template.Regions.Length; j++)
@@ -57,26 +67,23 @@ public sealed class RuleBasedPlanner : IPlanner
             }
         }
 
-        // 如果已经发现了越界或重叠，直接返回 Blocked
         if (blockingIssues.Any())
         {
             return Task.FromResult(Result<LayoutPlan>.Success(new LayoutPlan(
                 Guid.NewGuid(), snapshot.SnapshotId, snapshot.Fingerprint, template.Mode,
-                targetCells.ToArray(), zones.ToArray(), PlanStatus.Blocked, blockingIssues.ToArray(),
+                Array.Empty<TargetCell>(), Array.Empty<Zone>(), PlanStatus.Blocked, blockingIssues.ToArray(),
                 Array.Empty<string>(), "Digest-Blocked", template.LockedPersistentKeys)));
         }
 
-        // 3. 映射 assignments 提高查找速度
+        // --- 3. 锁定项处理 ---
         var assignmentMap = assignments?.ToDictionary(a => a.ItemId, a => a) ?? new Dictionary<string, CategoryAssignment>();
         var occupiedCells = new HashSet<Cell>();
 
-        // 4. 处理锁定项（锁定项必须在原位置）
         var lockedItems = snapshot.Items.Where(i =>
             template.LockedPersistentKeys.Contains(i.PersistentKey) || !i.Movable).ToList();
 
         foreach (var locked in lockedItems)
         {
-            // 直接判断是否为 null 即可
             if (locked.CurrentCell != null)
             {
                 occupiedCells.Add(locked.CurrentCell);
@@ -84,13 +91,12 @@ public sealed class RuleBasedPlanner : IPlanner
             }
         }
 
-        // 5. 按类别顺序，确定性分配位置（先行后列）
+        // --- 4. 确定性分配位置 ---
         foreach (var categoryId in template.CategoryOrder)
         {
             var region = template.Regions.FirstOrDefault(r => r.CategoryId == categoryId);
             if (region == null) continue;
 
-            // 找出属于该类别的物品，按 ItemId 排序保证确定性
             var itemsInCategory = snapshot.Items
                 .Where(item =>
                     !lockedItems.Contains(item) &&
@@ -114,6 +120,8 @@ public sealed class RuleBasedPlanner : IPlanner
                     if (currentItemIndex >= itemsInCategory.Count) break;
 
                     var cell = new Cell(region.Col + c, region.Row + r);
+
+                    // 如果该位置被锁定项占用，跳过，寻找下一个空位
                     if (occupiedCells.Contains(cell)) continue;
 
                     var itemToPlace = itemsInCategory[currentItemIndex];
@@ -123,40 +131,28 @@ public sealed class RuleBasedPlanner : IPlanner
                 }
             }
 
-            // 记录区域可视化信息
             zones.Add(new Zone(Guid.NewGuid().ToString("N"), categoryId, categoryId,
                 region.Col, region.Row, region.Width, region.Height, true));
         }
 
-        // 如果有容量问题，再次阻断
         if (blockingIssues.Any())
         {
             return Task.FromResult(Result<LayoutPlan>.Success(new LayoutPlan(
                 Guid.NewGuid(), snapshot.SnapshotId, snapshot.Fingerprint, template.Mode,
-                targetCells.ToArray(), zones.ToArray(), PlanStatus.Blocked, blockingIssues.ToArray(),
+                Array.Empty<TargetCell>(), Array.Empty<Zone>(), PlanStatus.Blocked, blockingIssues.ToArray(),
                 Array.Empty<string>(), "Digest-Blocked", template.LockedPersistentKeys)));
         }
 
-        // 6. 返回成功的布局计划
-        var digest = $"plan-{snapshot.SnapshotId}-{targetCells.Count}"; // 简易摘要
+        var digest = $"plan-{snapshot.SnapshotId}-{targetCells.Count}";
         var plan = new LayoutPlan(
-            Guid.NewGuid(),
-            snapshot.SnapshotId,
-            snapshot.Fingerprint,
-            template.Mode,
-            targetCells.ToArray(),
-            zones.ToArray(),
-            PlanStatus.Valid, // 只有全部通过才是 Valid
-            Array.Empty<string>(),
-            Array.Empty<string>(),
-            digest,
-            template.LockedPersistentKeys
+            Guid.NewGuid(), snapshot.SnapshotId, snapshot.Fingerprint, template.Mode,
+            targetCells.ToArray(), zones.ToArray(), PlanStatus.Valid,
+            Array.Empty<string>(), Array.Empty<string>(), digest, template.LockedPersistentKeys
         );
 
         return Task.FromResult(Result<LayoutPlan>.Success(plan));
     }
 
-    // 判断两个矩形区域是否重叠
     private bool IsOverlap(Region a, Region b)
     {
         return a.Col < b.Col + b.Width &&

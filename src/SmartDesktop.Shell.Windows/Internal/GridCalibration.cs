@@ -27,23 +27,34 @@ internal static class GridCalibration
 {
     internal static CalibrationResult Compute(ProbeEnvironment environment, ProbeItem[] items, Point? originHint)
     {
-        var spacingX = environment.SpacingX;
-        var spacingY = environment.SpacingY;
-        if (spacingX <= 0 || spacingY <= 0)
+        var viewSpacingX = environment.SpacingX;
+        var viewSpacingY = environment.SpacingY;
+        if (viewSpacingX <= 0 || viewSpacingY <= 0)
         {
-            return new CalibrationResult(1, 1, spacingX, spacingY, 0, 0, new Cell?[items.Length], false, false,
+            return new CalibrationResult(1, 1, viewSpacingX, viewSpacingY, 0, 0, new Cell?[items.Length], false, false,
                 ["GRID_UNCALIBRATED: 网格间距不可用。"]);
         }
 
-        var columns = Math.Max(1, environment.ScreenWidth / spacingX);
-        var rows = Math.Max(1, environment.ScreenHeight / spacingY);
         var issues = new List<string>();
+        var pitchNotes = new List<string>();
         var cells = new Cell?[items.Length];
 
         var positioned = items
             .Select((item, index) => (Item: item, Index: index))
             .Where(entry => entry.Item.PositionKnown)
             .ToArray();
+
+        // IFolderView::GetSpacing 不一定等于图标真正的格距（实测 150% 缩放下给 112×150，实际 93×125），
+        // 因此优先从图标坐标反推格距；推导值明显偏离视图间距时退回视图间距。
+        var spacingX = positioned.Length >= 2
+            ? DerivePitch(positioned.Select(entry => entry.Item.PixelX).ToArray(), viewSpacingX, "X", pitchNotes)
+            : viewSpacingX;
+        var spacingY = positioned.Length >= 2
+            ? DerivePitch(positioned.Select(entry => entry.Item.PixelY).ToArray(), viewSpacingY, "Y", pitchNotes)
+            : viewSpacingY;
+
+        var columns = Math.Max(1, environment.ScreenWidth / spacingX);
+        var rows = Math.Max(1, environment.ScreenHeight / spacingY);
 
         if (positioned.Length == 0)
         {
@@ -65,6 +76,8 @@ internal static class GridCalibration
         {
             originReused = true;
         }
+
+        issues.AddRange(pitchNotes);
 
         foreach (var (item, index) in positioned)
         {
@@ -116,6 +129,47 @@ internal static class GridCalibration
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// 从图标坐标反推真实格距：取所有坐标差值的最大公约数，并要求它与视图间距相差不超过 25%。
+    /// 视图间距明显偏离时退回视图间距（后续相位校验会把不一致判成未标定）。
+    /// </summary>
+    private static int DerivePitch(int[] values, int viewSpacing, string axis, List<string> notes)
+    {
+        var distinct = values.Distinct().OrderBy(value => value).ToArray();
+        if (distinct.Length < 2)
+        {
+            return viewSpacing;
+        }
+
+        var pitch = 0;
+        for (var index = 1; index < distinct.Length; index++)
+        {
+            pitch = Gcd(pitch, distinct[index] - distinct[0]);
+        }
+
+        if (pitch <= 0 || pitch < viewSpacing * 0.75 || pitch > viewSpacing * 1.25)
+        {
+            return viewSpacing;
+        }
+
+        if (pitch != viewSpacing)
+        {
+            notes.Add($"GRID_PITCH_CORRECTED: {axis} 轴实际格距 {pitch} 与 GetSpacing {viewSpacing} 不一致，已按图标位置校正。");
+        }
+
+        return pitch;
+    }
+
+    private static int Gcd(int left, int right)
+    {
+        while (right != 0)
+        {
+            (left, right) = (right, left % right);
+        }
+
+        return Math.Abs(left);
     }
 
     private static int EstimatePhase(int[] pixels, int spacing, string axis, List<string> issues)

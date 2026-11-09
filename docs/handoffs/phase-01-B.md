@@ -65,15 +65,15 @@ G1-01 实测值（由 `WindowsGateTests.G1_01...` 打印，未记录任何桌面
 | 项 | 值 |
 |---|---|
 | items | 25（与视图 `ItemCount` 一致；另有 16 个桌面文件夹子项不在视图中，已排除） |
-| grid | columns=22 × rows=10（由视图客户区 2559×1599 物理像素 ÷ 间距得出） |
-| spacing | 115 × 147 像素（`IFolderView::GetSpacing`） |
+| grid | columns=33 × rows=15（视图客户区换算成物理像素 3072×1920 ÷ 实际格距 93×125）；150% 分辨率未变时测到 22×10 |
+| spacing | **93 × 125 像素**（从图标坐标反推的实际格距；`GetSpacing` 给的是 112×150，不可直接当格距） |
 | origin | (0, 5) |
-| display / dpi | 2559×1599，144 DPI（150% 缩放），单显示器 |
+| display / dpi | 3072×1920（改分辨率后的实测；此前 2559×1599），144 DPI（150% 缩放），单显示器 |
 | 视图标志 | `GetCurrentFolderFlags=0x40200225`：自动排列 **开启**、对齐网格开启、图标可见 |
 | calibrated / canWrite | true / **false**（因自动排列开启） |
 | kinds | Shortcut=21、File=3、Special=1；movable=24 |
 | cells | 25 个、distinctCells=25（无重叠、无越界夹取） |
-| fingerprint | `f7b54a1c49b2e5ca2a6d164e261731e5d9911d4ef9f25c319e8563c26986463a` |
+| fingerprint | 随显示环境变化而变（同环境下两次扫描稳定一致） |
 | 只读证明 | 执行入口返回 `NOT_IMPLEMENTED`；扫描前后指纹一致 → 写入次数 0 |
 
 G1-02：本次走的是「自动排列开启」分支 —— `canWrite=false` 且告警含 `AUTO_ARRANGE_ENABLED`，写入 0。
@@ -88,6 +88,10 @@ G1-02：本次走的是「自动排列开启」分支 —— `canWrite=false` �
    故按 `dpi/96` 换算后才得到 22×10 的正确网格（此前误判为 14×7，导致夹取与重复格点）。
 4. 桌面根目录有 41 个子项，但视图只显示 25 个；`GetItemPosition` 对不在视图里的项返回 `ERROR_NOT_FOUND`，
    这些项应从快照中排除（不是「解析失败」）。
+5. **`IFolderView::GetSpacing` 不等于真实格距**：150% 缩放下它给 112×150，而相邻图标的实际间距是 93×125。
+   直接拿 GetSpacing 做除法会把 25 个图标压成 11 个格点（这正是改分辨率后 G1-01 失败的原因）。
+   现在改为**从图标坐标反推格距**（所有坐标差值的最大公约数，且要求与 GetSpacing 相差不超过 25%，否则退回 GetSpacing），
+   并把校正写进 `GRID_PITCH_CORRECTED` 告警。
 
 ## B-02：环境失效机制（实现与真实证据）
 
@@ -108,7 +112,7 @@ G1-02：本次走的是「自动排列开启」分支 —— `canWrite=false` �
 | B02-01 未变化复用版本 | 两次扫描 `snapshotId`、`fingerprint` 完全相同；`CheckForChanges` → `Changed=false`，`IsStateInvalid=false` |
 | B02-02 环境广播失效 | 广播 `WM_SETTINGCHANGE`（与安装程序改设置同样的调用）→ `IsStateInvalid=True`、`StateInvalidated` 触发 1 次；重核验后 `Changed=false` 且 `IsStateInvalid` 被清除，指纹不变 |
 | B02-03 释放 | 释放后扫描抛 `ObjectDisposedException`；监听窗口与 STA 线程回收 |
-| B02-04 DPI/会话连续性 | 基线 `dpi=144 display=2559 spacing=115x147 session=…`；改缩放或重启 Explorer 后再跑，断言「指纹变化 + `LastScanRecalibrated=true`」 |
+| B02-04 显示环境连续性 | 记录上次 `dpi/display/spacing/session`；本次把显示环境从 2559×1599 改成 3072×1920 后重跑：指纹变化 + 新网格重新标定成功（33×15 / 93×125），会话未变 |
 
 实机暴露并修复的两个 B-02 缺陷：
 
@@ -121,7 +125,7 @@ G1-02：本次走的是「自动排列开启」分支 —— `canWrite=false` �
 ## 仍未完成 / 未验证
 
 1. **G1-02 的两个分支未验证**：隐藏图标、视图不可用需人工切换设置后各跑一次（代码已支持并把「视图失败」判为红）。
-2. **B-02 的 DPI 切换与 Explorer 重启未实测**：`B02-04` 已就位，需把缩放从 150% 改成 125%（或重启 Explorer）后再跑一次，才会真正断言「指纹变化 + 重新标定」；本机只写到基线。
+2. **B-02 的缩放切换（100%/125%）与 Explorer 重启仍未实测**：已用「改分辨率」验证过环境变化分支（2559→3072，指纹变、重新标定成功）；缩放百分比切换和 Explorer 重启还需各跑一次 `B02-04`。
 3. **G1/B-02 只在本人当前桌面跑过**：仓库要求独立测试账号/VM 留证据；本机结果可作为开发验证，正式验收仍需在隔离环境复跑并留截图。
 4. **`DisplayInfo` 的 DPI 依赖宿主进程**：`Shell.Windows` 是库，不能替 App 设 Per-Monitor V2；若 A 的 App 不是 PMv2，扫描坐标会被虚拟化。已在库内按 `dpi/96` 换算兜底，但正解仍是 A 声明 PMv2。
 5. 未修改 G2/G3（按分工仍为 Skip）。

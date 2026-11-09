@@ -131,8 +131,11 @@ public sealed class EnvironmentGateTests(ITestOutputHelper output)
                                  previous.SessionId != current.SessionId;
             if (environmentChanged)
             {
+                // 版本必须换新；网格必须重新标定成功（新环境下的 origin/格距由本次扫描重新推导）。
                 Assert.NotEqual(previous.Fingerprint, current.Fingerprint);
-                Assert.True(adapter.LastScanRecalibrated, "显示环境变化后应重新标定网格");
+                Assert.True(snapshot.Grid.Calibrated, "显示环境变化后必须重新标定成功");
+                output.WriteLine($"环境变化：已换版本并重新标定（grid={snapshot.Grid.Columns}x{snapshot.Grid.Rows} " +
+                                 $"spacing={snapshot.Grid.SpacingX}x{snapshot.Grid.SpacingY}）");
             }
 
             if (sessionChanged)

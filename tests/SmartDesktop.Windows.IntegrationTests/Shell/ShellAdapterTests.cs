@@ -169,6 +169,30 @@ public sealed class ShellAdapterTests
     }
 
     [Fact]
+    public async Task Does_not_scan_on_idle_and_releases_the_watcher()
+    {
+        var probe = new FakeDesktopProbe();
+        var adapter = Create(probe, enableEnvironmentWatch: true);
+        try
+        {
+            var scan = await adapter.ScanDesktopAsync();
+            Assert.True(scan.Ok, scan.Message);
+            var callsAfterScan = probe.Calls;
+
+            await Task.Delay(600); // 大于 10 个去抖周期
+
+            Assert.Equal(callsAfterScan, probe.Calls);
+            Assert.False(adapter.IsStateInvalid);
+        }
+        finally
+        {
+            await adapter.DisposeAsync();
+        }
+
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => adapter.ScanDesktopAsync());
+    }
+
+    [Fact]
     public async Task Throws_after_disposal()
     {
         var probe = new FakeDesktopProbe();
@@ -178,9 +202,10 @@ public sealed class ShellAdapterTests
         await Assert.ThrowsAsync<ObjectDisposedException>(() => adapter.ScanDesktopAsync());
     }
 
-    private static WindowsShellAdapter Create(FakeDesktopProbe probe, TimeSpan? scanTimeout = null) =>
+    private static WindowsShellAdapter Create(FakeDesktopProbe probe, TimeSpan? scanTimeout = null,
+        bool enableEnvironmentWatch = false) =>
         new(probe, scanTimeout ?? TimeSpan.FromSeconds(5), TimeSpan.FromMilliseconds(50),
-            () => DateTimeOffset.UtcNow, enableEnvironmentWatch: false);
+            () => DateTimeOffset.UtcNow, enableEnvironmentWatch);
 
     private static LayoutPlan MakePlan(DesktopSnapshot snapshot) =>
         new(Guid.NewGuid(), snapshot.SnapshotId, snapshot.Fingerprint, LayoutMode.Native, [], [],

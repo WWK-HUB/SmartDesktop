@@ -115,6 +115,13 @@ internal static class NativeMethods
     [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "DefWindowProcW")]
     internal static extern IntPtr DefWindowProc(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
 
+    internal static readonly IntPtr HwndBroadcast = new(0xFFFF);
+    internal const uint SmtoAbortIfHung = 0x0002;
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SendMessageTimeoutW", SetLastError = true)]
+    internal static extern IntPtr SendMessageTimeout(IntPtr hwnd, uint message, IntPtr wParam, string? text,
+        uint flags, uint timeout, out IntPtr result);
+
     internal const uint SpiIconHorizontalSpacing = 0x0024;
     internal const uint SpiIconVerticalSpacing = 0x0025;
 

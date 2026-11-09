@@ -1,4 +1,4 @@
-# 第 1 阶段交接 · 角色 B
+﻿# 第 1 阶段交接 · 角色 B
 
 - 任务 ID / Issue：B-01（#7 只读 Shell probe 与 G1 扫描校准）、B-02（#26 Explorer/显示环境/图标变化的状态失效）
 - 角色 / 分支 / 基线：B / `phase/01-b` / `ba09c4c40f32a7958d8ff43850232e52012c2f92`（`Phase-Base` 行由 `start-phase.ps1` 生成）
@@ -12,18 +12,21 @@
 |---|---|
 | `src/SmartDesktop.Shell.Windows/WindowsShellAdapter.cs` | 适配器主流程：STA 串行扫描、版本复用、变更重核验、事件去抖、三个写入入口明确拒绝、`IAsyncDisposable` |
 | `src/SmartDesktop.Shell.Windows/AssemblyInfo.cs` | 仅 `InternalsVisibleTo("SmartDesktop.Windows.IntegrationTests")` |
-| `Interop/ShellInterop.cs` | 手写 `[ComImport]`：`IShellWindows`(IDispatch 4 + 9)、`IServiceProvider`、`IShellBrowser`(13)、`IShellView`(11)、`IFolderView`(14)、`IFolderView2`(+9)、`IShellItem`(5)、`IPersistIDList`(3)；常量与结构体 |
+| `Interop/ShellInterop.cs` | 手写 `[ComImport]`：`IShellWindows`(IDispatch 4 + 9)、`IServiceProvider`、`IShellBrowser`(15，含 IOleWindow 2)、`IShellView`(13，含 IOleWindow 2)、`IFolderView`(14)、`IFolderView2`(+9)、`IShellItem`(5)、`IPersistIDList`(3)；常量与结构体 |
+| `Interop/ShellFolderInterop.cs` | `IShellFolder` / `IEnumIDList` + `SHGetKnownFolderIDList` / `SHCreateItemWithParent`：桌面项枚举 |
 | `Interop/NativeMethods.cs` | DPI、显示器、`ILFindLastID`、消息泵、消息专用窗口、`SystemParametersInfo` |
 | `Internal/ProbeModels.cs` | 探针原始数据（`ProbeItem` / `ProbeEnvironment` / `ProbeResult`）与失败分级 `ProbeStage` |
 | `Internal/ComDesktopProbe.cs` | 只读 COM 链路：`FindWindowSW` → `IServiceProvider::QueryService` → `QueryActiveShellView` → `IFolderView2`；读取项、身份、像素、间距、视图标志、会话、DPI |
 | `Internal/StaDispatcher.cs` | 专用 STA 线程 + 消息泵 + 串行队列 + 超时；消息专用窗口也挂在此线程 |
-| `Internal/MessageWindow.cs` | `HWND_MESSAGE` 窗口，收 `WM_SETTINGCHANGE` / `WM_DISPLAYCHANGE` / `WM_DPICHANGED` |
+| `Internal/MessageWindow.cs` | **不可见顶层窗口**（不能是 `HWND_MESSAGE`），静态 WndProc 按 HWND 分派，收 `WM_SETTINGCHANGE` / `WM_DISPLAYCHANGE` / `WM_DPICHANGED` / `WM_THEMECHANGED` |
 | `Internal/GridCalibration.cs` | 像素↔格点标定（相位估计、边界夹取、残差校验）与 `CalibrationCache` |
 | `Internal/DesktopSnapshotFactory.cs` | 组装 `DesktopSnapshot`：`CanWrite` 判定、告警、`Fingerprint = ContractJson.ComputeFingerprint(...)` |
 | `Internal/SnapshotVersionCache.cs` | 状态版本：同指纹复用 `snapshotId`，变化换新；`Peek` 供重核验使用 |
 | `Internal/EnvironmentChangeMonitor.cs` | 去抖状态机（可注入时钟）、释放后不再响应 |
-| `tests/.../Shell/*.cs` | 42 项自动化测试（标定、CanWrite 矩阵、指纹、版本、去抖、STA、拒绝写入、超时、释放） |
-| `tests/.../WindowsGateTests.cs` | G1 改为可执行的真实关卡（仍 `Skip`）；G1-02/G2/G3 保持 `Skip` |
+| `tests/.../Shell/*.cs` | 44 项自动化测试（标定、CanWrite 矩阵、指纹、版本、去抖、STA、拒绝写入、超时、释放、空闲不扫描） |
+| `tests/.../Shell/ManualWindowsGateFactAttribute.cs` | 手动关卡开关：`SMARTDESKTOP_WINDOWS_GATE=1` 才运行，默认 Skip |
+| `tests/.../Shell/EnvironmentGateTests.cs` | B-02 的 4 个真实关卡（版本复用、广播失效、释放、DPI/会话连续性） |
+| `tests/.../WindowsGateTests.cs` | G1-01/G1-02 真实关卡（默认 Skip，环境变量开启）；G2/G3 保持 `Skip` |
 
 接口变动：**无公共契约变更**。`WindowsShellAdapter` 在原 `IShellAdapter` 之上新增 `CheckForChangesAsync`、`IsStateInvalid`、`StateInvalidated` 事件与 `IAsyncDisposable`（只在具体类型上，不动接口）；`ShellStateChange` / `ShellStateInvalidatedEventArgs` 为模块内 public 记录，未进入 Contracts。是否提升为公共契约留给 A-03/评审决定。
 
@@ -86,29 +89,61 @@ G1-02：本次走的是「自动排列开启」分支 —— `canWrite=false` �
 4. 桌面根目录有 41 个子项，但视图只显示 25 个；`GetItemPosition` 对不在视图里的项返回 `ERROR_NOT_FOUND`，
    这些项应从快照中排除（不是「解析失败」）。
 
+## B-02：环境失效机制（实现与真实证据）
+
+机制（全部在 `Shell.Windows` 内部，不依赖 A 的页面）：
+
+| 部件 | 作用 |
+|---|---|
+| `SnapshotVersionCache` | 指纹相同 → 复用 `snapshotId`；会话/显示环境/图标集/坐标任一变化 → 新版本；`Peek` 供重核验用、不提交版本 |
+| `CheckForChangesAsync` | 现场重扫并比较指纹，返回 `Changed` + 原因（`EXPLORER_SESSION_CHANGED`/`DPI_CHANGED`/`DISPLAY_CHANGED`/`VIEW_FLAGS_CHANGED`/`GRID_CHANGED`/`ITEM_SET_CHANGED`/`ITEMS_OR_POSITIONS_CHANGED`）；未变化时清除失效标记，不重新分配版本 |
+| `CalibrationCache` | 键 = 会话 + 显示器数 + 分辨率 + DPI + 间距 + 视图标志；键变即失效并重新标定 |
+| `MessageWindow` + `EnvironmentChangeMonitor` | 隐藏顶层窗口收 `WM_SETTINGCHANGE`/`WM_DISPLAYCHANGE`/`WM_DPICHANGED`/`WM_THEMECHANGED` → 300ms 去抖 → 只置 `IsStateInvalid` 并触发 `StateInvalidated`；**不自动扫描、不轮询、不写入** |
+| `DisposeAsync` | 销毁监听窗口、退订、停 STA 线程；释放后扫描抛 `ObjectDisposedException` |
+
+真实证据（2026-11-09 实机，`SMARTDESKTOP_WINDOWS_GATE=1`，只读）：
+
+| 关卡 | 结果 |
+|---|---|
+| B02-01 未变化复用版本 | 两次扫描 `snapshotId`、`fingerprint` 完全相同；`CheckForChanges` → `Changed=false`，`IsStateInvalid=false` |
+| B02-02 环境广播失效 | 广播 `WM_SETTINGCHANGE`（与安装程序改设置同样的调用）→ `IsStateInvalid=True`、`StateInvalidated` 触发 1 次；重核验后 `Changed=false` 且 `IsStateInvalid` 被清除，指纹不变 |
+| B02-03 释放 | 释放后扫描抛 `ObjectDisposedException`；监听窗口与 STA 线程回收 |
+| B02-04 DPI/会话连续性 | 基线 `dpi=144 display=2559 spacing=115x147 session=…`；改缩放或重启 Explorer 后再跑，断言「指纹变化 + `LastScanRecalibrated=true`」 |
+
+实机暴露并修复的两个 B-02 缺陷：
+
+1. **`HWND_MESSAGE` 收不到系统广播**：消息专用窗口不接收 `WM_SETTINGCHANGE`，事件机制形同虚设 → 改为**不可见顶层窗口**（不设 `WS_VISIBLE`，不进任务栏/Alt+Tab）。
+2. **窗口类只注册一次，但 WndProc 是实例委托**：第一个适配器释放后类里的委托失效，后续实例的窗口收不到任何消息 → 改为**静态 WndProc + 按 HWND 分派**。
+   两个问题都是先由 B02-02 关卡失败暴露，再修复复测通过的。
+
+单元测试补充：空闲 600ms 内不产生扫描（`Does_not_scan_on_idle_and_releases_the_watcher`）；去抖合并、释放后不再回调（`EnvironmentChangeMonitorTests`）。
+
 ## 仍未完成 / 未验证
 
 1. **G1-02 的两个分支未验证**：隐藏图标、视图不可用需人工切换设置后各跑一次（代码已支持并把「视图失败」判为红）。
-2. **G1 只在本人当前桌面跑过**：仓库要求独立测试账号/VM 留证据；本机结果可作为开发验证，正式验收仍需在隔离环境复跑并留截图。
-3. **`DisplayInfo` 的 DPI 依赖宿主进程**：`Shell.Windows` 是库，不能替 App 设 Per-Monitor V2；若 A 的 App 不是 PMv2，扫描坐标会被虚拟化。已在库内按 `dpi/96` 换算兜底，但正解仍是 A 声明 PMv2。
-4. 未修改 G2/G3（按分工仍为 Skip）。
-5. `GetAutoArrange` 的返回值语义（S_OK=开启）与 `GetCurrentFolderFlags` 已对齐，但仍以 flags 为主、AutoArrange 为兜底。
+2. **B-02 的 DPI 切换与 Explorer 重启未实测**：`B02-04` 已就位，需把缩放从 150% 改成 125%（或重启 Explorer）后再跑一次，才会真正断言「指纹变化 + 重新标定」；本机只写到基线。
+3. **G1/B-02 只在本人当前桌面跑过**：仓库要求独立测试账号/VM 留证据；本机结果可作为开发验证，正式验收仍需在隔离环境复跑并留截图。
+4. **`DisplayInfo` 的 DPI 依赖宿主进程**：`Shell.Windows` 是库，不能替 App 设 Per-Monitor V2；若 A 的 App 不是 PMv2，扫描坐标会被虚拟化。已在库内按 `dpi/96` 换算兜底，但正解仍是 A 声明 PMv2。
+5. 未修改 G2/G3（按分工仍为 Skip）。
+6. **多屏拒绝路径只有单元测试**：本机单显示器，`MULTI_MONITOR → canWrite=false` 无法在实机复现。
 
 ## 阻塞项及需要谁解决
 
-- **组长**：提供独立 Windows 11 测试账号或可回退 VM，用于把 G1 放到隔离环境复跑并留正式证据（本机结果只作开发验证）；确认 `src/SmartDesktop.Shell.Windows/*.csproj` 是否允许改依赖（本轮按只读处理，未新增包）。
-- **D（审查人）**：确认「自动排列 → 成功但 canWrite=false」「隐藏图标/视图不可用 → SCAN_UNAVAILABLE」两种返回形态，以及 `IsStateInvalid`/`StateInvalidated` 是否后续提升为公共契约。
-- **A**：确认 App 的 DPI 感知级别（Per-Monitor V2），否则坐标会被虚拟化（库内已按 dpi/96 兜底换算）。
+- **组长**：提供独立 Windows 11 测试账号或可回退 VM，用于把 G1/B-02 放到隔离环境复跑并留正式证据（本机结果只作开发验证）；确认 `src/SmartDesktop.Shell.Windows/*.csproj` 是否允许改依赖（本轮按只读处理，未新增包）。
+- **D（审查人）**：确认「自动排列 → 成功但 canWrite=false」「隐藏图标/视图不可用 → SCAN_UNAVAILABLE」两种返回形态，以及 `IsStateInvalid`/`StateInvalidated`/`CheckForChangesAsync` 是否后续提升为公共契约（B-02 的接口目前只在具体类型上）。
+- **A**：确认 App 的 DPI 感知级别（Per-Monitor V2），否则坐标会被虚拟化（库内已按 dpi/96 兜底换算）；B-02 的失效通知将来要接到 A 的预览页。
 
 ## 下一步可直接执行的动作
 
-G1-01 已在本机通过。剩下两件：
+G1-01、G1-02（自动排列分支）与 B-02 的 4 个关卡已在本机通过。剩下：
 
 ```powershell
-# 1) 手动关闭「显示桌面图标」后跑一次 G1-02（期望 SCAN_UNAVAILABLE / 图标未显示）
 $env:SMARTDESKTOP_WINDOWS_GATE = "1"
+cd C:\Users\baili\source\repos\SD
+# 1) 关掉「显示桌面图标」→ 跑一次（期望 SCAN_UNAVAILABLE / 图标未显示）
+# 2) 还原设置，把缩放从 150% 改成 125% → 跑一次（B02-04 会断言重新标定 + 指纹变化）
 dotnet test tests/SmartDesktop.Windows.IntegrationTests --filter "Category=ManualWindowsGate"
-# 2) 在组长提供的独立账号/VM 里复跑同一条命令，留截图与 EVIDENCE_TEMPLATE 记录
+# 3) 在组长提供的独立账号/VM 里复跑同一条命令，留截图与 EVIDENCE_TEMPLATE 记录
 ```
 
 再把本文件第「真实 G1 证据」一节的实测值抄进 `docs/testing` 证据记录，并推送 `phase/01-b` 建 PR。

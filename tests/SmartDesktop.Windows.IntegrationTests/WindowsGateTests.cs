@@ -1,4 +1,4 @@
-using SmartDesktop.Contracts;
+﻿using SmartDesktop.Contracts;
 using SmartDesktop.Shell.Windows;
 using Xunit.Abstractions;
 
@@ -9,6 +9,7 @@ namespace SmartDesktop.Windows.IntegrationTests;
 /// 设 SMARTDESKTOP_WINDOWS_GATE=1 后可在 IDE 测试资源管理器里直接运行。
 /// Skip 不代表通过，也不允许改成空断言。
 /// </summary>
+[Collection("ManualWindowsGate")]
 public sealed class WindowsGateTests(ITestOutputHelper output)
 {
     [ManualWindowsGateFact]

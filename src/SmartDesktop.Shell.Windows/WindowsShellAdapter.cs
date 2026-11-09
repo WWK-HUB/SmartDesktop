@@ -63,6 +63,9 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
 
     internal SnapshotVersionCache Versions => _versions;
 
+    /// <summary>最近一次扫描是否因显示环境变化重新做了网格标定（B-02 证据用）。</summary>
+    internal bool LastScanRecalibrated { get; private set; }
+
     private void StartEnvironmentWatch()
     {
         try
@@ -141,6 +144,7 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
         _current = snapshot;
         _stateInvalid = false;
         _monitor.Clear();
+        LastScanRecalibrated = built.Data.Recalibrated;
 
         var message = built.Data.Recalibrated ? "已按新显示环境重新标定网格。" : string.Empty;
         return Result<DesktopSnapshot>.Success(snapshot, message);
@@ -170,6 +174,12 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
                       !string.Equals(previous.Fingerprint, current.Fingerprint, StringComparison.Ordinal);
         var reasons = DescribeChanges(previous, current);
         _monitor.Clear();
+        if (!changed)
+        {
+            // 重核验确认状态没变：撤销「待重新扫描」标记，旧版本仍然有效（版本号不重新分配）。
+            _stateInvalid = false;
+        }
+
         return Result<ShellStateChange>.Success(new ShellStateChange(
             changed,
             previous?.Fingerprint,

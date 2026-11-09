@@ -81,3 +81,28 @@ dotnet test tests/SmartDesktop.Windows.IntegrationTests -c Release --filter "Cat
 
 - PR：未创建（等待本人推送 `phase/01-b`）；正文模板见 `artifacts/phase-context/phase-01-b-pr.md`，`Phase-Base` 行保持原样。
 - 审查人：D。审查状态：未开始（不代填）。
+
+## 补充：VS 工作副本与手动关卡运行方式（2026-11-09 晚）
+
+- 工作副本：`C:\Users\baili\source\repos\SD`（分支 `phase/01-b`，已与本次提交同步）。在该目录执行
+  `dotnet build SmartDesktop.sln -c Debug --no-restore` 通过（0 警告 0 错误，SDK 10.0.301）。
+- **手动关卡改为环境变量门控**（`tests/.../Shell/ManualWindowsGateFactAttribute.cs`）：
+  默认 `Skip`；设 `SMARTDESKTOP_WINDOWS_GATE=1` 后，IDE 测试资源管理器或 `dotnet test --filter "Category=ManualWindowsGate"`
+  可直接运行 G1-01 / G1-02，**不需要改代码**；CI 与日常测试仍全部 Skip，不会因没有桌面而变红。
+- `G1_01...`：打印 items / 行列 / 间距 / origin / DPI / 显示器数 / 会话 / 视图标志 / calibrated / canWrite / 指纹 / 告警，
+  并额外证明只读：执行入口返回 `NOT_IMPLEMENTED`，扫描前后指纹一致（写入次数 0）。
+- `G1_02...`：断言「自动排列 / 图标隐藏 / 多屏 / 未标定 / 有项无格点」任一成立时 `CanWrite` 必须为 `false`，
+  并打印当前环境供证据表使用；视图不可用或图标隐藏时按 `SCAN_UNAVAILABLE` 记失败分支。
+- 探针失败加固：`ShellWindows` 激活被拒（`E_ACCESSDENIED`）等运行时异常统一转成 `SCAN_UNAVAILABLE`，
+  不再向调用方抛未处理异常（新增 `Maps_com_activation_denied_to_scan_unavailable` 覆盖）。
+
+### 本机 VS/构建环境实测结论
+
+| 现象 | 证据 | 处理 |
+|---|---|---|
+| VS 2022 17.14 不能面向 `net10.0` | `devenv.exe` = 17.14.37502.11 | 需 VS 2026（18.x）或 VS Code + CLI |
+| VS 18 BuildTools 也报 `MSB4236 找不到 Microsoft.NET.Sdk` | `C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\MSBuild\Current\Bin\MSBuild.exe SmartDesktop.sln` 实测 | `global.json` 要 10.0.301，而 `C:\Program Files\dotnet\sdk` 只有 9.0.316 / 10.0.403 |
+| `dotnet restore` 失败 `NU1900` | 直连 `api.nuget.org` 超时；`TreatWarningsAsErrors` 把警告当错误 | 走本机代理，或 `-p:NuGetAudit=false`（包在全局缓存时可离线还原） |
+
+要在 VS 里构建，二选一：把 10.0.3xx（如 10.0.308）装进 `C:\Program Files\dotnet`（需管理员权限）；
+或由组长评估放宽 `global.json` 的 `rollForward`（共享文件，B 不自行修改）。

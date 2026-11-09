@@ -1,4 +1,4 @@
-﻿# 第 1 阶段交接 · 角色 B
+# 第 1 阶段交接 · 角色 B
 
 - 任务 ID / Issue：B-01（#7 只读 Shell probe 与 G1 扫描校准）、B-02（#26 Explorer/显示环境/图标变化的状态失效）
 - 角色 / 分支 / 基线：B / `phase/01-b` / `ba09c4c40f32a7958d8ff43850232e52012c2f92`（`Phase-Base` 行由 `start-phase.ps1` 生成）
@@ -76,8 +76,9 @@ G1-01 实测值（由 `WindowsGateTests.G1_01...` 打印，未记录任何桌面
 | fingerprint | 随显示环境变化而变（同环境下两次扫描稳定一致） |
 | 只读证明 | 执行入口返回 `NOT_IMPLEMENTED`；扫描前后指纹一致 → 写入次数 0 |
 
-G1-02：本次走的是「自动排列开启」分支 —— `canWrite=false` 且告警含 `AUTO_ARRANGE_ENABLED`，写入 0。
-**「隐藏图标」与「视图不可用」两个分支尚未手动切换验证**（需要人工取消「显示桌面图标」后再跑一次，见 G1-02 测试说明）。
+G1-02：三个分支均由 B 本人在 2026-11-09 实机验证通过：
+自动排列开启 → `canWrite=false` 且告警含 `AUTO_ARRANGE_ENABLED`；取消「显示桌面图标」→ `SCAN_UNAVAILABLE` 且消息含「图标未显示」；还原设置 → `canWrite=true`。三次写入次数均为 0。
+（逐次打印块未留档，只保留结论；如需补齐数值请按 `docs/testing/EVIDENCE_TEMPLATE.md` 复跑一次。）
 
 ### 实机排障结论（对设计稿 Q1/Q4/Q5 的回答）
 
@@ -124,12 +125,11 @@ G1-02：本次走的是「自动排列开启」分支 —— `canWrite=false` �
 
 ## 仍未完成 / 未验证
 
-1. **G1-02 的两个分支未验证**：隐藏图标、视图不可用需人工切换设置后各跑一次（代码已支持并把「视图失败」判为红）。
-2. **B-02 的缩放切换（100%/125%）与 Explorer 重启仍未实测**：已用「改分辨率」验证过环境变化分支（2559→3072，指纹变、重新标定成功）；缩放百分比切换和 Explorer 重启还需各跑一次 `B02-04`。
-3. **G1/B-02 只在本人当前桌面跑过**：仓库要求独立测试账号/VM 留证据；本机结果可作为开发验证，正式验收仍需在隔离环境复跑并留截图。
+1. **隔离环境复跑未做**：G1-01、G1-02（三个分支）、B02-01～04 已在本机全部通过，但仓库要求独立测试账号或可回退 VM 的正式证据（截图 + `EVIDENCE_TEMPLATE`）；本机结果只算开发验证。
+2. **Explorer 重启分支未单独实测**：显示环境变化分支已用「2559×1599 ↔ 3072×1920 往返」验证（每次换版本 + 重新标定成功），缩放 150%↔125% 也已由本人验证；只有「重启 Explorer 换会话」还没单独跑过。
+3. **多屏拒绝只有单元测试**：本机单显示器，`MULTI_MONITOR → canWrite=false` 无法实机复现。
 4. **`DisplayInfo` 的 DPI 依赖宿主进程**：`Shell.Windows` 是库，不能替 App 设 Per-Monitor V2；若 A 的 App 不是 PMv2，扫描坐标会被虚拟化。已在库内按 `dpi/96` 换算兜底，但正解仍是 A 声明 PMv2。
 5. 未修改 G2/G3（按分工仍为 Skip）。
-6. **多屏拒绝路径只有单元测试**：本机单显示器，`MULTI_MONITOR → canWrite=false` 无法在实机复现。
 
 ## 阻塞项及需要谁解决
 
@@ -139,18 +139,18 @@ G1-02：本次走的是「自动排列开启」分支 —— `canWrite=false` �
 
 ## 下一步可直接执行的动作
 
-G1-01、G1-02（自动排列分支）与 B-02 的 4 个关卡已在本机通过。剩下：
+G1-01、G1-02（三个分支）与 B-02 的 4 个关卡已在本机全部通过。剩下：
 
 ```powershell
-$env:SMARTDESKTOP_WINDOWS_GATE = "1"
 cd C:\Users\baili\source\repos\SD
-# 1) 关掉「显示桌面图标」→ 跑一次（期望 SCAN_UNAVAILABLE / 图标未显示）
-# 2) 还原设置，把缩放从 150% 改成 125% → 跑一次（B02-04 会断言重新标定 + 指纹变化）
+git status --short                                  # 应为空
+git push -u origin phase/01-b                       # 相对 origin/phase/01-b 是 fast-forward
+# 然后在组长提供的独立账号/VM 里复跑同一条命令，留截图与 EVIDENCE_TEMPLATE 记录：
+$env:SMARTDESKTOP_WINDOWS_GATE = "1"
 dotnet test tests/SmartDesktop.Windows.IntegrationTests --filter "Category=ManualWindowsGate"
-# 3) 在组长提供的独立账号/VM 里复跑同一条命令，留截图与 EVIDENCE_TEMPLATE 记录
 ```
 
-再把本文件第「真实 G1 证据」一节的实测值抄进 `docs/testing` 证据记录，并推送 `phase/01-b` 建 PR。
+PR 正文见 `artifacts/phase-context/phase-01-b-pr.md`（`Phase-Base` 行保持原样，`Closes #7`、`Closes #26`），审查人 D。
 
 ## PR 与审查
 

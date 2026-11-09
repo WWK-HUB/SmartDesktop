@@ -202,6 +202,12 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
         {
             return Result<ProbeResult>.Failure(ErrorCodes.ScanUnavailable, exception.Message);
         }
+        catch (Exception exception)
+        {
+            // 兜底：任何未预期的运行时异常都不得穿到 UI，统一按「扫描不可用」返回并保留类型名便于定位。
+            return Result<ProbeResult>.Failure(ErrorCodes.ScanUnavailable,
+                $"{exception.GetType().Name}: {exception.Message}");
+        }
     }
 
     private static string[] DescribeChanges(DesktopSnapshot? previous, DesktopSnapshot current)

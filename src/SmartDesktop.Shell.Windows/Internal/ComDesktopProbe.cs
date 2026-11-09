@@ -31,6 +31,13 @@ internal sealed class ComDesktopProbe : IDesktopProbe
         {
             throw new ProbeUnavailableException(ProbeStage.View, ex.HResult, ex.Message);
         }
+        catch (Exception ex)
+        {
+            // 例如受限令牌下激活 ShellWindows 会抛 UnauthorizedAccessException(E_ACCESSDENIED)，
+            // 必须转成可解释的扫描失败，不能让 UI 线程看到未处理异常。
+            throw new ProbeUnavailableException(ProbeStage.View, ex.HResult,
+                $"{ex.GetType().Name}: {ex.Message}");
+        }
     }
 
     private static ProbeResult ProbeCore()

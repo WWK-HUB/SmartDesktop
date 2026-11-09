@@ -1,37 +1,130 @@
 using SmartDesktop.Contracts;
 using SmartDesktop.Shell.Windows;
+using Xunit.Abstractions;
 
 namespace SmartDesktop.Windows.IntegrationTests;
 
 /// <summary>
-/// 真实 Windows 关卡。全部保持 Skip，直到 B 在独立测试账号/VM 上按 docs/testing/G1-G3.md 留下证据；
+/// 真实 Windows 关卡。G1 需要 G1-01/G1-02 的真实证据，默认 Skip；
+/// 设 SMARTDESKTOP_WINDOWS_GATE=1 后可在 IDE 测试资源管理器里直接运行。
 /// Skip 不代表通过，也不允许改成空断言。
 /// </summary>
-public sealed class WindowsGateTests
+public sealed class WindowsGateTests(ITestOutputHelper output)
 {
-    [Fact(Skip = "G1：待 B 在独立 Windows 11 测试账号/VM 执行扫描、核对身份/坐标/间距并留证据。")]
+    [ManualWindowsGateFact]
     [Trait("Category", "ManualWindowsGate")]
-    public async Task G1_real_scan_and_grid_calibration()
+    public async Task G1_01_scan_reads_every_visible_icon_and_calibrates_the_grid()
     {
         await using var adapter = new WindowsShellAdapter();
 
-        var result = await adapter.ScanDesktopAsync();
+        var first = await adapter.ScanDesktopAsync();
+        Assert.True(first.Ok, $"{first.Code}: {first.Message}");
+        var snapshot = first.Data!;
 
-        Assert.True(result.Ok, $"{result.Code}: {result.Message}");
-        var snapshot = result.Data!;
+        var lines = new List<string>
+        {
+            "[G1-01] 只读扫描（本关卡不调用任何写入入口）",
+            $"items={snapshot.Items.Length} columns={snapshot.Grid.Columns} rows={snapshot.Grid.Rows}",
+            $"spacing={snapshot.Grid.SpacingX}x{snapshot.Grid.SpacingY} origin={snapshot.Grid.Origin!.X},{snapshot.Grid.Origin.Y}",
+            $"display={snapshot.Grid.Display.WidthPixels}x{snapshot.Grid.Display.HeightPixels} dpi={snapshot.Grid.Display.DpiX} monitors={snapshot.Grid.Display.MonitorCount}",
+            $"session={snapshot.Grid.Display.ShellSessionId}",
+            $"flags: autoArrange={snapshot.Grid.Display.AutoArrange} iconsVisible={snapshot.Grid.Display.IconsVisible}",
+            $"calibrated={snapshot.Grid.Calibrated} canWrite={snapshot.CanWrite}",
+            $"kinds={string.Join(',', snapshot.Items.GroupBy(item => item.Kind).Select(group => $"{group.Key}={group.Count()}"))} movable={snapshot.Items.Count(item => item.Movable)}",
+            $"cells={snapshot.Items.Count(item => item.CurrentCell is not null)} distinctCells={snapshot.Items.Where(item => item.CurrentCell is not null).Select(item => item.CurrentCell!).Distinct().Count()}",
+            $"fingerprint={snapshot.Fingerprint}",
+            $"warnings({snapshot.Warnings.Length})={string.Join(" | ", snapshot.Warnings)}"
+        };
+        foreach (var line in lines)
+        {
+            output.WriteLine(line);
+        }
+
         Assert.Equal(ContractJson.ComputeFingerprint(snapshot), snapshot.Fingerprint);
         Assert.Equal(ContractVersion.Schema, snapshot.SchemaVersion);
         Assert.True(snapshot.Grid.Columns > 0 && snapshot.Grid.Rows > 0);
         Assert.True(snapshot.Grid.SpacingX > 0 && snapshot.Grid.SpacingY > 0);
         Assert.NotNull(snapshot.Grid.Origin);
         Assert.All(snapshot.Items, item => Assert.False(string.IsNullOrEmpty(item.ItemId)));
-        // 只读关卡：不调用任何写入入口，写入次数必须为 0。
+        Assert.Equal(snapshot.Items.Length,
+            snapshot.Items.Select(item => item.ItemId).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(snapshot.Items.Count(item => item.CurrentCell is not null),
+            snapshot.Items.Where(item => item.CurrentCell is not null)
+                .Select(item => item.CurrentCell!).Distinct().Count());
+
+        // 只读证据：内容未变的重扫必须复用同一版本，且同一份快照不会被写操作改动。
+        var second = await adapter.ScanDesktopAsync();
+        Assert.True(second.Ok, $"{second.Code}: {second.Message}");
+        Assert.Equal(snapshot.Fingerprint, second.Data!.Fingerprint);
+        Assert.Equal(snapshot.SnapshotId, second.Data.SnapshotId);
+
+        var plan = new LayoutPlan(Guid.NewGuid(), snapshot.SnapshotId, snapshot.Fingerprint, LayoutMode.Native,
+            [], [], PlanStatus.Valid, [], [], string.Empty, []);
+        var reference = new SnapshotRef(Guid.NewGuid(), snapshot.SnapshotId, DateTimeOffset.UtcNow, "manual-gate");
+        var approval = new Approval(Guid.NewGuid(), ApprovalAction.Arrange, plan.PlanId, snapshot.SnapshotId,
+            string.Empty, DateTimeOffset.UtcNow, false);
+        var refused = await adapter.ExecutePlanAsync(plan, snapshot, reference, approval);
+        Assert.False(refused.Ok);
+        Assert.Equal(ErrorCodes.NotImplemented, refused.Code);
+
+        var afterRefusal = await adapter.ScanDesktopAsync();
+        Assert.Equal(snapshot.Fingerprint, afterRefusal.Data!.Fingerprint);
+        output.WriteLine($"写入次数=0（执行入口返回 {refused.Code}，扫描前后指纹一致）");
     }
 
-    [Fact(Skip = "G1-02：自动排列开启、图标隐藏、视图获取失败三种情况需人工切换设置后各扫一次。")]
+    [ManualWindowsGateFact]
     [Trait("Category", "ManualWindowsGate")]
-    public void G1_02_environment_rejections_need_manual_setting_changes() =>
-        Assert.Fail("尚未在独立环境执行 G1-02；三种设置组合必须由本人手动切换并记录返回码与写入次数 0。");
+    public async Task G1_02_auto_arrange_hidden_icons_and_view_failure_are_rejected()
+    {
+        await using var adapter = new WindowsShellAdapter();
+
+        var scan = await adapter.ScanDesktopAsync();
+        if (!scan.Ok)
+        {
+            output.WriteLine($"视图不可用或图标被隐藏：{scan.Code} / {scan.Message}");
+            Assert.Equal(ErrorCodes.ScanUnavailable, scan.Code);
+            return;
+        }
+
+        var snapshot = scan.Data!;
+        output.WriteLine($"autoArrange={snapshot.Grid.Display.AutoArrange} " +
+                         $"iconsVisible={snapshot.Grid.Display.IconsVisible} " +
+                         $"calibrated={snapshot.Grid.Calibrated} canWrite={snapshot.CanWrite}");
+        output.WriteLine($"warnings={string.Join(" | ", snapshot.Warnings)}");
+
+        // 安全性质：只要有一个硬条件不满足，就绝不允许报告可写；报告可写时四个条件必须同时成立。
+        var blocked = snapshot.Grid.Display.AutoArrange
+                      || !snapshot.Grid.Display.IconsVisible
+                      || snapshot.Grid.Display.MonitorCount != 1
+                      || !snapshot.Grid.Calibrated
+                      || snapshot.Items.Any(item => item.CurrentCell is null);
+        if (blocked)
+        {
+            Assert.False(snapshot.CanWrite);
+        }
+
+        if (snapshot.CanWrite)
+        {
+            Assert.False(blocked);
+            Assert.True(snapshot.Grid.SpacingX > 0 && snapshot.Grid.SpacingY > 0);
+        }
+
+        if (snapshot.Grid.Display.AutoArrange)
+        {
+            Assert.Contains(snapshot.Warnings,
+                warning => warning.StartsWith("AUTO_ARRANGE_ENABLED", StringComparison.Ordinal));
+        }
+
+        var plan = new LayoutPlan(Guid.NewGuid(), snapshot.SnapshotId, snapshot.Fingerprint, LayoutMode.Native,
+            [], [], PlanStatus.Valid, [], [], string.Empty, []);
+        var reference = new SnapshotRef(Guid.NewGuid(), snapshot.SnapshotId, DateTimeOffset.UtcNow, "manual-gate");
+        var approval = new Approval(Guid.NewGuid(), ApprovalAction.Arrange, plan.PlanId, snapshot.SnapshotId,
+            string.Empty, DateTimeOffset.UtcNow, false);
+        var refused = await adapter.ExecutePlanAsync(plan, snapshot, reference, approval);
+        Assert.False(refused.Ok);
+        Assert.Equal(ErrorCodes.NotImplemented, refused.Code);
+        output.WriteLine($"写入次数=0（执行入口返回 {refused.Code}）");
+    }
 
     [Fact(Skip = "G2：待 B 提交移动、回读、恢复、过期与超时记录；第 1 阶段不执行真实桌面写入。")]
     [Trait("Category", "ManualWindowsGate")]

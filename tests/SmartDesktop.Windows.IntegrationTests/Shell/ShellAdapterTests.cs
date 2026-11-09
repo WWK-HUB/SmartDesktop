@@ -156,6 +156,19 @@ public sealed class ShellAdapterTests
     }
 
     [Fact]
+    public async Task Maps_com_activation_denied_to_scan_unavailable()
+    {
+        var probe = new FakeDesktopProbe { Failure = new UnauthorizedAccessException("Retrieving the COM class factory ... 0x80070005") };
+        await using var adapter = Create(probe);
+
+        var result = await adapter.ScanDesktopAsync();
+
+        Assert.False(result.Ok);
+        Assert.Equal(ErrorCodes.ScanUnavailable, result.Code);
+        Assert.Contains("UnauthorizedAccessException", result.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Throws_after_disposal()
     {
         var probe = new FakeDesktopProbe();

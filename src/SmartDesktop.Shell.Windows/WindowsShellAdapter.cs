@@ -2,16 +2,306 @@ using SmartDesktop.Contracts;
 
 namespace SmartDesktop.Shell.Windows;
 
-/// <summary>B owns this adapter. G1/G2 are not yet run. No COM or write implementation.</summary>
-public sealed class WindowsShellAdapter : IShellAdapter
+/// <summary>B-02：一次环境重核验的结果。Changed 为 false 表示当前状态与上一版快照一致。</summary>
+public sealed record ShellStateChange(
+    bool Changed,
+    string? PreviousFingerprint,
+    string CurrentFingerprint,
+    string[] Reasons);
+
+public sealed record ShellStateInvalidatedEventArgs(uint Message, string? Reason);
+
+/// <summary>
+/// B 的真实 Windows Shell 适配器（第 1 阶段：只读）。
+/// 扫描走专用 STA 线程的 COM 探针；三个写入/恢复入口在 B-03 之前一律明确拒绝。
+/// </summary>
+public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
 {
-    private static Task<Result<T>> Unavailable<T>() => Task.FromResult(Result<T>.Failure(
-        ErrorCodes.NotImplemented, "真实 Windows Shell 尚未实现；请先完成 B-G1/B-G2，默认使用 Mock。"));
-    public Task<Result<DesktopSnapshot>> ScanDesktopAsync(CancellationToken cancellationToken = default) => Unavailable<DesktopSnapshot>();
+    internal static readonly TimeSpan DefaultScanTimeout = TimeSpan.FromSeconds(5);
+    internal static readonly TimeSpan DefaultDebounce = TimeSpan.FromMilliseconds(300);
+
+    private readonly IDesktopProbe _probe;
+    private readonly StaDispatcher _dispatcher;
+    private readonly SnapshotVersionCache _versions = new();
+    private readonly CalibrationCache _calibration = new();
+    private readonly EnvironmentChangeMonitor _monitor;
+    private readonly TimeSpan _scanTimeout;
+    private readonly TimeSpan _debounce;
+    private readonly Timer _debounceTimer;
+    private MessageWindow? _messageWindow;
+    private DesktopSnapshot? _current;
+    private bool _stateInvalid;
+    private bool _disposed;
+
+    public WindowsShellAdapter()
+        : this(new ComDesktopProbe(), DefaultScanTimeout, DefaultDebounce, () => DateTimeOffset.UtcNow, true)
+    {
+    }
+
+    internal WindowsShellAdapter(IDesktopProbe probe, TimeSpan scanTimeout, TimeSpan debounce,
+        Func<DateTimeOffset> clock, bool enableEnvironmentWatch)
+    {
+        _probe = probe;
+        _scanTimeout = scanTimeout;
+        _debounce = debounce;
+        _dispatcher = new StaDispatcher("SmartDesktop.Shell.STA");
+        _monitor = new EnvironmentChangeMonitor(clock, debounce);
+        _debounceTimer = new Timer(_ => OnDebounceElapsed(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        if (enableEnvironmentWatch)
+        {
+            StartEnvironmentWatch();
+        }
+    }
+
+    /// <summary>B-02：检测到显示环境或 Explorer 会话变化时触发，只作废旧版本，不触发写入。</summary>
+    public event EventHandler<ShellStateInvalidatedEventArgs>? StateInvalidated;
+
+    /// <summary>当前是否存在已失效的桌面版本（需要重新扫描）。</summary>
+    public bool IsStateInvalid => _stateInvalid;
+
+    internal DesktopSnapshot? CurrentSnapshot => _current;
+
+    internal SnapshotVersionCache Versions => _versions;
+
+    private void StartEnvironmentWatch()
+    {
+        try
+        {
+            _messageWindow = _dispatcher
+                .InvokeAsync(() => new MessageWindow(OnEnvironmentMessage), TimeSpan.FromSeconds(5))
+                .GetAwaiter()
+                .GetResult();
+        }
+        catch (TimeoutException)
+        {
+            _stateInvalid = true;
+        }
+        catch (InvalidOperationException)
+        {
+            _stateInvalid = true;
+        }
+    }
+
+    private void OnEnvironmentMessage(uint message)
+    {
+        _monitor.Signal();
+        try
+        {
+            _debounceTimer.Change(_debounce, Timeout.InfiniteTimeSpan);
+        }
+        catch (ObjectDisposedException)
+        {
+            // 释放竞态：已释放即不再处理。
+        }
+    }
+
+    private void OnDebounceElapsed()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (!_monitor.TryInvalidate())
+        {
+            try
+            {
+                _debounceTimer.Change(_debounce, Timeout.InfiniteTimeSpan);
+            }
+            catch (ObjectDisposedException)
+            {
+                // 同上。
+            }
+
+            return;
+        }
+
+        _calibration.Invalidate();
+        _stateInvalid = true;
+        StateInvalidated?.Invoke(this, new ShellStateInvalidatedEventArgs(0, "显示环境或 Explorer 会话可能已变化"));
+    }
+
+    public async Task<Result<DesktopSnapshot>> ScanDesktopAsync(CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var probe = await ProbeAsync(cancellationToken).ConfigureAwait(false);
+        if (!probe.Ok)
+        {
+            return Result<DesktopSnapshot>.Failure(probe.Code, probe.Message, probe.TraceId);
+        }
+
+        var built = DesktopSnapshotFactory.Build(probe.Data!, _calibration);
+        if (!built.Ok)
+        {
+            return Result<DesktopSnapshot>.Failure(built.Code, built.Message, built.TraceId);
+        }
+
+        var snapshot = built.Data!.Snapshot;
+        snapshot = snapshot with { SnapshotId = _versions.Resolve(snapshot.Fingerprint) };
+        _current = snapshot;
+        _stateInvalid = false;
+        _monitor.Clear();
+
+        var message = built.Data.Recalibrated ? "已按新显示环境重新标定网格。" : string.Empty;
+        return Result<DesktopSnapshot>.Success(snapshot, message);
+    }
+
+    /// <summary>
+    /// B-02：重核验当前桌面状态是否仍与上一版快照一致。不产生新版本、不写入位置。
+    /// </summary>
+    public async Task<Result<ShellStateChange>> CheckForChangesAsync(CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var probe = await ProbeAsync(cancellationToken).ConfigureAwait(false);
+        if (!probe.Ok)
+        {
+            return Result<ShellStateChange>.Failure(probe.Code, probe.Message, probe.TraceId);
+        }
+
+        var built = DesktopSnapshotFactory.Build(probe.Data!, _calibration);
+        if (!built.Ok)
+        {
+            return Result<ShellStateChange>.Failure(built.Code, built.Message, built.TraceId);
+        }
+
+        var current = built.Data!.Snapshot;
+        var previous = _current;
+        var changed = previous is null ||
+                      !string.Equals(previous.Fingerprint, current.Fingerprint, StringComparison.Ordinal);
+        var reasons = DescribeChanges(previous, current);
+        _monitor.Clear();
+        return Result<ShellStateChange>.Success(new ShellStateChange(
+            changed,
+            previous?.Fingerprint,
+            current.Fingerprint,
+            reasons));
+    }
+
+    private async Task<Result<ProbeResult>> ProbeAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var probe = await _dispatcher
+                .InvokeAsync(() => _probe.Probe(), _scanTimeout, cancellationToken)
+                .ConfigureAwait(false);
+            return Result<ProbeResult>.Success(probe);
+        }
+        catch (TimeoutException exception)
+        {
+            return Result<ProbeResult>.Failure(ErrorCodes.ScanUnavailable, exception.Message);
+        }
+        catch (ProbeUnavailableException exception)
+        {
+            return Result<ProbeResult>.Failure(ErrorCodes.ScanUnavailable, exception.Message);
+        }
+        catch (OperationCanceledException)
+        {
+            return Result<ProbeResult>.Failure(ErrorCodes.Cancelled, "扫描已取消。");
+        }
+        catch (ObjectDisposedException exception)
+        {
+            return Result<ProbeResult>.Failure(ErrorCodes.ScanUnavailable, exception.Message);
+        }
+    }
+
+    private static string[] DescribeChanges(DesktopSnapshot? previous, DesktopSnapshot current)
+    {
+        if (previous is null)
+        {
+            return ["FIRST_SCAN"];
+        }
+
+        var reasons = new List<string>();
+        var before = previous.Grid.Display;
+        var after = current.Grid.Display;
+        if (!string.Equals(before.ShellSessionId, after.ShellSessionId, StringComparison.Ordinal))
+        {
+            reasons.Add("EXPLORER_SESSION_CHANGED");
+        }
+
+        if (before.DpiX != after.DpiX || before.DpiY != after.DpiY)
+        {
+            reasons.Add("DPI_CHANGED");
+        }
+
+        if (before.MonitorCount != after.MonitorCount || before.WidthPixels != after.WidthPixels ||
+            before.HeightPixels != after.HeightPixels)
+        {
+            reasons.Add("DISPLAY_CHANGED");
+        }
+
+        if (before.AutoArrange != after.AutoArrange || before.IconsVisible != after.IconsVisible)
+        {
+            reasons.Add("VIEW_FLAGS_CHANGED");
+        }
+
+        if (previous.Grid.SpacingX != current.Grid.SpacingX || previous.Grid.SpacingY != current.Grid.SpacingY ||
+            previous.Grid.Columns != current.Grid.Columns || previous.Grid.Rows != current.Grid.Rows)
+        {
+            reasons.Add("GRID_CHANGED");
+        }
+
+        if (previous.Items.Length != current.Items.Length)
+        {
+            reasons.Add("ITEM_SET_CHANGED");
+        }
+
+        if (!string.Equals(previous.Fingerprint, current.Fingerprint, StringComparison.Ordinal) && reasons.Count == 0)
+        {
+            reasons.Add("ITEMS_OR_POSITIONS_CHANGED");
+        }
+
+        return reasons.ToArray();
+    }
+
     public Task<Result<ExecutionResult>> ExecutePlanAsync(LayoutPlan plan, DesktopSnapshot source,
-        SnapshotRef snapshotRef, Approval approval, CancellationToken cancellationToken = default) => Unavailable<ExecutionResult>();
+        SnapshotRef snapshotRef, Approval approval, CancellationToken cancellationToken = default) =>
+        RefuseWrite<ExecutionResult>("ExecutePlan");
+
     public Task<Result<RestorePreview>> PrepareRestoreAsync(SnapshotRecord target, DesktopSnapshot current,
-        CancellationToken cancellationToken = default) => Unavailable<RestorePreview>();
+        CancellationToken cancellationToken = default) =>
+        RefuseWrite<RestorePreview>("PrepareRestore");
+
     public Task<Result<ExecutionResult>> RestoreSnapshotAsync(RestorePreview preview, DesktopSnapshot current,
-        SnapshotRef snapshotRef, Approval approval, CancellationToken cancellationToken = default) => Unavailable<ExecutionResult>();
+        SnapshotRef snapshotRef, Approval approval, CancellationToken cancellationToken = default) =>
+        RefuseWrite<ExecutionResult>("RestoreSnapshot");
+
+    private static Task<Result<T>> RefuseWrite<T>(string operation) =>
+        Task.FromResult(Result<T>.Failure(ErrorCodes.NotImplemented,
+            $"第 1 阶段（B-01/B-02）只读：{operation} 尚未实现真实写入，禁止调用 SelectAndPositionItems。写入属 B-03。"));
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _debounceTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        _debounceTimer.Dispose();
+        _monitor.Dispose();
+
+        var window = _messageWindow;
+        _messageWindow = null;
+        if (window is not null && !_dispatcher.IsShutdown)
+        {
+            try
+            {
+                await _dispatcher.InvokeAsync(window.Dispose, TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+                // 释放路径不再抛出。
+            }
+            catch (ObjectDisposedException)
+            {
+                // 同上。
+            }
+        }
+
+        await _dispatcher.DisposeAsync().ConfigureAwait(false);
+        _probe.Dispose();
+        GC.SuppressFinalize(this);
+    }
 }

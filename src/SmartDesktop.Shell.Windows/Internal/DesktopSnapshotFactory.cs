@@ -103,6 +103,7 @@ internal static class DesktopSnapshotFactory
         }
 
         var canWrite = calibration.Calibrated
+            && !warnings.Any(warning => warning.StartsWith("SCAN_INCOMPLETE", StringComparison.Ordinal))
             && environment.FlagsKnown
             && !environment.AutoArrange
             && environment.IconsVisible

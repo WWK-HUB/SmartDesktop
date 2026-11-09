@@ -81,8 +81,10 @@ public sealed class WindowsGateTests(ITestOutputHelper output)
         var scan = await adapter.ScanDesktopAsync();
         if (!scan.Ok)
         {
-            output.WriteLine($"视图不可用或图标被隐藏：{scan.Code} / {scan.Message}");
+            output.WriteLine($"扫描被拒绝：{scan.Code} / {scan.Message}");
+            // 只有「桌面图标被隐藏」才允许走失败分支；视图链路本身失败必须让本关卡红，不能被当成通过。
             Assert.Equal(ErrorCodes.ScanUnavailable, scan.Code);
+            Assert.Contains("图标未显示", scan.Message, StringComparison.Ordinal);
             return;
         }
 

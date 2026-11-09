@@ -5,9 +5,9 @@ namespace SmartDesktop.Shell.Windows.Interop;
 /// <summary>
 /// Windows Shell COM 声明。全部手写 [ComImport]（本阶段项目文件只读，禁止引入 CsWin32 等包）。
 /// 方法顺序按 Windows SDK 10.0.26100 的 ExDisp.h / ShObjIdl_core.h 逐槽核对：
-/// IFolderView 14 槽、IFolderView2 +9 槽、IShellBrowser 13 槽、IShellView 11 槽、
-/// IShellItem 5 槽、IPersistIDList(IPersist) 3 槽、IShellWindows(IDispatch) 13 槽。
-/// 末尾未使用的方法不声明。
+/// IFolderView 14 槽、IFolderView2 +9 槽、IShellBrowser 15 槽（含 IOleWindow 2 槽）、
+/// IShellView 13 槽（含 IOleWindow 2 槽）、IShellItem 5 槽、IPersistIDList(IPersist) 3 槽、
+/// IShellWindows(IDispatch) 13 槽。末尾未使用的方法不声明。
 /// </summary>
 internal static class ShellGuids
 {
@@ -108,14 +108,17 @@ internal interface IServiceProviderNative
     [PreserveSig] int QueryService([In] ref Guid service, [In] ref Guid riid, out IntPtr serviceInterface);
 }
 
-// ShObjIdl_core.h: InsertMenusSB, SetMenuSB, RemoveMenusSB, SetStatusTextSB, EnableModelessSB,
-// TranslateAcceleratorSB, BrowseObject, GetViewStateStream, GetControlWindow, SendControlMsg,
-// QueryActiveShellView, OnViewWindowActive, SetToolbarItems
+// ShObjIdl_core.h: IShellBrowser : public IOleWindow（先 2 个 IOleWindow 槽位），随后
+// InsertMenusSB, SetMenuSB, RemoveMenusSB, SetStatusTextSB, EnableModelessSB, TranslateAcceleratorSB,
+// BrowseObject, GetViewStateStream, GetControlWindow, SendControlMsg, QueryActiveShellView(第13槽),
+// OnViewWindowActive, SetToolbarItems
 [ComImport]
 [Guid("000214E2-0000-0000-C000-000000000046")]
 [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 internal interface IShellBrowser
 {
+    [PreserveSig] int GetWindow(out IntPtr hwnd);
+    [PreserveSig] int ContextSensitiveHelp([MarshalAs(UnmanagedType.Bool)] bool enterMode);
     [PreserveSig] int InsertMenusSB(IntPtr sharedMenu, IntPtr menuWidths);
     [PreserveSig] int SetMenuSB(IntPtr sharedMenu, IntPtr holeMenu, IntPtr activeObject);
     [PreserveSig] int RemoveMenusSB(IntPtr sharedMenu);
@@ -131,13 +134,16 @@ internal interface IShellBrowser
     [PreserveSig] int SetToolbarItems(IntPtr toolbar, uint count, uint flags);
 }
 
-// ShObjIdl_core.h: TranslateAccelerator, EnableModeless, UIActivate, Refresh, CreateViewWindow,
-// DestroyViewWindow, GetCurrentInfo, AddPropertySheetPages, SaveViewState, SelectItem, GetItemObject
+// ShObjIdl_core.h: IShellView : public IOleWindow（先 2 个 IOleWindow 槽位），随后
+// TranslateAccelerator, EnableModeless, UIActivate, Refresh, CreateViewWindow, DestroyViewWindow,
+// GetCurrentInfo, AddPropertySheetPages, SaveViewState, SelectItem, GetItemObject
 [ComImport]
 [Guid("000214E3-0000-0000-C000-000000000046")]
 [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 internal interface IShellView
 {
+    [PreserveSig] int GetWindow(out IntPtr hwnd);
+    [PreserveSig] int ContextSensitiveHelp([MarshalAs(UnmanagedType.Bool)] bool enterMode);
     [PreserveSig] int TranslateAccelerator(IntPtr message);
     [PreserveSig] int EnableModeless([MarshalAs(UnmanagedType.Bool)] bool enable);
     [PreserveSig] int UIActivate(uint state);

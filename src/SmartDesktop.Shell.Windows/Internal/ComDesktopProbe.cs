@@ -6,12 +6,14 @@ using SmartDesktop.Shell.Windows.Interop;
 namespace SmartDesktop.Shell.Windows;
 
 /// <summary>
-/// 只读 Shell 探针：IShellWindows → IShellBrowser → IShellView → IFolderView(2)。
+/// 只读 Shell 探针：IShellWindows → IShellBrowser → IShellView → IFolderView(2)，
+/// 项枚举走 IShellFolder::EnumObjects + IFolderView::GetItemPosition。
 /// 只调用读取方法；任何写入方法（SelectAndPositionItems 等）都不在此类型中出现。
 /// </summary>
 internal sealed class ComDesktopProbe : IDesktopProbe
 {
     private const int SOk = 0;
+    private const int ErrorNotFound = unchecked((int)0x80070490);
 
     public ProbeResult Probe()
     {
@@ -23,20 +25,11 @@ internal sealed class ComDesktopProbe : IDesktopProbe
         {
             throw;
         }
-        catch (COMException ex)
-        {
-            throw new ProbeUnavailableException(ProbeStage.View, ex.HResult, ex.Message);
-        }
-        catch (InvalidCastException ex)
-        {
-            throw new ProbeUnavailableException(ProbeStage.View, ex.HResult, ex.Message);
-        }
         catch (Exception ex)
         {
             // 例如受限令牌下激活 ShellWindows 会抛 UnauthorizedAccessException(E_ACCESSDENIED)，
             // 必须转成可解释的扫描失败，不能让 UI 线程看到未处理异常。
-            throw new ProbeUnavailableException(ProbeStage.View, ex.HResult,
-                $"{ex.GetType().Name}: {ex.Message}");
+            throw new ProbeUnavailableException(ProbeStage.View, ex.HResult, $"{ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -49,7 +42,17 @@ internal sealed class ComDesktopProbe : IDesktopProbe
         var flags = ReadFlags(shellView, view, notes, out var flagsKnown);
         var (spacingX, spacingY, spacingFromView) = ReadSpacing(view, notes);
         var environment = ReadEnvironment(hwnd, flags, flagsKnown, spacingX, spacingY, spacingFromView);
-        var items = ReadItems(view, count, notes);
+        var (items, notInView) = ReadItems(view, count, notes);
+
+        if (notInView > 0)
+        {
+            notes.Add($"{notInView} 个桌面文件夹子项不在当前视图中，已排除（不计入扫描结果）。");
+        }
+
+        if (items.Length != count)
+        {
+            notes.Add($"SCAN_INCOMPLETE: 视图报告 {count} 项，实际取到位置 {items.Length} 项。");
+        }
 
         return new ProbeResult(environment, items, notes.ToArray());
     }
@@ -85,8 +88,9 @@ internal sealed class ComDesktopProbe : IDesktopProbe
             throw new ProbeUnavailableException(ProbeStage.Tab, hr, "QueryActiveShellView 未返回视图。");
         }
 
-        shellView = TakeInterface<IShellView>(viewPointer);
-        return shellView as IFolderView
+        var shellViewObject = TakeInterface<IShellView>(viewPointer);
+        shellView = shellViewObject;
+        return shellViewObject as IFolderView
             ?? throw new ProbeUnavailableException(ProbeStage.View, 0, "视图未实现 IFolderView。");
     }
 
@@ -174,6 +178,16 @@ internal sealed class ComDesktopProbe : IDesktopProbe
             dpi = 96;
         }
 
+        // GetItemPosition 返回视图坐标（物理像素）；进程不是 Per-Monitor 感知时，
+        // GetClientRect/GetMonitorInfo 会被系统 DPI 缩放，因此按 dpi/96 换算回物理像素。
+        if (hwnd != IntPtr.Zero && NativeMethods.GetClientRect(hwnd, out var client) &&
+            client.Right - client.Left > 0 && client.Bottom - client.Top > 0)
+        {
+            var scale = DpiScale((int)dpi);
+            screenWidth = (int)Math.Round((client.Right - client.Left) * scale);
+            screenHeight = (int)Math.Round((client.Bottom - client.Top) * scale);
+        }
+
         var (sessionId, version) = ReadSession(hwnd);
         var autoArrange = (flags & ShellConstants.FwfAutoArrange) != 0;
         var iconsVisible = !flagsKnown || (flags & ShellConstants.FwfNoIcons) == 0;
@@ -181,6 +195,26 @@ internal sealed class ComDesktopProbe : IDesktopProbe
         return new ProbeEnvironment(monitorCount, screenWidth, screenHeight, workWidth, workHeight,
             (int)dpi, (int)dpi, sessionId, version, autoArrange, iconsVisible, flagsKnown, spacingX, spacingY,
             spacingFromView);
+    }
+
+    /// <summary>非 Per-Monitor 感知时窗口坐标是逻辑像素，需要按 dpi/96 换成物理像素。</summary>
+    private static double DpiScale(int dpi)
+    {
+        if (dpi <= 96)
+        {
+            return 1.0;
+        }
+
+        try
+        {
+            var context = NativeMethods.GetThreadDpiAwarenessContext();
+            var awareness = NativeMethods.GetAwarenessFromDpiAwarenessContext(context);
+            return awareness == NativeMethods.DpiAwarenessPerMonitorAware ? 1.0 : dpi / 96.0;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return dpi / 96.0;
+        }
     }
 
     private static (string SessionId, string? Version) ReadSession(IntPtr hwnd)
@@ -222,40 +256,107 @@ internal sealed class ComDesktopProbe : IDesktopProbe
         }
     }
 
-    private static ProbeItem[] ReadItems(IFolderView view, int count, List<string> notes)
+    /// <summary>
+    /// 桌面视图的 IFolderView::Item 在本机返回 S_OK + 空指针，因此改为：
+    /// IShellFolder::EnumObjects 取子 PIDL → SHCreateItemWithParent 取身份/属性
+    /// → IFolderView::GetItemPosition 用子 PIDL 读像素位置；不在视图里的子项直接排除。
+    /// </summary>
+    private static (ProbeItem[] Items, int NotInView) ReadItems(IFolderView view, int viewCount, List<string> notes)
     {
-        var itemId = ShellGuids.ShellItem;
-        var items = new List<ProbeItem>(count);
-        for (var index = 0; index < count; index++)
+        var folderIid = ShellFolderGuids.ShellFolder;
+        var hr = view.GetFolder(ref folderIid, out var folderPointer);
+        if (hr != SOk || folderPointer == IntPtr.Zero)
         {
-            var hr = view.Item(index, ref itemId, out var itemPointer);
-            if (hr != SOk || itemPointer == IntPtr.Zero)
-            {
-                notes.Add($"第 {index} 项读取失败（0x{hr:X8}）。");
-                items.Add(new ProbeItem("", $"#{index}", ItemKind.Unsupported, false, false, 0, 0));
-                continue;
-            }
-
-            var item = TakeInterface<IShellItem>(itemPointer);
-            var key = ReadDisplayName(item, ShellConstants.SigdnDesktopAbsoluteParsing);
-            var displayName = ReadDisplayName(item, ShellConstants.SigdnNormalDisplay);
-            if (string.IsNullOrEmpty(displayName))
-            {
-                displayName = key;
-            }
-
-            var attributes = 0u;
-            if (item.GetAttributes(ShellConstants.SfgaoFolder | ShellConstants.SfgaoLink, out var value) == SOk)
-            {
-                attributes = value;
-            }
-
-            var (kind, movable) = Classify(key, attributes);
-            var (positionKnown, x, y) = ReadPosition(view, item, notes, index);
-            items.Add(new ProbeItem(key, displayName, kind, movable, positionKnown, x, y));
+            throw new ProbeUnavailableException(ProbeStage.Enumeration, hr, "IFolderView::GetFolder 失败。");
         }
 
-        return items.ToArray();
+        var folder = TakeInterface<IShellFolder>(folderPointer);
+
+        var desktopId = ShellFolderGuids.DesktopFolderId;
+        hr = ShellFolderNative.SHGetKnownFolderIDList(ref desktopId, 0, IntPtr.Zero, out var desktopPidl);
+        if (hr != SOk || desktopPidl == IntPtr.Zero)
+        {
+            throw new ProbeUnavailableException(ProbeStage.Enumeration, hr, "SHGetKnownFolderIDList(Desktop) 失败。");
+        }
+
+        var items = new List<ProbeItem>(viewCount);
+        var notInView = 0;
+        try
+        {
+            hr = folder.EnumObjects(IntPtr.Zero,
+                ShellFolderConstants.ShtcnfFolders | ShellFolderConstants.ShtcnfNonFolders, out var enumPointer);
+            if (hr != SOk || enumPointer == IntPtr.Zero)
+            {
+                throw new ProbeUnavailableException(ProbeStage.Enumeration, hr, "IShellFolder::EnumObjects 失败。");
+            }
+
+            var enumerator = TakeInterface<IEnumIDList>(enumPointer);
+            while (enumerator.Next(1, out var childPidl, out var fetched) == SOk && fetched == 1 &&
+                   childPidl != IntPtr.Zero)
+            {
+                try
+                {
+                    var item = ReadItem(view, folder, desktopPidl, childPidl, items.Count + notInView, notes);
+                    if (item.PositionKnown)
+                    {
+                        items.Add(item);
+                    }
+                    else
+                    {
+                        notInView++;
+                    }
+                }
+                finally
+                {
+                    Marshal.FreeCoTaskMem(childPidl);
+                }
+            }
+        }
+        finally
+        {
+            Marshal.FreeCoTaskMem(desktopPidl);
+        }
+
+        return (items.ToArray(), notInView);
+    }
+
+    private static ProbeItem ReadItem(IFolderView view, IShellFolder folder, IntPtr desktopPidl, IntPtr childPidl,
+        int index, List<string> notes)
+    {
+        string key = string.Empty;
+        string displayName = string.Empty;
+        var attributes = 0u;
+
+        var iid = ShellGuids.ShellItem;
+        if (ShellFolderNative.SHCreateItemWithParent(desktopPidl, folder, childPidl, ref iid, out var itemPointer) == SOk &&
+            itemPointer != IntPtr.Zero)
+        {
+            var item = TakeInterface<IShellItem>(itemPointer);
+            key = ReadDisplayName(item, ShellConstants.SigdnDesktopAbsoluteParsing);
+            displayName = ReadDisplayName(item, ShellConstants.SigdnNormalDisplay);
+            item.GetAttributes(ShellConstants.SfgaoFolder | ShellConstants.SfgaoLink, out attributes);
+        }
+        else
+        {
+            notes.Add($"第 {index} 项 SHCreateItemWithParent 失败。");
+        }
+
+        if (string.IsNullOrEmpty(displayName))
+        {
+            displayName = string.IsNullOrEmpty(key) ? $"#{index}" : key;
+        }
+
+        var (kind, movable) = Classify(key, attributes);
+
+        var positionHr = view.GetItemPosition(childPidl, out var point);
+        var positionKnown = positionHr == SOk;
+        // ERROR_NOT_FOUND 表示该子项不在视图里（例如桌面文件夹中的虚拟项），属正常排除。
+        if (!positionKnown && positionHr != ErrorNotFound)
+        {
+            notes.Add($"第 {index} 项 GetItemPosition 失败（0x{positionHr:X8}）。");
+        }
+
+        return new ProbeItem(key, displayName, kind, movable, positionKnown, point.X, point.Y);
     }
 
     private static string ReadDisplayName(IShellItem item, uint sigdn)
@@ -299,43 +400,6 @@ internal sealed class ComDesktopProbe : IDesktopProbe
         }
 
         return (ItemKind.File, true);
-    }
-
-    private static (bool Known, int X, int Y) ReadPosition(IFolderView view, IShellItem item, List<string> notes, int index)
-    {
-        if (item is not IPersistIDList persist)
-        {
-            notes.Add($"第 {index} 项不支持 IPersistIDList，无法读取位置。");
-            return (false, 0, 0);
-        }
-
-        if (persist.GetIDList(out var absolutePidl) != SOk || absolutePidl == IntPtr.Zero)
-        {
-            notes.Add($"第 {index} 项 GetIDList 失败，无法读取位置。");
-            return (false, 0, 0);
-        }
-
-        try
-        {
-            var childPidl = NativeMethods.ILFindLastID(absolutePidl);
-            if (childPidl == IntPtr.Zero)
-            {
-                notes.Add($"第 {index} 项 PIDL 无法定位最后一级。");
-                return (false, 0, 0);
-            }
-
-            if (view.GetItemPosition(childPidl, out var point) != SOk)
-            {
-                notes.Add($"第 {index} 项 GetItemPosition 失败。");
-                return (false, 0, 0);
-            }
-
-            return (true, point.X, point.Y);
-        }
-        finally
-        {
-            Marshal.FreeCoTaskMem(absolutePidl);
-        }
     }
 
     public void Dispose()

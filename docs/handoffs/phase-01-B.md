@@ -43,39 +43,75 @@
 自动化（本机，SDK 10.0.301）：
 
 ```powershell
-dotnet build SmartDesktop.sln -c Release          # 通过，0 警告 0 错误
-# 本机 vstest testhost 无法在受限令牌下 OpenProcess 父进程，dotnet test 会在 testhost 启动阶段中止；
-# 因此用等价的反射运行器直跑全部 5 个测试程序集：
-#   passed=76 failed=0 skipped=4（4 项均为 ManualWindowsGate）
-dotnet run --project tools/SmartDesktop.DevHarness -c Release -- all   # Mock 九场景未受影响
+dotnet build SmartDesktop.sln -c Debug            # 通过，0 警告 0 错误
+dotnet test tests/SmartDesktop.Windows.IntegrationTests    # 43 通过 / 4 跳过（G1-01、G1-02、G2、G3 为手动关卡）
+scripts/verify.ps1                                # PASS: preparation baseline verified.（全部 5 个测试程序集 + DevHarness 九场景）
 ```
 
-- 证据类型：**自动化 / Mock**。测试目录：`tests/SmartDesktop.Windows.IntegrationTests/Shell/`。
-- `scripts/verify.ps1`：restore、build、validate-backlog/phase-plan 全部通过；在 `dotnet test` 处中断，原因是本机 testhost 环境限制（见下），**不是代码失败**。因此 **未把 verify 记成通过**。
-- trx 残留：`artifacts/TestResults/20261109-125946-004/`（`artifacts/` 已 gitignore）。
+- 证据类型：**自动化 + 真实 Windows（G1，见下节）**。测试目录：`tests/SmartDesktop.Windows.IntegrationTests/Shell/`。
+- trx：`artifacts/TestResults/20261109-143059-484/`（`artifacts/` 已 gitignore）。
+
+## 真实 G1 证据（2026-11-09 实机，本机桌面，只读）
+
+运行方式：`SMARTDESKTOP_WINDOWS_GATE=1` 后执行
+`dotnet test tests/SmartDesktop.Windows.IntegrationTests --filter "Category=ManualWindowsGate"` →
+**G1-01、G1-02 均通过（2 passed / 2 skipped：G2、G3）**。
+
+G1-01 实测值（由 `WindowsGateTests.G1_01...` 打印，未记录任何桌面文件名）：
+
+| 项 | 值 |
+|---|---|
+| items | 25（与视图 `ItemCount` 一致；另有 16 个桌面文件夹子项不在视图中，已排除） |
+| grid | columns=22 × rows=10（由视图客户区 2559×1599 物理像素 ÷ 间距得出） |
+| spacing | 115 × 147 像素（`IFolderView::GetSpacing`） |
+| origin | (0, 5) |
+| display / dpi | 2559×1599，144 DPI（150% 缩放），单显示器 |
+| 视图标志 | `GetCurrentFolderFlags=0x40200225`：自动排列 **开启**、对齐网格开启、图标可见 |
+| calibrated / canWrite | true / **false**（因自动排列开启） |
+| kinds | Shortcut=21、File=3、Special=1；movable=24 |
+| cells | 25 个、distinctCells=25（无重叠、无越界夹取） |
+| fingerprint | `f7b54a1c49b2e5ca2a6d164e261731e5d9911d4ef9f25c319e8563c26986463a` |
+| 只读证明 | 执行入口返回 `NOT_IMPLEMENTED`；扫描前后指纹一致 → 写入次数 0 |
+
+G1-02：本次走的是「自动排列开启」分支 —— `canWrite=false` 且告警含 `AUTO_ARRANGE_ENABLED`，写入 0。
+**「隐藏图标」与「视图不可用」两个分支尚未手动切换验证**（需要人工取消「显示桌面图标」后再跑一次，见 G1-02 测试说明）。
+
+### 实机排障结论（对设计稿 Q1/Q4/Q5 的回答）
+
+1. `IShellBrowser`、`IShellView` 都继承 `IOleWindow`，vtable 前两槽是 `GetWindow`/`ContextSensitiveHelp`；漏掉会直接 `E_NOTIMPL`（已修）。
+2. 本机 `IFolderView::Item(i, IID_IShellItem, ...)` 返回 **S_OK + 空指针**，`Items()` 返回 `E_NOINTERFACE`；因此项枚举改走
+   `IShellFolder::EnumObjects` → `SHCreateItemWithParent` → `IFolderView::GetItemPosition(childPidl)`（documented 路径）。
+3. `GetItemPosition` 返回**物理像素**；DPI 非 Per-Monitor 感知时 `GetClientRect/GetMonitorInfo` 会被缩放（1706×1066 对 2559×1599），
+   故按 `dpi/96` 换算后才得到 22×10 的正确网格（此前误判为 14×7，导致夹取与重复格点）。
+4. 桌面根目录有 41 个子项，但视图只显示 25 个；`GetItemPosition` 对不在视图里的项返回 `ERROR_NOT_FOUND`，
+   这些项应从快照中排除（不是「解析失败」）。
 
 ## 仍未完成 / 未验证
 
-1. **G1-01、G1-02 真实证据未取得**：没有独立测试账号或可回退 VM，且本机在当前受限环境下所有自建进程激活 `ShellWindows`（LocalServer32 = `rundll32 shell32.dll,SHCreateLocalServerRunDll`）都返回 `E_ACCESSDENIED`；`Engine\powershell.exe` 内可激活，说明是本机进程沙箱限制而非代码路径。**不把 Mock 或未执行当作通过。**
-2. **真实 COM 链路未做运行时验证**：vtable 已按 SDK 头逐槽核对，但 `FindWindowSW` 的实际返回、`GetItemPosition` 的坐标原点、`GetSpacing` 语义、`FWF_NOICONS` 的实际置位，全部仍需 G1 实测确认（设计稿 Q1/Q4/Q5）。
-3. **`DisplayInfo` 的 DPI 依赖宿主进程**：`Shell.Windows` 是库，不能替 App 设 Per-Monitor V2；若 A 的 App 不是 PMv2，扫描坐标可能被虚拟化。已按「不自改 DPI」处理，需要 A 确认清单。
-4. 未修改 `WindowsGateTests` 的 G2/G3（按分工仍为 Skip）。
+1. **G1-02 的两个分支未验证**：隐藏图标、视图不可用需人工切换设置后各跑一次（代码已支持并把「视图失败」判为红）。
+2. **G1 只在本人当前桌面跑过**：仓库要求独立测试账号/VM 留证据；本机结果可作为开发验证，正式验收仍需在隔离环境复跑并留截图。
+3. **`DisplayInfo` 的 DPI 依赖宿主进程**：`Shell.Windows` 是库，不能替 App 设 Per-Monitor V2；若 A 的 App 不是 PMv2，扫描坐标会被虚拟化。已在库内按 `dpi/96` 换算兜底，但正解仍是 A 声明 PMv2。
+4. 未修改 G2/G3（按分工仍为 Skip）。
+5. `GetAutoArrange` 的返回值语义（S_OK=开启）与 `GetCurrentFolderFlags` 已对齐，但仍以 flags 为主、AutoArrange 为兜底。
 
 ## 阻塞项及需要谁解决
 
-- **组长**：提供独立 Windows 11 测试账号或可回退 VM（G1 前提）；确认 `src/SmartDesktop.Shell.Windows/*.csproj` 是否允许改依赖（本轮按只读处理，未新增包）。
-- **D（审查人）**：确认上面第 1、2 条返回形态与错误码映射。
-- **A**：确认 App 的 DPI 感知级别（PMv2）。
+- **组长**：提供独立 Windows 11 测试账号或可回退 VM，用于把 G1 放到隔离环境复跑并留正式证据（本机结果只作开发验证）；确认 `src/SmartDesktop.Shell.Windows/*.csproj` 是否允许改依赖（本轮按只读处理，未新增包）。
+- **D（审查人）**：确认「自动排列 → 成功但 canWrite=false」「隐藏图标/视图不可用 → SCAN_UNAVAILABLE」两种返回形态，以及 `IsStateInvalid`/`StateInvalidated` 是否后续提升为公共契约。
+- **A**：确认 App 的 DPI 感知级别（Per-Monitor V2），否则坐标会被虚拟化（库内已按 dpi/96 兜底换算）。
 
 ## 下一步可直接执行的动作
 
-在**普通交互式终端**（非受限沙箱）里，于 `phase/01-b` 分支执行：
+G1-01 已在本机通过。剩下两件：
 
 ```powershell
-dotnet test tests/SmartDesktop.Windows.IntegrationTests -c Release --filter "Category=ManualWindowsGate"
+# 1) 手动关闭「显示桌面图标」后跑一次 G1-02（期望 SCAN_UNAVAILABLE / 图标未显示）
+$env:SMARTDESKTOP_WINDOWS_GATE = "1"
+dotnet test tests/SmartDesktop.Windows.IntegrationTests --filter "Category=ManualWindowsGate"
+# 2) 在组长提供的独立账号/VM 里复跑同一条命令，留截图与 EVIDENCE_TEMPLATE 记录
 ```
 
-若 G1 通过，把 `WindowsGateTests.G1_real_scan_and_grid_calibration` 的 `Skip` 去掉并按 `docs/testing/EVIDENCE_TEMPLATE.md` 记录 `count / 身份 / 坐标 / 间距 / origin / 指纹 / 截图对照 / 写入次数 0`；G1-02 再分别手动切换自动排列、隐藏图标并记录返回码。
+再把本文件第「真实 G1 证据」一节的实测值抄进 `docs/testing` 证据记录，并推送 `phase/01-b` 建 PR。
 
 ## PR 与审查
 

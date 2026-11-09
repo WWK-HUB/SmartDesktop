@@ -55,7 +55,21 @@ internal static class NativeMethods
     internal static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
 
     [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool GetClientRect(IntPtr hwnd, out NativeRect rect);
+
+    [DllImport("user32.dll")]
     internal static extern uint GetDpiForWindow(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    internal static extern IntPtr GetThreadDpiAwarenessContext();
+
+    [DllImport("user32.dll")]
+    internal static extern int GetAwarenessFromDpiAwarenessContext(IntPtr context);
+
+    internal const int DpiAwarenessUnaware = 0;
+    internal const int DpiAwarenessSystemAware = 1;
+    internal const int DpiAwarenessPerMonitorAware = 2;
 
     [DllImport("user32.dll")]
     internal static extern int GetSystemMetrics(int index);

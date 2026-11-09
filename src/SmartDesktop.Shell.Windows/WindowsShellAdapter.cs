@@ -2,14 +2,15 @@ using SmartDesktop.Contracts;
 
 namespace SmartDesktop.Shell.Windows;
 
-/// <summary>B-02：一次环境重核验的结果。Changed 为 false 表示当前状态与上一版快照一致。</summary>
-public sealed record ShellStateChange(
+/// <summary>B-02：一次环境重核验的结果。Changed 为 false 表示当前状态与上一版快照一致。
+/// 仅模块内使用；跨模块的失效通知要等后续走公共契约变更流程再加。</summary>
+internal sealed record ShellStateChange(
     bool Changed,
     string? PreviousFingerprint,
     string CurrentFingerprint,
     string[] Reasons);
 
-public sealed record ShellStateInvalidatedEventArgs(uint Message, string? Reason);
+internal sealed record ShellStateInvalidatedEventArgs(uint Message, string? Reason);
 
 /// <summary>
 /// B 的真实 Windows Shell 适配器（第 1 阶段：只读）。
@@ -53,11 +54,11 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
         }
     }
 
-    /// <summary>B-02：检测到显示环境或 Explorer 会话变化时触发，只作废旧版本，不触发写入。</summary>
-    public event EventHandler<ShellStateInvalidatedEventArgs>? StateInvalidated;
+    /// <summary>B-02：检测到显示环境或 Explorer 会话变化时触发，只作废旧版本，不触发写入。仅模块内可见。</summary>
+    internal event EventHandler<ShellStateInvalidatedEventArgs>? StateInvalidated;
 
-    /// <summary>当前是否存在已失效的桌面版本（需要重新扫描）。</summary>
-    public bool IsStateInvalid => _stateInvalid;
+    /// <summary>当前是否存在已失效的桌面版本（需要重新扫描）。仅模块内可见。</summary>
+    internal bool IsStateInvalid => _stateInvalid;
 
     internal DesktopSnapshot? CurrentSnapshot => _current;
 
@@ -152,8 +153,9 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
 
     /// <summary>
     /// B-02：重核验当前桌面状态是否仍与上一版快照一致。不产生新版本、不写入位置。
+    /// 仅模块内可见；跨模块联调（A 的预览页）要等公共契约变更流程加接口后再开放。
     /// </summary>
-    public async Task<Result<ShellStateChange>> CheckForChangesAsync(CancellationToken cancellationToken = default)
+    internal async Task<Result<ShellStateChange>> CheckForChangesAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         var probe = await ProbeAsync(cancellationToken).ConfigureAwait(false);

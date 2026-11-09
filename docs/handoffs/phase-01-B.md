@@ -28,7 +28,10 @@
 | `tests/.../Shell/EnvironmentGateTests.cs` | B-02 的 4 个真实关卡（版本复用、广播失效、释放、DPI/会话连续性） |
 | `tests/.../WindowsGateTests.cs` | G1-01/G1-02 真实关卡（默认 Skip，环境变量开启）；G2/G3 保持 `Skip` |
 
-接口变动：**无公共契约变更**。`WindowsShellAdapter` 在原 `IShellAdapter` 之上新增 `CheckForChangesAsync`、`IsStateInvalid`、`StateInvalidated` 事件与 `IAsyncDisposable`（只在具体类型上，不动接口）；`ShellStateChange` / `ShellStateInvalidatedEventArgs` 为模块内 public 记录，未进入 Contracts。是否提升为公共契约留给 A-03/评审决定。
+接口变动：**无公共契约变更，也没有新增对外接口**。`src/SmartDesktop.Contracts` 零改动（`IShellAdapter` 仍是原 4 个方法）。
+B-02 的重核验与失效通知全部留在模块内部：`CheckForChangesAsync`、`IsStateInvalid`、`StateInvalidated`、`ShellStateChange`、`ShellStateInvalidatedEventArgs` 均为 `internal`，只有测试通过 `InternalsVisibleTo` 访问；
+`WindowsShellAdapter` 额外实现 `IAsyncDisposable`（`DisposeAsync` 必须 public，宿主才能释放 STA 线程与监听窗口）。
+跨模块的失效通知（A 的预览页要用）留到后续按仓库流程提公共契约变更，不在本阶段擅自扩边界。
 
 ## 关键设计决定（请 D 审查时确认）
 

@@ -4,7 +4,7 @@
 
 [GitHub当前开发清单](https://github.com/WWK-HUB/SmartDesktop/issues?q=is%3Aissue%20is%3Aopen%20label%3Ascope%3Adevelopment) · [组长流程](../team/LEADER_WORKFLOW.md) · [暂缓任务](DEFERRED.md)
 
-当前只安排第1～4阶段，scope:development共33项；stage:current仅表示已开启的第1阶段12项。每阶段全体审查合并且main CI通过后再进入下一阶段。同角色同阶段连续做，无需逐卡等合并。
+当前只安排第1～4阶段，scope:development共33项；stage:current仅表示已开启的第2阶段14项。每阶段全体审查合并且main CI通过后再进入下一阶段。同角色同阶段连续做，无需逐卡等合并。
 task-cards.json保留54项完整需求来源：33项当前开发、18项暂缓、3项TEAM准备。当前开发筛选不包含后两类，保留原Issue编号、链接与真实进度，不假装完成。
 
 | Issue | 阶段 | 主责 |

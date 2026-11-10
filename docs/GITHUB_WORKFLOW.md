@@ -2,13 +2,13 @@
 
 成员与Agent开工先看[各阶段各成员Issue完成安排](phases/MEMBER_ISSUE_SCHEDULE.md)：包含4阶段顺序、每卡GitHub编号/审查人、分支和完成规则。只做已开启阶段本人任务，资料冲突先由组长核对。
 
-当前采用[阶段执行计划](phases/README.md)，第一阶段只做[12张并行任务](phases/PHASE_01.md)。
+当前采用[阶段执行计划](phases/README.md)，当前第二阶段做[14张并行任务](phases/PHASE_02.md)。
 ABCD已经分好；账号/姓名记录按实际信息补，不重新分配。GitHub网页管理Issue、PR、Review，本地Git/AI写代码。
 
 ## 开工与分支
 
 1. 组长通知开工后，成员更新main，再运行start-phase.ps1（只填Role和Phase）。各自验机，工作区保持干净；脚本自动记录起点。
-2. 建好phase/01-a等角色分支后在群里确认。所有本阶段开发成员都已建好分支，组长才开始合并PR。本人多卡按顺序在同一分支完成，交一个阶段PR。
+2. 建好phase/02-a等角色分支后在群里确认。所有本阶段开发成员都已建好分支，组长才开始合并PR。本人多卡按顺序在同一分支完成，交一个阶段PR。
 3. 不从同阶段他人分支取实现，不为推进自己的第二张卡等待第一张卡单独合并。
 4. 同阶段跨角色实现依赖已排除；共享接口仅在指定的A-03阶段由A向后兼容扩展，其他人仍用旧基线API，新接口下一阶段使用。
 
@@ -21,7 +21,7 @@ git diff
 git add 本角色明确修改的文件或目录
 git diff --cached
 git commit -m "feat: complete role work for current phase"
-git push -u origin phase/01-a
+git push -u origin phase/02-a
 ```
 
 替换为自己的角色分支和真实文件。不要直接复制示例目录或提交别人的修改。

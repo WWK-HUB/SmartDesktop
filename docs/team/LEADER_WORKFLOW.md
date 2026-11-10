@@ -21,15 +21,15 @@ ABCD沿用现有分工，组长不默认等于A。箭头表示本人依次完成
 3. **开发并交一个PR**：在本人分支按顺序完成全部任务，自检并写交接；使用脚本生成的PR说明，补上实际修改和验证结果后提交。不用逐卡等合并。
 4. **审查、合并、下一阶段**：指定成员审查，作者修复；组长在全部任务审查合并且main CI通过后核对阶段结果，再通知下一阶段。第4阶段完成后，本轮开发结束。
 
-成员每阶段只需执行一次（将A和1换成本人角色及当前阶段）：
+成员每阶段只需执行一次（将A和2换成本人角色及当前阶段）：
 
 ```powershell
 git switch main
 git pull --ff-only origin main
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-phase.ps1 -Role A -Phase 1
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-phase.ps1 -Role A -Phase 2
 ```
 
-脚本自动记录代码起点，并生成`artifacts/phase-context/phase-01-a-pr.md`。提交PR时复制文件内容，补写结果即可，生成的基线行原样保留；不用查找或手填SHA。
+脚本自动记录代码起点，并生成`artifacts/phase-context/phase-02-a-pr.md`。提交PR时复制文件内容，补写结果即可，生成的基线行原样保留；不用查找或手填SHA。
 工作区有未提交修改或分支已存在时，先保留原工作并让Agent/组长协助，不强行覆盖。迟到或重新开工时，先联系组长确认共同起点。
 每阶段开始后不要从别人的本阶段分支取代码。先做完的人可以提交PR并接受审查；未确认全员建好分支前暂不合并。
 组长仍可用`check-phase.ps1 -Phase 阶段号 -CheckRemote`核对合并/审查/CI；技术版本信息由脚本和Agent处理，不要求组员背诵Git术语。
@@ -102,4 +102,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-phase.ps1 -Rol
 
 ## 可直接发群的通知
 
-> 当前开始第1阶段，请更新main并按自己的角色建分支，然后回复“分支已建好”。全员建好前先不合并PR。A做A-01→02→03，B做B-01→02，C做C-01→02→03→04，D做D-01→02→03。各自在自己的阶段分支连续完成后交一个PR，不用逐卡等合并。完成后按流程审查，全部合并且main CI通过再统一进入第2阶段。当前开发计划只有4阶段，测试/打包/交付等暂缓。
+> 当前开始第2阶段，请更新main并按本人角色运行start-phase.ps1 -Role 角色 -Phase 2，回复“分支已建好”。A做A-04→05→06，B做B-03→04→05→06，C做C-05→06，D做D-04→05→06→07→08。同阶段连续完成后交一个PR，全员建好分支前先不合并；全部审查合并且main CI通过后再进入第3阶段。

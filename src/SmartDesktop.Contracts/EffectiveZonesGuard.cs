@@ -9,6 +9,8 @@ public static class EffectiveZonesGuard
         if (plan.Mode != LayoutMode.Zones || plan.Status != PlanStatus.Valid || plan.BlockingIssues.Length != 0 ||
             plan.Digest != ContractJson.ComputePlanDigest(plan) || current.SchemaVersion != ContractVersion.Schema ||
             current.Fingerprint != ContractJson.ComputeFingerprint(current) || !current.Grid.Calibrated || !current.CanWrite ||
+            current.Grid.Origin is null || current.Grid.Columns <= 0 || current.Grid.Rows <= 0 ||
+            current.Grid.SpacingX <= 0 || current.Grid.SpacingY <= 0 ||
             current.Grid.Display.MonitorCount != 1 || current.Grid.Display.AutoArrange || !current.Grid.Display.IconsVisible ||
             report.Status != ExecutionStatus.Ok || report.PlanId != plan.PlanId || report.ActualFingerprint != current.Fingerprint ||
             plan.TargetCells.Length != current.Items.Length || report.ItemResults.Length != current.Items.Length ||

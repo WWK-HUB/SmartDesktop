@@ -126,6 +126,8 @@ public sealed class AppCoordinator(IShellAdapter shell, IPlanner planner, ISnaps
             }
             VisualState = VisualState.N;
             VisualError = null;
+            // Hide can be asynchronous. Re-check cancellation at the actual dispatch boundary.
+            ct.ThrowIfCancellationRequested();
             Result<ExecutionResult> execution;
             try
             {

@@ -15,6 +15,7 @@ try {
     & (Join-Path $PSScriptRoot 'validate-phase-plan.ps1')
     & (Join-Path $PSScriptRoot 'test-backlog-validation.ps1')
     & (Join-Path $PSScriptRoot 'test-phase-plan.ps1')
+    & (Join-Path $PSScriptRoot 'test-delegated-review.ps1')
     if ($UpdateLocks) { Invoke-DotNet @('restore', 'SmartDesktop.sln', '--force-evaluate') }
     else { Invoke-DotNet @('restore', 'SmartDesktop.sln', '--locked-mode') }
     Invoke-DotNet @('build', 'SmartDesktop.sln', '-c', 'Release', '--no-restore')

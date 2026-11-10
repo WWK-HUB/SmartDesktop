@@ -48,3 +48,18 @@ A↔C、B↔D审查。只有单个实施角色的后期阶段按Issue指定审�
 task-cards.json保留54项总需求，当前只排33项开发、4个阶段；18项暂缓、3项准备另列。阶段源在phases/phase-plan.json。修改后跑validate-backlog/validate-phase-plan。
 sync-backlog默认只预览，加-Apply才修改远端。保留Issue编号、真实评论/进度和已分配账号；普通组员无需GitHub CLI。
 AI只在当前Issue和阶段范围工作，不添加无关框架、不上传密钥/私人桌面数据。
+
+## 本轮组长明确委托 Agent 审查（2026-11-10）
+
+组长对第一阶段已有四个PR明确回复「全部交给你审查和修复」。这是本轮显式授权，不是由Agent推断的常规规则变更，也不是成员真人签署。
+审查记录在 `docs/reviews/phase-01-20261110.json`，绑定各角色PR、最终head、真实GitHub review ID和评论账号；A/C/D为accepted，B因隔离G1/B-02证据缺失为blocked。
+
+默认check-phase仍按原规则要求他人APPROVED。仅本轮可显式运行：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-phase.ps1 -Phase 1 -CheckRemote -DelegatedReviewRecord docs/reviews/phase-01-20261110.json
+```
+
+脚本会核对远端COMMENTED审查、准确提交与通过结论，不把COMMENT冒充真人APPROVED。旧提交、其他PR/角色/账号/记录不予接受；任何变更请求仍阻断。
+此授权不豁免任务完成、共同基线、角色路径、CI或G1/G2/G3。B当前未合并，组长确认没有隔离测试环境，currentPhase仍为1；不能凭此记录开启第二阶段。
+后续阶段不继承此例外，也不会自动切换到委托模式。修复后有新head需重新审查并通过PR更新相应证据。

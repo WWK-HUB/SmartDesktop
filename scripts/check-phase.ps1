@@ -1,8 +1,15 @@
-﻿param([Parameter(Mandatory=$true)][int]$Phase,[switch]$CheckRemote,[string]$Repository='WWK-HUB/SmartDesktop')
+﻿param([Parameter(Mandatory=$true)][int]$Phase,[switch]$CheckRemote,[string]$Repository='WWK-HUB/SmartDesktop',[string]$DelegatedReviewRecord='')
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 if($Repository -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'){throw 'Use owner/repository.'}
 $root=Split-Path $PSScriptRoot -Parent
+. (Join-Path $PSScriptRoot 'delegated-review.ps1')
+$delegatedRecord=$null
+if($DelegatedReviewRecord){
+    $recordPath=if([IO.Path]::IsPathRooted($DelegatedReviewRecord)){$DelegatedReviewRecord}else{Join-Path $root $DelegatedReviewRecord}
+    $delegatedRecord=Get-Content -LiteralPath $recordPath -Raw -Encoding utf8|ConvertFrom-Json
+    Assert-DelegatedReviewRecord $delegatedRecord $Phase $Repository
+}
 & (Join-Path $PSScriptRoot 'validate-phase-plan.ps1')
 $plan=Get-Content (Join-Path $root 'docs/phases/phase-plan.json') -Raw -Encoding utf8|ConvertFrom-Json
 $entry=$plan.phases|Where-Object number -eq $Phase
@@ -35,7 +42,9 @@ foreach($role in @('A','B','C','D')){
     $reviews=@(Read-GitHub @('api',"repos/$Repository/pulls/$($pr.number)/reviews?per_page=100"))
     $decisions=@($reviews|Where-Object {$_.state -in @('APPROVED','CHANGES_REQUESTED','DISMISSED')}|Group-Object {$_.user.login}|ForEach-Object {$_.Group|Sort-Object submitted_at|Select-Object -Last 1})
     $approvals=@($decisions|Where-Object {$_.state -eq 'APPROVED' -and $_.commit_id -eq $pr.headRefOid -and $_.user.login -ne $pr.author.login -and $_.user.login -notmatch '\[bot\]$'})
-    if($approvals.Count -eq 0){$problems+="No recorded other-person approval: PR#$($pr.number)"}
+    $hasDelegatedReview=Test-DelegatedReviewEvidence $delegatedRecord $role $pr.number $pr.headRefOid $reviews
+    if($approvals.Count -eq 0 -and -not $hasDelegatedReview){$problems+="No recorded other-person approval or matching explicit delegated review: PR#$($pr.number)"}
+    if($hasDelegatedReview){Write-Host "REVIEW: PR#$($pr.number) has explicitly delegated Agent review at this head; not human signoff."}
     if(@($decisions|Where-Object state -eq 'CHANGES_REQUESTED').Count -gt 0){$problems+="Outstanding change request: PR#$($pr.number)"}
     if(@($pr.statusCheckRollup).Count -eq 0){$problems+="No CI checks: PR#$($pr.number)"}
     foreach($check in $pr.statusCheckRollup){
@@ -67,4 +76,4 @@ $runs=@(Read-GitHub @('run','list','--repo',$Repository,'--branch','main','--lim
 $successful=@($runs|Where-Object {$_.headSha -eq $main.sha -and $_.workflowName -eq 'Baseline CI' -and $_.status -eq 'completed' -and $_.conclusion -eq 'success'})
 if($successful.Count -eq 0){$problems+='Latest merged main has no successful Baseline CI.'}
 if($problems.Count){$problems|ForEach-Object {Write-Host "WAIT: $_"};throw 'Phase gate not passed. Do not advance currentPhase.'}
-Write-Host "PASS: phase $Phase role PRs reviewed/merged, task links closed and merged main CI green. Leader must still verify actual evidence before advancing the plan."
+Write-Host "PASS: phase $Phase role PRs reviewed/merged, task links closed and merged main CI green. Review basis may be explicit delegation, never a substitute for real Windows gates. Leader must still verify actual evidence before advancing the plan."

@@ -1,16 +1,20 @@
 using SmartDesktop.Contracts;
 using SmartDesktop.Mocks;
-using SmartDesktop.Planning;
 
 namespace SmartDesktop.Planning.Tests;
 
 public sealed class PlanningSeamTests
 {
     [Fact]
-    public async Task Production_placeholder_does_not_claim_algorithm_success()
+    public async Task Production_plan_passes_the_shared_write_boundary_guard()
     {
         var planner = new RuleBasedPlanner();
-        Assert.Equal(ErrorCodes.NotImplemented, (await planner.ClassifyAsync(DemoFixture.Snapshot(), [], new(false, []))).Code);
-        Assert.Equal(ErrorCodes.NotImplemented, (await planner.CreatePlanAsync(DemoFixture.Snapshot(), DemoFixture.Assignments(), DemoFixture.Template())).Code);
+        var snapshot = DemoFixture.Snapshot();
+        var classified = await planner.ClassifyAsync(snapshot, [], new(false, []));
+        Assert.True(classified.Ok);
+        Assert.Equal(new[] { "dev", "dev", "dev", "design", "design", "office", "office", "project" }, classified.Data!.Select(a => a.CategoryId));
+        var planned = await planner.CreatePlanAsync(snapshot, classified.Data!, DemoFixture.Template());
+        Assert.True(planned.Ok);
+        Assert.True(PlanGuard.Validate(snapshot, planned.Data!).Ok);
     }
 }

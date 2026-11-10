@@ -10,6 +10,11 @@ namespace SmartDesktop.Storage;
 /// </summary>
 public sealed partial class JsonStore : ISnapshotStore, ITemplateStore
 {
+    private static readonly JsonSerializerOptions StorageJson = new(ContractJson.Options)
+    {
+        RespectRequiredConstructorParameters = true,
+        RespectNullableAnnotations = true
+    };
     private const string SnapshotPattern = "snap-*.json";
     private const string TemplatePattern = "tpl-*.json";
 
@@ -94,7 +99,7 @@ public sealed partial class JsonStore : ISnapshotStore, ITemplateStore
 
                 var verified = await ReadIndexAsync(cancellationToken);
                 if (verified is null ||
-                    !verified.Records.Any(r => r.RecordId == recordId && r.Checksum == record.Checksum))
+                    !verified.Records.Any(r => r.RecordId == recordId && EntryMatchesRecord(r, record)))
                 {
                     TryDelete(path);
                     return Result<SnapshotRef>.Failure(ErrorCodes.SnapshotSaveFailed, "索引写入后复读校验失败。");
@@ -140,7 +145,7 @@ public sealed partial class JsonStore : ISnapshotStore, ITemplateStore
                 var record = inspected.Record;
                 var reason = record is null
                     ? inspected.Reason
-                    : string.Equals(record.Checksum, entry.Checksum, StringComparison.Ordinal) ? null : "索引校验和不一致";
+                    : EntryMatchesRecord(entry, record) ? null : "索引校验和或元数据不一致";
                 summaries.Add(new SnapshotSummary(entry.RecordId, record?.SavedAtUtc ?? entry.SavedAtUtc,
                     record?.Kind ?? entry.Kind, reason is null, reason));
             }
@@ -183,17 +188,17 @@ public sealed partial class JsonStore : ISnapshotStore, ITemplateStore
                 return Result<SnapshotRecord>.Failure(ErrorCodes.StorageCorrupt, "记录编号为空。");
 
             var path = Path.Combine(_paths.Snapshots, SnapshotFileName(recordId));
-            if (!_fs.FileExists(path))
-            {
-                var index = await ReadIndexOrRebuildAsync(cancellationToken);
-                if (!index.Records.Any(r => r.RecordId == recordId))
-                    return Result<SnapshotRecord>.Failure(ErrorCodes.StorageCorrupt, "快照记录不存在。");
-            }
+            var index = await ReadIndexOrRebuildAsync(cancellationToken);
+            var entries = index.Records.Where(r => IsConsistentEntry(r) && r.RecordId == recordId).ToArray();
+            if (entries.Length != 1)
+                return Result<SnapshotRecord>.Failure(ErrorCodes.StorageCorrupt, "快照未唯一登记于有效索引。");
 
             var inspected = await InspectSnapshotFileAsync(path, recordId, cancellationToken);
             if (inspected.Record is null)
                 return Result<SnapshotRecord>.Failure(ErrorCodes.StorageCorrupt, inspected.Reason ?? "快照不可用。");
 
+            if (!EntryMatchesRecord(entries[0], inspected.Record))
+                return Result<SnapshotRecord>.Failure(ErrorCodes.StorageCorrupt, "快照与索引内容不一致。");
             return Result<SnapshotRecord>.Success(ContractJson.Clone(inspected.Record), "快照已读取并通过校验。");
         }
         catch (OperationCanceledException)
@@ -215,7 +220,9 @@ public sealed partial class JsonStore : ISnapshotStore, ITemplateStore
         if (!Enum.IsDefined(kind)) return "快照类型无效。";
         if (snapshot.SchemaVersion != ContractVersion.Schema) return $"不支持的快照版本 {snapshot.SchemaVersion}。";
         if (snapshot.SnapshotId == Guid.Empty) return "快照编号为空。";
-        if (snapshot.Items is null || snapshot.Grid is null) return "快照缺少图标或网格。";
+        if (snapshot.Items is null || snapshot.Grid?.Display is null || snapshot.Warnings is null ||
+            snapshot.Items.Any(i => i is null || string.IsNullOrWhiteSpace(i.ItemId) || i.DisplayName is null || !Enum.IsDefined(i.Kind)))
+            return "快照缺少图标、身份或网格。";
         if (snapshot.Items.Select(i => i.ItemId).Distinct(StringComparer.Ordinal).Count() != snapshot.Items.Length)
             return "快照中的图标编号重复。";
         if (string.IsNullOrEmpty(snapshot.Fingerprint) ||
@@ -224,8 +231,13 @@ public sealed partial class JsonStore : ISnapshotStore, ITemplateStore
         return null;
     }
 
+    private static bool EntryMatchesRecord(SnapshotIndexEntry entry, SnapshotRecord record) =>
+        IsConsistentEntry(entry) && entry.RecordId == record.RecordId && entry.Checksum == record.Checksum &&
+        entry.SourceSnapshotId == record.Snapshot.SnapshotId && entry.Kind == record.Kind &&
+        entry.SchemaVersion == record.SchemaVersion && entry.SavedAtUtc == record.SavedAtUtc;
+
     private static bool IsConsistentEntry(SnapshotIndexEntry entry) =>
-        entry.RecordId != Guid.Empty &&
+        entry is not null && entry.RecordId != Guid.Empty &&
         string.Equals(entry.FileName, SnapshotFileName(entry.RecordId), StringComparison.Ordinal);
 
     private static string SnapshotFileName(Guid recordId) => "snap-" + recordId.ToString("N") + ".json";

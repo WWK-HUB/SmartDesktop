@@ -18,8 +18,10 @@ public sealed partial class JsonStore
         {
             if (_fs.GetFileLength(_paths.Index) > _options.MaxIndexBytes) return null;
             var bytes = await _fs.ReadAllBytesAsync(_paths.Index, _options.MaxIndexBytes, cancellationToken);
-            var document = JsonSerializer.Deserialize<SnapshotIndexDocument>(bytes, ContractJson.Options);
-            return document is { IndexSchemaVersion: IndexSchemaVersion, Records: not null } ? document : null;
+            var document = JsonSerializer.Deserialize<SnapshotIndexDocument>(bytes, StorageJson);
+            return document is { IndexSchemaVersion: IndexSchemaVersion, Records: not null } &&
+                document.Records.All(r => r is not null) &&
+                document.Records.Select(r => r.RecordId).Distinct().Count() == document.Records.Length ? document : null;
         }
         catch (Exception ex) when (ex is JsonException || IsStorageFailure(ex))
         {
@@ -92,7 +94,7 @@ public sealed partial class JsonStore
         SnapshotRecord? record;
         try
         {
-            record = JsonSerializer.Deserialize<SnapshotRecord>(bytes, ContractJson.Options);
+            record = JsonSerializer.Deserialize<SnapshotRecord>(bytes, StorageJson);
         }
         catch (JsonException)
         {
@@ -100,9 +102,11 @@ public sealed partial class JsonStore
         }
         if (record is null) return (null, "快照 JSON 为空");
         if (record.SchemaVersion != ContractVersion.Schema) return (null, $"不支持的快照版本 {record.SchemaVersion}");
-        if (record.RecordId != expectedRecordId) return (null, "记录编号与文件不一致");
+        if (record.RecordId == Guid.Empty || record.RecordId != expectedRecordId) return (null, "记录编号与文件不一致");
         if (!string.Equals(record.Checksum, ContractJson.Checksum(record with { Checksum = "" }), StringComparison.Ordinal))
             return (null, "快照校验和不匹配");
+        if (record.Snapshot is null || ValidateSnapshotForSave(record.Snapshot, record.Kind) is not null)
+            return (null, "快照结构、版本或指纹无效");
         if (!string.Equals(record.Snapshot.Fingerprint, ContractJson.ComputeFingerprint(record.Snapshot),
                 StringComparison.Ordinal))
             return (null, "快照指纹不一致");

@@ -32,28 +32,47 @@ public sealed partial class JsonStore
             if (bytes.Length > _options.MaxTemplateBytes)
                 return Result<Unit>.Failure(ErrorCodes.StorageCorrupt, "模板超过允许的大小上限，未写入。");
 
+            byte[]? previous = null;
+            var attempted = false;
+            async Task RollbackAsync()
+            {
+                if (!attempted) return;
+                if (previous is null) { TryDelete(path); return; }
+                await _fs.WriteAtomicAsync(path, previous, CancellationToken.None);
+            }
             try
             {
                 var isNew = !_fs.FileExists(path);
+                if (!isNew) previous = await _fs.ReadAllBytesAsync(path, _options.MaxTemplateBytes, cancellationToken);
                 if (isNew && CountTemplates() >= _options.MaxTemplates)
                     return Result<Unit>.Failure(ErrorCodes.StorageCorrupt, "模板数量已达到上限。");
 
                 _fs.CreateDirectory(_paths.Templates);
+                attempted = true;
                 await _fs.WriteAtomicAsync(path, bytes, cancellationToken);
 
                 var readBack = await ReadTemplateFileAsync(path, template.TemplateId, cancellationToken);
-                if (readBack.Template is null)
+                if (readBack.Template is null || ContractJson.Checksum(readBack.Template) != ContractJson.Checksum(template))
+                {
+                    await RollbackAsync();
                     return Result<Unit>.Failure(ErrorCodes.StorageCorrupt,
                         "模板保存后复读校验失败：" + (readBack.Reason ?? "内容不一致"));
+                }
 
                 return Result<Unit>.Success(new Unit(), "模板已保存并通过复读校验。");
             }
             catch (OperationCanceledException)
             {
+                try { await RollbackAsync(); } catch (Exception ex) when (IsStorageFailure(ex)) { }
                 throw;
             }
             catch (Exception ex) when (IsStorageFailure(ex))
             {
+                try { await RollbackAsync(); }
+                catch (Exception rollback) when (IsStorageFailure(rollback))
+                {
+                    return Result<Unit>.Failure(ErrorCodes.StorageCorrupt, "写入及回滚模板失败：" + rollback.Message);
+                }
                 return Result<Unit>.Failure(ErrorCodes.StorageCorrupt, "写入模板失败：" + ex.Message);
             }
         }
@@ -146,7 +165,7 @@ public sealed partial class JsonStore
         TemplateEnvelope? envelope;
         try
         {
-            envelope = JsonSerializer.Deserialize<TemplateEnvelope>(bytes, ContractJson.Options);
+            envelope = JsonSerializer.Deserialize<TemplateEnvelope>(bytes, StorageJson);
         }
         catch (JsonException)
         {
@@ -159,6 +178,9 @@ public sealed partial class JsonStore
             return (null, "模板校验和不匹配");
         if (expectedTemplateId is not null &&
             !string.Equals(envelope.Template.TemplateId, expectedTemplateId, StringComparison.Ordinal))
+            return (null, "模板编号与文件名不一致");
+        if (string.IsNullOrWhiteSpace(envelope.Template.TemplateId) ||
+            !string.Equals(Path.GetFileName(path), TemplateFileName(envelope.Template.TemplateId), StringComparison.Ordinal))
             return (null, "模板编号与文件名不一致");
         var invalid = ValidateTemplate(envelope.Template);
         return invalid is null ? (envelope.Template, null) : (null, invalid);

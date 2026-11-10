@@ -12,6 +12,7 @@ internal sealed class FakeZonesWindow : IZonesWindow
     public Zone[] LastZones { get; private set; } = [];
     public Exception? ShowFailure { get; set; }
     public Exception? HideFailure { get; set; }
+    public Exception? DisposeFailure { get; set; }
 
     public void Show(IReadOnlyList<Zone> zones, DesktopGrid grid)
     {
@@ -31,6 +32,7 @@ internal sealed class FakeZonesWindow : IZonesWindow
     public void Dispose()
     {
         DisposeCalls++;
+        if (DisposeFailure is not null) throw DisposeFailure;
         IsVisible = false;
     }
 }

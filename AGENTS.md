@@ -8,7 +8,7 @@
 需求基线是根目录的 V2.0 DOCX；可直接读取 docs/design/V2.0-extracted.md 与其图示。
 docs/decisions/ADR-0001-contract-details.md 补齐代码层细节。
 
-- 当前按docs/phases/phase-plan.json分阶段开发；个人编号即执行顺序。第一阶段A-01～03、B-01～02、C-01～04、D-01～03；同角色多卡同分支连续做，全体审查合并且main CI通过后开启下一阶段。A-03由A独占兼容新增公共API，其他角色本阶段只用冻结旧API。
+- 当前按docs/phases/phase-plan.json分阶段开发；个人编号即执行顺序。第二阶段A-04～06、B-03～06、C-05～06、D-04～08（第1阶段12项已于2026-11-10全部合并并通过阶段闸门）；同角色多卡同分支连续做，全体审查合并且main CI通过后开启下一阶段。
 - 首次建库允许写入已验证的初始化基线。此后按 Issue 在任务分支工作，不直接修改 main；禁止自动提交或推送未检查的其他成员变更。
 - Contracts 是公共边界。修改 DTO、枚举、摘要、接口时更新 ADR、样例、测试，并请受影响成员评审。
 - App/Application 属于 A；Shell.Windows 属于 B；Planning 属于 C；Storage/Zones 属于 D。

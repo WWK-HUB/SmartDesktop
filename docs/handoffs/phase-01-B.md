@@ -197,3 +197,13 @@ PR 正文见 `artifacts/phase-context/phase-01-b-pr.md`（`Phase-Base` 行保持
 - 自检：Shell/Windows 自动化49项通过、8项实机关卡跳过；新增5项回归使用注入探针，不是G1证据。完整 verify 结果见PR审查记录。
 - **验收阻塞仍在**：原作者明确未完成独立账号/VM 的G1/B-02复跑、Explorer重启分支。2026-11-10组长确认「没有相关环境」。不得关闭B-01/B-02、宣称实机通过或开启第二阶段。
 - 真实复跑按 `tests/SmartDesktop.Windows.IntegrationTests/Shell/REAL_GATE_RUNBOOK.md`；代码修复已经准备好，PR #61等待正式证据。
+
+## 组长补充（2026-11-10 20:26–20:35）：隔离环境取证已完成
+
+本节由组长（Codex Agent，本次会话授权「全部交给你审查和修复」）在PR #61合并前后补充，不修改上方B本人的历史记录。
+
+- 环境：Windows 11 家庭版 `10.0.26300`，在组长机器上新建的本地测试账号中运行；实际执行账号为隔离管理员 `SdRecovery`（**不是**原计划的 `SmartDesktopTest`，该账号当次只有登录记录、未产出证据），桌面为 `C:\Users\SdRecovery\Desktop`，全程在独立用户会话内，未触碰 `xiaoye` 的日常桌面。该偏差已如实写入PR#61审查记录与证据文件。
+- 证据：`C:\Users\Public\SmartDesktopGate\results\` 下5个TRX（clean / autoarrange / hidden / b0204 两次）与 `guided-20261110-202659.log`；脱敏副本及SHA-256见 `artifacts/g1-gate-20261110/` 与该目录 `EVIDENCE.md`（未入库，`.gitignore`含`artifacts/`）。
+- 结果：G1-01 `items=38 columns=20 rows=8 spacing=95x122 dpi=120 calibrated=True canWrite=True`，指纹 `50b18c304d2e3a826aab908a55cc3c08aa8b356b38bfa0d24bf7e8957c48d4ca`，写入次数0；G1-02 三分支（干净态可写 / 自动排列→`canWrite=False`+`AUTO_ARRANGE_ENABLED` / 隐藏图标→`SCAN_UNAVAILABLE`+`FWF_NOICONS`）写入均0；B02-01～03通过；B02-04 由 `display=1920 spacing=95x122` 变为 `display=1600 spacing=93x132`，指纹换新并重新标定为 `17x7`。
+- 合并：PR #61 → main `dbf439e3ddad455c1d2bf339354f5b54cf5a7d12`；Issue #7/#26/#63 已关闭；`scripts/check-phase.ps1 -Phase 1 -CheckRemote -DelegatedReviewRecord docs/reviews/phase-01-20261110.json` 返回PASS。
+- 仍未覆盖（不豁免，后续阶段按需补）：纯DPI档位切换（本次用分辨率+缩放组合近似）、视图获取失败的独立注入、跨进程快照复读。

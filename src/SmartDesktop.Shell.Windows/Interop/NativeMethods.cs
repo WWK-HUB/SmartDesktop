@@ -88,6 +88,10 @@ internal static class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool PostThreadMessage(uint threadId, uint message, IntPtr wParam, IntPtr lParam);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "PeekMessageW")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool PeekMessage(out Msg message, IntPtr hwnd, uint min, uint max, uint remove);
+
     [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetMessageW")]
     internal static extern int GetMessage(out Msg message, IntPtr hwnd, uint min, uint max);
 

@@ -146,12 +146,13 @@ public sealed class EnvironmentGateTests(ITestOutputHelper output)
 
             if (!environmentChanged && !sessionChanged)
             {
-                output.WriteLine("显示环境与会话均未变：本次不判定是否复用了旧版本（桌面内容可能被用户改动）。");
+                Assert.Fail("显示环境与会话均未变：未执行变化场景，不能记为B02-04通过。请在隔离环境人工完成指定变化后重跑。");
             }
         }
         else
         {
-            output.WriteLine("首次运行：已写入基线，改一次显示缩放（或重启 Explorer）后再跑本测试以验证重新标定/换版本。");
+            File.WriteAllText(statePath, JsonSerializer.Serialize(current));
+            Assert.Fail("仅已写入初始基线，尚未验证变化：请在隔离环境人工改变显示缩放或重启Explorer后重跑。首次采集不能记为通过。");
         }
 
         File.WriteAllText(statePath, JsonSerializer.Serialize(current));

@@ -35,6 +35,11 @@ internal sealed class SnapshotVersionCache
         }
     }
 
+    internal void Invalidate()
+    {
+        lock (_gate) { _fingerprint = null; _snapshotId = Guid.Empty; }
+    }
+
     /// <summary>只读预演：不改变当前版本，供变更检测使用。</summary>
     internal Guid Peek(string fingerprint)
     {

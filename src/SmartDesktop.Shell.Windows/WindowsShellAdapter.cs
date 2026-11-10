@@ -21,6 +21,7 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
     internal static readonly TimeSpan DefaultScanTimeout = TimeSpan.FromSeconds(5);
     internal static readonly TimeSpan DefaultDebounce = TimeSpan.FromMilliseconds(300);
 
+    private readonly SemaphoreSlim _scanGate = new(1, 1);
     private readonly IDesktopProbe _probe;
     private readonly StaDispatcher _dispatcher;
     private readonly SnapshotVersionCache _versions = new();
@@ -31,8 +32,8 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
     private readonly Timer _debounceTimer;
     private MessageWindow? _messageWindow;
     private DesktopSnapshot? _current;
-    private bool _stateInvalid;
-    private bool _disposed;
+    private volatile bool _stateInvalid;
+    private volatile bool _disposed;
 
     public WindowsShellAdapter()
         : this(new ComDesktopProbe(), DefaultScanTimeout, DefaultDebounce, () => DateTimeOffset.UtcNow, true)
@@ -108,6 +109,7 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
 
         if (!_monitor.TryInvalidate())
         {
+            if (!_monitor.IsDirty) return;
             try
             {
                 _debounceTimer.Change(_debounce, Timeout.InfiniteTimeSpan);
@@ -125,24 +127,44 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
         StateInvalidated?.Invoke(this, new ShellStateInvalidatedEventArgs(0, "显示环境或 Explorer 会话可能已变化"));
     }
 
-    public async Task<Result<DesktopSnapshot>> ScanDesktopAsync(CancellationToken cancellationToken = default)
+    public Task<Result<DesktopSnapshot>> ScanDesktopAsync(CancellationToken cancellationToken = default) =>
+        SerializeScan(() => ScanCoreAsync(cancellationToken), cancellationToken);
+
+    private async Task<T> SerializeScan<T>(Func<Task<T>> work, CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        await _scanGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try { ObjectDisposedException.ThrowIf(_disposed, this); return await work().ConfigureAwait(false); }
+        finally { _scanGate.Release(); }
+    }
+
+    private void InvalidateObservedState()
+    {
+        _stateInvalid = true;
+        _versions.Invalidate();
+        _calibration.Invalidate();
+    }
+
+    private async Task<Result<DesktopSnapshot>> ScanCoreAsync(CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         var probe = await ProbeAsync(cancellationToken).ConfigureAwait(false);
         if (!probe.Ok)
         {
+            InvalidateObservedState();
             return Result<DesktopSnapshot>.Failure(probe.Code, probe.Message, probe.TraceId);
         }
 
         var built = DesktopSnapshotFactory.Build(probe.Data!, _calibration);
         if (!built.Ok)
         {
+            InvalidateObservedState();
             return Result<DesktopSnapshot>.Failure(built.Code, built.Message, built.TraceId);
         }
 
         var snapshot = built.Data!.Snapshot;
         snapshot = snapshot with { SnapshotId = _versions.Resolve(snapshot.Fingerprint) };
-        _current = snapshot;
+        _current = ContractJson.Clone(snapshot);
         _stateInvalid = false;
         _monitor.Clear();
         LastScanRecalibrated = built.Data.Recalibrated;
@@ -155,18 +177,23 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
     /// B-02：重核验当前桌面状态是否仍与上一版快照一致。不产生新版本、不写入位置。
     /// 仅模块内可见；跨模块联调（A 的预览页）要等公共契约变更流程加接口后再开放。
     /// </summary>
-    internal async Task<Result<ShellStateChange>> CheckForChangesAsync(CancellationToken cancellationToken = default)
+    internal Task<Result<ShellStateChange>> CheckForChangesAsync(CancellationToken cancellationToken = default) =>
+        SerializeScan(() => CheckCoreAsync(cancellationToken), cancellationToken);
+
+    private async Task<Result<ShellStateChange>> CheckCoreAsync(CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         var probe = await ProbeAsync(cancellationToken).ConfigureAwait(false);
         if (!probe.Ok)
         {
+            InvalidateObservedState();
             return Result<ShellStateChange>.Failure(probe.Code, probe.Message, probe.TraceId);
         }
 
         var built = DesktopSnapshotFactory.Build(probe.Data!, _calibration);
         if (!built.Ok)
         {
+            InvalidateObservedState();
             return Result<ShellStateChange>.Failure(built.Code, built.Message, built.TraceId);
         }
 
@@ -176,7 +203,13 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
                       !string.Equals(previous.Fingerprint, current.Fingerprint, StringComparison.Ordinal);
         var reasons = DescribeChanges(previous, current);
         _monitor.Clear();
-        if (!changed)
+        if (changed)
+        {
+            // Observing an intermediate change permanently invalidates the previous version,
+            // even when the desktop later returns to exactly the same coordinates (ADR-0001).
+            InvalidateObservedState();
+        }
+        else
         {
             // 重核验确认状态没变：撤销「待重新扫描」标记，旧版本仍然有效（版本号不重新分配）。
             _stateInvalid = false;

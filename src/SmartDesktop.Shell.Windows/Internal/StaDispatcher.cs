@@ -49,6 +49,8 @@ internal sealed class StaDispatcher : IAsyncDisposable
         {
             try
             {
+                if (_shutdown) { completion.TrySetException(new ObjectDisposedException(nameof(StaDispatcher))); return; }
+                if (completion.Task.IsCompleted) return; // Timed-out/cancelled queued work must not start later.
                 completion.TrySetResult(work());
             }
             catch (Exception exception)
@@ -68,7 +70,8 @@ internal sealed class StaDispatcher : IAsyncDisposable
 
         if (cancellationToken.CanBeCanceled)
         {
-            cancellationToken.Register(() => completion.TrySetCanceled(cancellationToken));
+            var registration = cancellationToken.Register(() => completion.TrySetCanceled(cancellationToken));
+            _ = completion.Task.ContinueWith(_ => registration.Dispose(), TaskScheduler.Default);
         }
 
         return completion.Task;
@@ -98,6 +101,8 @@ internal sealed class StaDispatcher : IAsyncDisposable
         try
         {
             _threadId = (uint)NativeMethods.GetCurrentThreadId();
+            // PostThreadMessage requires an existing queue before callers observe readiness.
+            NativeMethods.PeekMessage(out _, IntPtr.Zero, 0, 0, 0);
             _ready.Set();
             while (true)
             {

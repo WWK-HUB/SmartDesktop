@@ -1,0 +1,16 @@
+# B 第一阶段隔离实机关卡复跑
+
+只在独立 Windows 11 测试账号或可回退 VM 中执行。当前没有此环境，本文件是待执行步骤，不是通过记录。
+不得在日常桌面自动改设置、移动图标或重启 Explorer；这些变化由测试者在隔离环境人工操作。
+
+1. 检出 PR #61 的最终提交，记录 SHA、Windows build、单显示器、分辨率/DPI、测试者与隔离环境类型。
+2. 准备无个人信息的测试图标，保留初始状态；执行 `scripts/verify.ps1`。
+3. 在 PowerShell 中显式设置 `$env:SMARTDESKTOP_WINDOWS_GATE='1'`，运行：
+   `dotnet test tests/SmartDesktop.Windows.IntegrationTests -c Release --filter 'Category=ManualWindowsGate' --logger trx --results-directory artifacts/g1-isolated`
+4. B02-04 第一次运行仅采集基线并明确失败，这是预期的“未验证”；此时不能记通过。后续只运行 `--filter 'FullyQualifiedName~B02_04'`，人工切至100%/125%DPI、改变分辨率或重启Explorer后各自重跑，分别保存TRX和证据。不发生变化的运行也必须失败。
+5. 保持同一测试账号，在基线下确认G1-01项目数/身份/像素/格点与隔离桌面一致；G1-02分别人工开启自动排列、隐藏图标、还原后执行测试并记录拒绝分支及写入次数0；视图获取失败还要保留失败证据。
+6. B02-01～03核对版本复用、广播失效与释放；另记录外部拖动、Explorer新会话、100%/125%DPI的版本及标定变化。一次B02-04只能证明当次发生的变化，不能替代所有分支。
+7. 按 `docs/testing/EVIDENCE_TEMPLATE.md` 写明每个子项的实际结果、失败、commit与脱敏证据路径。只提交脱敏摘要，原始桌面数据留在artifacts。
+8. 任一失败保留PR打开，修复后复测；全部真实完成后更新handoff/PR，再进行合并和第二阶段核对。
+
+G2/G3保留本分工外的Skip。合成探针测试与DevHarness不能替代以上记录。

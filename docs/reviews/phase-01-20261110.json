@@ -23,9 +23,9 @@
       "role": "B",
       "prNumber": 61,
       "headSha": "a7e42087c6a58f411fc447019800c99269bdc790",
-      "reviewId": 5840554114,
+      "reviewId": 5841849258,
       "reviewLogin": "WWK-HUB",
-      "decision": "blocked"
+      "decision": "accepted"
     },
     {
       "role": "C",
@@ -46,7 +46,8 @@
   ],
   "limitations": [
     "This is delegated Agent review, not human signoff.",
-    "B remains blocked on isolated G1/B-02 evidence; currentPhase stays 1.",
+    "B's isolation block was cleared on 2026-11-10 20:26-20:30 by a gate run inside a separate local account session (desktop C:\\Users\\SdRecovery\\Desktop, fully separate from the daily desktop); 5 raw TRX plus the full session transcript are kept under artifacts/g1-gate-20261110 (gitignored, hashes recorded in the evidence file). All gate cases wrote zero times.",
+    "Residual gaps stay recorded, not waived: pure DPI step change (100%/150%), independent injection of a view-acquisition failure, and cross-process snapshot re-read were not exercised in that run.",
     "This record does not waive CI, task closure, scope, baseline, outstanding change requests or real Windows gates."
   ]
 }

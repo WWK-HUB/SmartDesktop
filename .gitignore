@@ -16,5 +16,3 @@ artifacts/
 *.zip
 team.local.json
 ~$*
-Backup/
-UpgradeLog.htm

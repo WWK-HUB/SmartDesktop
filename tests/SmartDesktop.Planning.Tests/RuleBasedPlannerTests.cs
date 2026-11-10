@@ -1,139 +1,123 @@
-using System;
-using System.Linq;
-using System.Threading.Tasks;
 using SmartDesktop.Contracts;
-using Xunit;
+using SmartDesktop.Mocks;
 
 namespace SmartDesktop.Planning.Tests;
 
 public class RuleBasedPlannerTests
 {
-    private readonly RuleBasedPlanner _planner = new();
-
-    // 辅助方法：创建测试用的快照和模板
-    private DesktopSnapshot CreateSnapshot(int cols = 12, int rows = 8, params DesktopItem[] items)
+    internal static DesktopItem Item(string id, int col, int row, bool movable = true, ItemKind kind = ItemKind.File) =>
+        new(id, id, kind, new Cell(col, row), new Point(col * 96, row * 96), "key-" + id, null, movable);
+    internal static DesktopSnapshot Snapshot(int cols, int rows, params DesktopItem[] items)
     {
-        var grid = new DesktopGrid(cols, rows, 96, 96, null,
-            new DisplayInfo(1, 1920, 1080, 96, 96, "test", false, true), true);
-        return new DesktopSnapshot(2, Guid.NewGuid(), DateTimeOffset.UtcNow,
-            items, grid, "fingerprint", true, Array.Empty<string>());
+        var s = new DesktopSnapshot(2, Guid.NewGuid(), DateTimeOffset.UnixEpoch, items,
+            new DesktopGrid(cols, rows, 96, 96, new Point(0, 0), new DisplayInfo(1, 1920, 1080, 96, 96, "synthetic", false, true), true), "", true, []);
+        return Seal(s);
     }
-
-    private DesktopItem CreateItem(string id, bool movable = true, int? col = null, int? row = null)
+    internal static DesktopSnapshot Seal(DesktopSnapshot s) => s with { Fingerprint = ContractJson.ComputeFingerprint(s) };
+    internal static LayoutTemplate Template(LayoutMode mode = LayoutMode.Zones, params Region[] regions) =>
+        new("test", "Test", mode, [], regions, [], 2);
+    internal static CategoryAssignment Assignment(string id, string category = "cat", AssignmentSource source = AssignmentSource.Manual) =>
+        new(id, category, source, "synthetic", true);
+    internal static async Task<LayoutPlan> Plan(DesktopSnapshot s, CategoryAssignment[] a, LayoutTemplate t)
     {
-        var cell = col.HasValue && row.HasValue ? new Cell(col.Value, row.Value) : null;
-        return new DesktopItem(id, $"Item-{id}", ItemKind.Shortcut, cell, null, $"key-{id}", null, movable);
+        var r = await new RuleBasedPlanner().CreatePlanAsync(s, a, t);
+        Assert.True(r.Ok);
+        Assert.Equal(ContractJson.ComputePlanDigest(r.Data!), r.Data!.Digest);
+        if (r.Data.Status == PlanStatus.Valid) Assert.True(PlanGuard.Validate(s, r.Data).Ok);
+        else Assert.NotEmpty(r.Data.BlockingIssues);
+        return r.Data;
     }
-
+    [Theory]
+    [InlineData(LayoutMode.Native)]
+    [InlineData(LayoutMode.Zones)]
+    public async Task Both_modes_plan_every_item_and_seal_digest(LayoutMode mode)
+    {
+        var s = Snapshot(4, 3, Item("a", 3, 2), Item("b", 2, 2));
+        var p = await Plan(s, [Assignment("a"), Assignment("b")], Template(mode, new Region("cat", 0, 0, 2, 1)));
+        Assert.Equal(PlanStatus.Valid, p.Status);
+        Assert.Equal(new Cell(0, 0), p.TargetCells.Single(t => t.ItemId == "b").Cell);
+        Assert.Equal(new Cell(1, 0), p.TargetCells.Single(t => t.ItemId == "a").Cell);
+        Assert.Equal(mode == LayoutMode.Zones ? 1 : 0, p.Zones.Length);
+    }
     [Fact]
-    public async Task CreatePlanAsync_RegionOutOfBounds_ReturnsBlocked()
+    public async Task Missing_assignment_and_unsupported_are_reserved()
     {
-        // Arrange: 12x8 网格，但模板要求放在第 10 列（宽度 4，会越界）
-        var snapshot = CreateSnapshot();
-        var template = new LayoutTemplate("t1", "Test", LayoutMode.Zones,
-            new[] { "Cat1" },
-            new[] { new Region("Cat1", 10, 0, 4, 2) }, // 10+4 > 12，越界
-            Array.Empty<string>(), 2);
-        var assignments = new[] { new CategoryAssignment("I1", "Cat1", AssignmentSource.Manual, "", true) };
-        var items = new[] { CreateItem("I1") };
-        snapshot = snapshot with { Items = items };
-
-        // Act
-        var result = await _planner.CreatePlanAsync(snapshot, assignments, template);
-
-        // Assert
-        Assert.Equal(PlanStatus.Blocked, result.Data!.Status);
-        Assert.Contains("区域越界", result.Data.BlockingIssues.First());
+        var s = Snapshot(4, 2, Item("unknown", 0, 0), Item("unsupported", 1, 0, kind: ItemKind.Unsupported), Item("move", 3, 1));
+        var p = await Plan(s, [Assignment("unsupported"), Assignment("move")], Template(LayoutMode.Zones, new Region("cat", 0, 0, 3, 1)));
+        Assert.Equal(PlanStatus.Valid, p.Status);
+        Assert.Equal(new Cell(2, 0), p.TargetCells.Single(t => t.ItemId == "move").Cell);
+        Assert.Equal(new Cell(0, 0), p.TargetCells.Single(t => t.ItemId == "unknown").Cell);
     }
-
     [Fact]
-    public async Task CreatePlanAsync_RegionOverlap_ReturnsBlocked()
+    public async Task Capacity_subtracts_other_fixed_occupants()
     {
-        // Arrange: 两个区域重叠
-        var snapshot = CreateSnapshot();
-        var template = new LayoutTemplate("t1", "Test", LayoutMode.Zones,
-            new[] { "Cat1", "Cat2" },
-            new[] {
-                new Region("Cat1", 0, 0, 4, 4),
-                new Region("Cat2", 2, 2, 4, 4) // 重叠
-            },
-            Array.Empty<string>(), 2);
-        var assignments = Array.Empty<CategoryAssignment>();
-
-        // Act
-        var result = await _planner.CreatePlanAsync(snapshot, assignments, template);
-
-        // Assert
-        Assert.Equal(PlanStatus.Blocked, result.Data!.Status);
-        Assert.Contains("区域重叠", result.Data.BlockingIssues.First());
+        var s = Snapshot(4, 2, Item("unknown", 0, 0), Item("a", 2, 1), Item("b", 3, 1));
+        var p = await Plan(s, [Assignment("a"), Assignment("b")], Template(LayoutMode.Native, new Region("cat", 0, 0, 2, 1)));
+        Assert.Equal(PlanStatus.Blocked, p.Status);
+        Assert.Contains("缺少 1", p.BlockingIssues[0]);
     }
-
     [Fact]
-    public async Task CreatePlanAsync_CapacityExceeded_ReturnsBlocked()
+    public async Task Locked_member_outside_region_blocks()
     {
-        // Arrange: 区域容量 2x1 = 2，但塞了 3 个物品
-        var snapshot = CreateSnapshot();
-        var items = new[] { CreateItem("I1"), CreateItem("I2"), CreateItem("I3") };
-        snapshot = snapshot with { Items = items };
-
-        var template = new LayoutTemplate("t1", "Test", LayoutMode.Zones,
-            new[] { "Cat1" },
-            new[] { new Region("Cat1", 0, 0, 2, 1) }, // 只有 2 个位置
-            Array.Empty<string>(), 2);
-
-        var assignments = new[] {
-            new CategoryAssignment("I1", "Cat1", AssignmentSource.Manual, "", true),
-            new CategoryAssignment("I2", "Cat1", AssignmentSource.Manual, "", true),
-            new CategoryAssignment("I3", "Cat1", AssignmentSource.Manual, "", true)
-        };
-
-        // Act
-        var result = await _planner.CreatePlanAsync(snapshot, assignments, template);
-
-        // Assert
-        Assert.Equal(PlanStatus.Blocked, result.Data!.Status);
-        Assert.Contains("容量超限", result.Data.BlockingIssues.First());
+        var s = Snapshot(4, 3, Item("a", 3, 2));
+        var t = Template(LayoutMode.Zones, new Region("cat", 0, 0, 2, 1)) with { LockedPersistentKeys = ["key-a"] };
+        var p = await Plan(s, [Assignment("a")], t);
+        Assert.Equal(PlanStatus.Blocked, p.Status);
+        Assert.Contains("区域外", p.BlockingIssues[0]);
     }
-
-    [Fact]
-    public async Task CreatePlanAsync_LockedItemAvoidsConflict()
+    [Theory]
+    [InlineData(0, 0, 0, 1)]
+    [InlineData(0, 0, -1, 1)]
+    [InlineData(int.MaxValue, 0, int.MaxValue, 1)]
+    public async Task Invalid_and_overflowing_rectangles_block(int col, int row, int width, int height)
     {
-        // Arrange: 锁定项在 (0,0)，分配逻辑应该跳过它，把普通的项放到 (1,0)
-        var snapshot = CreateSnapshot();
-        var lockedItem = CreateItem("Locked1", movable: false, col: 0, row: 0);
-        var normalItem = CreateItem("I2");
-        snapshot = snapshot with { Items = new[] { lockedItem, normalItem } };
-
-        var template = new LayoutTemplate("t1", "Test", LayoutMode.Zones,
-            new[] { "Cat1" },
-            new[] { new Region("Cat1", 0, 0, 2, 1) }, // 位置1: (0,0), 位置2: (1,0)
-            new[] { "key-Locked1" }, 2); // 锁定 key-Locked1
-
-        var assignments = new[] { new CategoryAssignment("I2", "Cat1", AssignmentSource.Manual, "", true) };
-
-        // Act
-        var result = await _planner.CreatePlanAsync(snapshot, assignments, template);
-
-        // Assert
-        Assert.Equal(PlanStatus.Valid, result.Data!.Status);
-        var target = result.Data.TargetCells.First(t => t.ItemId == "I2");
-        Assert.Equal(1, target.Cell.Col); // 成功避开了 (0,0)
-        Assert.Equal(0, target.Cell.Row);
+        var p = await Plan(Snapshot(4, 4), [], Template(LayoutMode.Zones, new Region("cat", col, row, width, height)));
+        Assert.Equal(PlanStatus.Blocked, p.Status);
     }
-
     [Fact]
-    public async Task CreatePlanAsync_NativeMode_ReturnsEmptyValidPlan()
+    public async Task Overlapping_and_duplicate_regions_block()
     {
-        // Arrange: Native 模式不应计算区域
-        var snapshot = CreateSnapshot();
-        var template = new LayoutTemplate("t1", "Test", LayoutMode.Native,
-            Array.Empty<string>(), Array.Empty<Region>(), Array.Empty<string>(), 2);
-
-        // Act
-        var result = await _planner.CreatePlanAsync(snapshot, Array.Empty<CategoryAssignment>(), template);
-
-        // Assert
-        Assert.Equal(PlanStatus.Valid, result.Data!.Status);
-        Assert.Empty(result.Data.TargetCells);
+        foreach (var regions in new[] { new[] { new Region("a", 0, 0, 2, 2), new Region("b", 1, 1, 2, 2) },
+            new[] { new Region("a", 0, 0, 1, 1), new Region("a", 2, 0, 1, 1) } })
+            Assert.Equal(PlanStatus.Blocked, (await Plan(Snapshot(4, 4), [], Template(LayoutMode.Native, regions))).Status);
+    }
+    [Fact]
+    public async Task Duplicate_assignments_and_stale_fingerprint_block_without_throwing()
+    {
+        var s = Snapshot(4, 4, Item("a", 0, 0));
+        Assert.Equal(PlanStatus.Blocked, (await Plan(s, [Assignment("a"), Assignment("a")], Template())).Status);
+        Assert.Equal(PlanStatus.Blocked, (await Plan(s with { Fingerprint = "stale" }, [], Template())).Status);
+    }
+    [Fact]
+    public async Task Incomplete_source_blocks()
+    {
+        var s = Snapshot(4, 4, Item("a", 0, 0));
+        foreach (var invalid in new[] { s with { CanWrite = false }, s with { Items = [s.Items[0] with { CurrentCell = null }] },
+            s with { Items = [s.Items[0], Item("b", 0, 0)] }, s with { Grid = s.Grid with { Origin = null } } })
+            Assert.Equal(PlanStatus.Blocked, (await Plan(Seal(invalid), [], Template())).Status);
+    }
+    [Fact]
+    public async Task Automatic_regions_include_remaining_categories_and_have_stable_digest()
+    {
+        var s = Snapshot(8, 6, Item("a", 7, 5), Item("b", 1, 0), Item("c", 2, 0));
+        var a = new[] { Assignment("a", "z"), Assignment("b", "a"), Assignment("c", "a") };
+        var t = Template() with { CategoryOrder = ["z"] };
+        var p = await Plan(s, a, t);
+        var q = await Plan(s with { Items = s.Items.Reverse().ToArray() }, a.Reverse().ToArray(), t);
+        Assert.Equal(PlanStatus.Valid, p.Status);
+        Assert.Equal(new[] { "z", "a" }, p.Zones.Select(z => z.CategoryId));
+        Assert.Equal(p.Digest, q.Digest);
+        Assert.Equal(p.TargetCells, q.TargetCells);
+    }
+    [Fact]
+    public async Task Frozen_fixture_stays_intact_but_production_uses_authorized_section_6_3_order()
+    {
+        var s = DemoFixture.Snapshot();
+        var p = await Plan(s, DemoFixture.Assignments(), DemoFixture.Template());
+        Assert.Equal(PlanStatus.Valid, p.Status);
+        Assert.Equal(new Cell(1, 0), p.TargetCells.Single(t => t.ItemId == "I03").Cell);
+        Assert.Equal(new Cell(2, 0), p.TargetCells.Single(t => t.ItemId == "I02").Cell);
+        Assert.Equal("75bb4bad7ee7fd066ad25df22660847dab71102697891e75bdf42aa890ddb8a3", DemoFixture.Plan(s).Digest);
+        Assert.Equal(new Cell(10, 5), p.TargetCells.Single(t => t.ItemId == "I08").Cell);
     }
 }

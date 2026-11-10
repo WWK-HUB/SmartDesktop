@@ -16,7 +16,8 @@ public partial class App : System.Windows.Application
             Shutdown(2);
             return;
         }
-        var window = new MainWindow(e.Args.Contains("--smoke", StringComparer.OrdinalIgnoreCase));
+        var window = new MainWindow(e.Args.Contains("--smoke", StringComparer.OrdinalIgnoreCase),
+            e.Args.Contains("--ui-self-test", StringComparer.OrdinalIgnoreCase));
         MainWindow = window;
         window.Show();
     }

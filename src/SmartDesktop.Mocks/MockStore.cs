@@ -3,9 +3,11 @@ using SmartDesktop.Contracts;
 namespace SmartDesktop.Mocks;
 
 /// <summary>In-memory store. No disk persistence. D will implement a real JSON store.</summary>
-public sealed class MockStore : ISnapshotStore, ITemplateStore
+public sealed class MockStore : ISnapshotStore, ITemplateStore, ISnapshotHistoryMaintenance
 {
     private readonly Dictionary<Guid, SnapshotRecord> _records = [];
+    private readonly HashSet<Guid> _deleteRequests = [];
+    public bool FailDelete { get; set; }
     private readonly Dictionary<string, LayoutTemplate> _templates = new(StringComparer.Ordinal)
     {
         ["demo-left-blocks"] = DemoFixture.Template()
@@ -42,6 +44,20 @@ public sealed class MockStore : ISnapshotStore, ITemplateStore
     }
 
     public void CorruptForTest(Guid id) => _records[id] = _records[id] with { Checksum = "corrupt" };
+    public Task<Result<SnapshotDeletionResult>> DeleteSnapshotAsync(SnapshotDeletionRequest request, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var valid = PreferenceGuard.Validate(request);
+        if (!valid.Ok) return Task.FromResult(Result<SnapshotDeletionResult>.Failure(valid.Code, valid.Message));
+        if (_deleteRequests.Contains(request.RequestId))
+            return Task.FromResult(Result<SnapshotDeletionResult>.Failure(ErrorCodes.ApprovalInvalid, "删除确认已使用。"));
+        if (!_records.TryGetValue(request.RecordId, out var record) || !Valid(record) || record.Checksum != request.ExpectedChecksum)
+            return Task.FromResult(Result<SnapshotDeletionResult>.Failure(ErrorCodes.StorageCorrupt, "指定记录不存在、损坏或已改变；未删除。"));
+        if (FailDelete) return Task.FromResult(Result<SnapshotDeletionResult>.Failure(ExtensionErrors.HistoryDeleteFailed, "模拟删除失败；记录保持不变。"));
+        _deleteRequests.Add(request.RequestId);
+        _records.Remove(request.RecordId);
+        return Task.FromResult(Result<SnapshotDeletionResult>.Success(new(request.RecordId, true), "Mock：仅删除指定内存快照。"));
+    }
     private static bool Valid(SnapshotRecord record) => record.SchemaVersion == 2 &&
         record.Checksum == ContractJson.Checksum(record with { Checksum = "" });
 

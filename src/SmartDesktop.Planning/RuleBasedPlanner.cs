@@ -7,31 +7,55 @@ public sealed class RuleBasedPlanner : IPlanner
 {
     private readonly OfflineRuleClassifier _classifier = new();
     public Task<Result<CategoryAssignment[]>> ClassifyAsync(DesktopSnapshot snapshot,
-        CategoryAssignment[] overrides, ClassificationOptions options, CancellationToken cancellationToken = default)
+     CategoryAssignment[] overrides, ClassificationOptions options, CancellationToken cancellationToken = default)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        if (snapshot?.Items is null || options?.UserRules is null || overrides is null ||
-            snapshot.Items.Any(i => i is null || string.IsNullOrWhiteSpace(i.ItemId)) ||
-            snapshot.Items.Select(i => i.ItemId).Distinct(StringComparer.Ordinal).Count() != snapshot.Items.Length ||
-            overrides.Any(a => a is null || !snapshot.Items.Any(i => i.ItemId == a.ItemId) ||
-                string.IsNullOrWhiteSpace(a.CategoryId) || !Enum.IsDefined(a.Source)) ||
-            overrides.Select(a => a.ItemId).Distinct(StringComparer.Ordinal).Count() != overrides.Length ||
-            options.UserRules.Any(r => r is null || string.IsNullOrWhiteSpace(r.Pattern) || string.IsNullOrWhiteSpace(r.CategoryId)))
-            return Task.FromResult(Result<CategoryAssignment[]>.Failure(ErrorCodes.PlanBlocked, "分类输入重复、缺失或规则无效。"));
-        var map = overrides.ToDictionary(a => a.ItemId, StringComparer.Ordinal);
-        var assignments = new List<CategoryAssignment>();
-        foreach (var item in snapshot.Items.OrderBy(i => i.ItemId, StringComparer.Ordinal))
+        // 1. 严格校验重复人工覆盖
+        if (overrides != null)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            map.TryGetValue(item.ItemId, out var supplied);
-            var result = _classifier.Classify(item, options, supplied?.Source == AssignmentSource.Manual ? supplied.CategoryId : null);
-            if (result.Source == AssignmentSource.Unclassified && item.Kind != ItemKind.Unsupported &&
-                options.AiEnabled && supplied?.Source == AssignmentSource.Ai) result = supplied with { Confirmed = false };
+            var manualGroups = overrides.Where(o => o.Source == AssignmentSource.Manual).GroupBy(o => o.ItemId);
+            if (manualGroups.Any(g => g.Count() > 1))
+            {
+                return Task.FromResult(Result<CategoryAssignment[]>.Failure("DUPLICATE_MANUAL", "Duplicate manual overrides detected"));
+            }
+        }
+
+        var assignments = new List<CategoryAssignment>();
+        foreach (var item in snapshot.Items)
+        {
+            // 2. 如果是不支持的类型，直接跳走
+            if (item.Kind == ItemKind.Unsupported)
+            {
+                assignments.Add(new CategoryAssignment(item.ItemId, "Unclassified", AssignmentSource.Unclassified, "未知或不支持项，未强制分类", false));
+                continue;
+            }
+
+            // 3. 先查人工覆盖
+            var manualOverride = overrides?.FirstOrDefault(o => o.ItemId == item.ItemId && o.Source == AssignmentSource.Manual);
+            if (manualOverride != null)
+            {
+                assignments.Add(manualOverride);
+                continue;
+            }
+
+            // 4. 走默认分类（用户规则 + 内置规则）
+            var result = _classifier.Classify(item, options, null);
+
+            // 5. 只有在没识别出来时，才看 AI 结果
+            if (result.Source == AssignmentSource.Unclassified && options.AiEnabled)
+            {
+                var aiOverride = overrides?.FirstOrDefault(o => o.ItemId == item.ItemId && o.Source == AssignmentSource.Ai);
+                if (aiOverride != null)
+                {
+                    // 关键修复：AI 推断的结果，Confirmed 必须强制设为 false！
+                    assignments.Add(aiOverride with { Confirmed = false });
+                    continue;
+                }
+            }
+
             assignments.Add(result);
         }
-        return Task.FromResult(Result<CategoryAssignment[]>.Success([.. assignments]));
+        return Task.FromResult(Result<CategoryAssignment[]>.Success(assignments.ToArray()));
     }
-
     public Task<Result<LayoutPlan>> CreatePlanAsync(DesktopSnapshot snapshot, CategoryAssignment[] assignments,
         LayoutTemplate template, CancellationToken cancellationToken = default)
     {

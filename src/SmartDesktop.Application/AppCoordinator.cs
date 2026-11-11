@@ -3,11 +3,15 @@ using SmartDesktop.Contracts;
 namespace SmartDesktop.Application;
 
 /// <summary>Minimal shared orchestration seam for A. UI creates approval only from an explicit confirmation.</summary>
-public sealed class AppCoordinator(IShellAdapter shell, IPlanner planner, ISnapshotStore store, IZonesOverlay zones)
+public sealed class AppCoordinator(IShellAdapter shell, IPlanner planner, ISnapshotStore store, IZonesOverlay zones,
+    IZonesStateProvider? zonesState = null)
 {
+    private static readonly ClassificationOptions OfflineOptions = new(false, []);
     private readonly SemaphoreSlim _gate = new(1, 1);
     private bool _unknownWrite;
     private RestorePreview? _restore;
+    private LayoutPlan? _visualPlan;
+    private ExecutionResult? _visualExecution;
     public AppState State { get; private set; } = AppState.Idle;
     public VisualState VisualState { get; private set; } = VisualState.N;
     public string? VisualError { get; private set; }
@@ -18,9 +22,13 @@ public sealed class AppCoordinator(IShellAdapter shell, IPlanner planner, ISnaps
     public ExecutionResult? LastExecution { get; private set; }
     public bool HasUnknownWrite => _unknownWrite;
 
+    /// <summary>True only after a confirmed, successful Zones layout was verified against a fresh scan.</summary>
+    public bool CanShowZones => _visualPlan is not null && _visualExecution is not null;
+
     public Task<Result<DesktopSnapshot>> ScanAsync(CancellationToken ct = default) => Serialized(async () =>
     {
         InvalidatePreview();
+        await InvalidateVisualAsync(ZoneInvalidationReason.EnvironmentChanged);
         Source = null;
         Assignments = [];
         State = AppState.Idle;
@@ -33,23 +41,35 @@ public sealed class AppCoordinator(IShellAdapter shell, IPlanner planner, ISnaps
         return result;
     });
 
-    public Task<Result<CategoryAssignment[]>> ClassifyAsync(CancellationToken ct = default) => Serialized(async () =>
+    public Task<Result<CategoryAssignment[]>> ClassifyAsync(CancellationToken ct = default) =>
+        ClassifyAsync([], OfflineOptions, ct);
+
+    /// <summary>Classifies with explicit manual overrides. Input changes invalidate the old preview and zones.</summary>
+    public Task<Result<CategoryAssignment[]>> ClassifyAsync(CategoryAssignment[] overrides, ClassificationOptions options,
+        CancellationToken ct = default) => Serialized(async () =>
     {
         InvalidatePreview();
+        await InvalidateVisualAsync(ZoneInvalidationReason.LayoutChanged);
         Assignments = [];
         if (Source is null) return Result<CategoryAssignment[]>.Failure(ErrorCodes.ScanUnavailable, "请先扫描。");
         State = AppState.Editing;
-        var result = await planner.ClassifyAsync(Source, [], new ClassificationOptions(false, []), ct);
+        var result = await planner.ClassifyAsync(Source, overrides ?? [], options ?? OfflineOptions, ct);
         if (result.Ok && result.Data is not null) Assignments = ContractJson.Clone(result.Data);
         return result;
     });
 
-    public Task<Result<LayoutPlan>> PreviewAsync(LayoutTemplate template, CancellationToken ct = default) => Serialized(async () =>
+    public Task<Result<LayoutPlan>> PreviewAsync(LayoutTemplate template, CancellationToken ct = default) =>
+        PreviewAsync(template, [], OfflineOptions, ct);
+
+    /// <summary>Builds a preview from explicit manual overrides; never reuses an older plan or confirmation.</summary>
+    public Task<Result<LayoutPlan>> PreviewAsync(LayoutTemplate template, CategoryAssignment[] overrides,
+        ClassificationOptions options, CancellationToken ct = default) => Serialized(async () =>
     {
         InvalidatePreview();
+        await InvalidateVisualAsync(ZoneInvalidationReason.LayoutChanged);
         if (Source is null) return Result<LayoutPlan>.Failure(ErrorCodes.ScanUnavailable, "请先扫描。");
         State = AppState.Editing;
-        var assigned = await planner.ClassifyAsync(Source, [], new ClassificationOptions(false, []), ct);
+        var assigned = await planner.ClassifyAsync(Source, overrides ?? [], options ?? OfflineOptions, ct);
         if (!assigned.Ok || assigned.Data is null) return Result<LayoutPlan>.Failure(assigned.Code, assigned.Message);
         Assignments = ContractJson.Clone(assigned.Data);
         var result = await planner.CreatePlanAsync(Source, assigned.Data, template, ct);
@@ -65,6 +85,7 @@ public sealed class AppCoordinator(IShellAdapter shell, IPlanner planner, ISnaps
     public Task<Result<RestorePreview>> PreviewRestoreAsync(Guid recordId, CancellationToken ct = default) => Serialized(async () =>
     {
         InvalidatePreview();
+        await InvalidateVisualAsync(ZoneInvalidationReason.Restore);
         var record = await store.LoadSnapshotAsync(recordId, ct);
         if (!record.Ok || record.Data is null) return Result<RestorePreview>.Failure(record.Code, record.Message);
         var scan = await shell.ScanDesktopAsync(ct);
@@ -92,7 +113,12 @@ public sealed class AppCoordinator(IShellAdapter shell, IPlanner planner, ISnaps
         var plan = ContractJson.Clone(Plan);
         var restore = _restore is null ? null : ContractJson.Clone(_restore);
         var guard = PlanGuard.Validate(source, plan);
-        if (!guard.Ok) { InvalidatePreview(); return Result<ExecutionResult>.Failure(guard.Code, guard.Message); }
+        if (!guard.Ok)
+        {
+            InvalidatePreview();
+            await InvalidateVisualAsync(ZoneInvalidationReason.LayoutChanged);
+            return Result<ExecutionResult>.Failure(guard.Code, guard.Message);
+        }
         State = AppState.Committing;
         LastExecution = null;
         try
@@ -126,6 +152,9 @@ public sealed class AppCoordinator(IShellAdapter shell, IPlanner planner, ISnaps
             }
             VisualState = VisualState.N;
             VisualError = null;
+            // Old zone visual belongs to the old layout; a new confirmation is required before re-showing.
+            _visualPlan = null;
+            _visualExecution = null;
             // Hide can be asynchronous. Re-check cancellation at the actual dispatch boundary.
             ct.ThrowIfCancellationRequested();
             Result<ExecutionResult> execution;
@@ -165,6 +194,8 @@ public sealed class AppCoordinator(IShellAdapter shell, IPlanner planner, ISnaps
                         plan.TargetCells.All(t => actual.Data.Items.Any(i => i.ItemId == t.ItemId && i.CurrentCell == t.Cell));
                     if (consistent)
                     {
+                        _visualPlan = ContractJson.Clone(plan);
+                        _visualExecution = ContractJson.Clone(execution.Data);
                         var visual = await zones.ShowZonesAsync(plan, new(actual.Data!, execution.Data), CancellationToken.None);
                         VisualState = visual.Ok && visual.Data == VisualState.Z ? VisualState.Z : VisualState.F;
                         VisualError = VisualState == VisualState.Z ? null : ErrorCodes.ZonesUnavailable;
@@ -179,6 +210,17 @@ public sealed class AppCoordinator(IShellAdapter shell, IPlanner planner, ISnaps
                     try { await zones.HideZonesAsync(CancellationToken.None); }
                     catch (Exception hideError) when (hideError is not OutOfMemoryException) { /* Preserve the completed icon report. */ }
                 }
+            }
+            else if (zonesState is not null)
+            {
+                // Non-Ok / Native executions invalidate any cached visual without touching the icon report.
+                try
+                {
+                    await zonesState.InvalidateAsync(execution.Data.Status == ExecutionStatus.Ok
+                        ? ZoneInvalidationReason.LayoutChanged
+                        : ZoneInvalidationReason.ExecutionIncomplete);
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException) { /* Visual cache only. */ }
             }
             return execution;
         }
@@ -203,6 +245,78 @@ public sealed class AppCoordinator(IShellAdapter shell, IPlanner planner, ISnaps
         VisualError = result.Ok ? null : result.Code;
         return result;
     }, allowUnknown: true);
+
+    /// <summary>Re-shows the last confirmed Zones layout after a fresh scan; never writes icon coordinates.</summary>
+    public Task<Result<VisualState>> ShowZonesAsync(CancellationToken ct = default) => Serialized(async () =>
+    {
+        if (_visualPlan is null || _visualExecution is null)
+            return Result<VisualState>.Failure(ErrorCodes.ZonesUnavailable, "没有已确认的成功布局；请先完成整理并确认。");
+        var scan = await shell.ScanDesktopAsync(ct);
+        if (!scan.Ok || scan.Data is null)
+        {
+            VisualState = VisualState.F;
+            VisualError = scan.Code;
+            return Result<VisualState>.Failure(ErrorCodes.ZonesUnavailable, $"无法重扫当前桌面：{scan.Message}");
+        }
+        var guard = EffectiveZonesGuard.Validate(_visualPlan, new VerifiedActualState(scan.Data, _visualExecution));
+        if (!guard.Ok)
+        {
+            VisualState = VisualState.F;
+            VisualError = guard.Code;
+            await TryHideAsync();
+            return Result<VisualState>.Failure(ErrorCodes.ZonesUnavailable,
+                $"环境或坐标已变化，旧分区不会重新显示：{guard.Message}");
+        }
+        var shown = await zones.ShowZonesAsync(_visualPlan, new VerifiedActualState(scan.Data, _visualExecution), ct);
+        VisualState = shown.Ok && shown.Data == VisualState.Z ? VisualState.Z : VisualState.F;
+        VisualError = VisualState == VisualState.Z ? null : ErrorCodes.ZonesUnavailable;
+        if (VisualState == VisualState.F) await TryHideAsync();
+        return VisualState == VisualState.Z
+            ? Result<VisualState>.Success(VisualState.Z, "分区已重新显示（仅视觉，未写入图标坐标）。")
+            : Result<VisualState>.Failure(ErrorCodes.ZonesUnavailable, $"分区未能重新显示：{shown.Message}");
+    }, allowUnknown: true);
+
+    /// <summary>Drops the preview and any cached Zones visual after an input change. Never writes coordinates.</summary>
+    public Task<Result<Unit>> InvalidateInputsAsync(ZoneInvalidationReason reason = ZoneInvalidationReason.LayoutChanged) =>
+        Serialized(async () =>
+        {
+            InvalidatePreview();
+            await InvalidateVisualAsync(reason);
+            return Result<Unit>.Success(new Unit(), "输入已改变：旧预览与旧分区已作废，需要重新生成并确认。");
+        }, allowUnknown: true);
+
+    /// <summary>Synchronous preview drop for UI input changes that cannot await; visual hiding happens on next action.</summary>
+    public void DropPreview() => InvalidatePreview();
+
+    private async Task InvalidateVisualAsync(ZoneInvalidationReason reason)
+    {
+        var hadVisual = _visualPlan is not null || VisualState is VisualState.Z or VisualState.P;
+        _visualPlan = null;
+        _visualExecution = null;
+        if (hadVisual || VisualState != VisualState.N)
+        {
+            try
+            {
+                var hidden = await zones.HideZonesAsync();
+                VisualState = hidden.Ok ? VisualState.N : VisualState.F;
+                VisualError = hidden.Ok ? null : hidden.Code;
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                VisualState = VisualState.F;
+                VisualError = ErrorCodes.ZonesUnavailable;
+            }
+        }
+        if (zonesState is null) return;
+        try { await zonesState.InvalidateAsync(reason); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { /* Visual state only. */ }
+    }
+
+    private async Task TryHideAsync()
+    {
+        try { await zones.HideZonesAsync(); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { /* Preserve the failure state. */ }
+    }
 
     private void InvalidatePreview()
     {

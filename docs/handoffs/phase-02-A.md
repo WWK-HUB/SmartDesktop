@@ -60,5 +60,5 @@
 - 真实Shell写入、真实Zones覆盖层、G1/G2/G3、真实JSON落盘/迁移、物理键盘、多DPI与人工UAT均未验证；A-06只完成UI/编排与D已合并视觉能力的衔接。
 - 演示仍只有8个合成图标；未知项路径仅由测试内手工快照覆盖，未扩展共享Mocks夹具。
 - 分区视觉在演示中由`MockTrackedZones`承担，因此Z状态不代表真实兼容性；真实入口在Zones不可用时禁用。
-- 未推送远端（本会话GitHub网络不可用）；PR说明在`artifacts/phase-context/phase-02-a-pr.md`，需在有网环境推送后创建。
+- 已推送`phase/02-a`并创建[阶段PR #71](https://github.com/WWK-HUB/SmartDesktop/pull/71)（base `main`，含三条`Closes`）；CI结果以该PR最终提交的Checks为准，本机结果不代填为远端通过。
 - 下一步：C审查A-04/05/06；B/D无需为本阶段改动；A-07及之后不在本轮范围。

@@ -8,7 +8,8 @@ namespace SmartDesktop.Storage;
 /// A successful write means the file and the queryable index were both re-read and re-verified;
 /// a failure never returns a reference. No user text is ever used to build a path.
 /// </summary>
-public sealed partial class JsonStore : ISnapshotStore, ITemplateStore
+public sealed partial class JsonStore : ISnapshotStore, ITemplateStore, ISettingsStore, IUserRuleStore,
+    ISnapshotHistoryMaintenance, IDataMaintenance
 {
     private static readonly JsonSerializerOptions StorageJson = new(ContractJson.Options)
     {
@@ -18,7 +19,7 @@ public sealed partial class JsonStore : ISnapshotStore, ITemplateStore
     private const string SnapshotPattern = "snap-*.json";
     private const string TemplatePattern = "tpl-*.json";
 
-    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly SemaphoreSlim _gate;
     private readonly JsonStoreOptions _options;
     private readonly JsonStorePaths _paths;
     private readonly IStorageFileSystem _fs;
@@ -33,6 +34,7 @@ public sealed partial class JsonStore : ISnapshotStore, ITemplateStore
     {
         ArgumentNullException.ThrowIfNull(options);
         _options = options.Validate();
+        _gate = StorageGate.For(options.RootPath);
         _paths = new JsonStorePaths(_options.RootPath);
         _fs = options.FileSystem ?? new PhysicalStorageFileSystem();
     }
@@ -139,6 +141,7 @@ public sealed partial class JsonStore : ISnapshotStore, ITemplateStore
             foreach (var entry in index.Records)
             {
                 if (!IsConsistentEntry(entry)) continue;
+                if (IsDeleted(entry.RecordId)) continue;
                 known.Add(entry.RecordId);
                 var inspected = await InspectSnapshotFileAsync(
                     Path.Combine(_paths.Snapshots, SnapshotFileName(entry.RecordId)), entry.RecordId, cancellationToken);
@@ -152,7 +155,7 @@ public sealed partial class JsonStore : ISnapshotStore, ITemplateStore
 
             foreach (var file in _fs.EnumerateFiles(_paths.Snapshots, SnapshotPattern))
             {
-                if (!TryParseSnapshotFileName(Path.GetFileName(file), out var id) || known.Contains(id)) continue;
+                if (!TryParseSnapshotFileName(Path.GetFileName(file), out var id) || known.Contains(id) || IsDeleted(id)) continue;
                 var inspected = await InspectSnapshotFileAsync(file, id, cancellationToken);
                 var record = inspected.Record;
                 summaries.Add(new SnapshotSummary(id,
@@ -186,6 +189,8 @@ public sealed partial class JsonStore : ISnapshotStore, ITemplateStore
             cancellationToken.ThrowIfCancellationRequested();
             if (recordId == Guid.Empty)
                 return Result<SnapshotRecord>.Failure(ErrorCodes.StorageCorrupt, "记录编号为空。");
+            if (IsDeleted(recordId))
+                return Result<SnapshotRecord>.Failure(ErrorCodes.StorageCorrupt, "该记录已删除或删除尚未完成，不能恢复。");
 
             var path = Path.Combine(_paths.Snapshots, SnapshotFileName(recordId));
             var index = await ReadIndexOrRebuildAsync(cancellationToken);

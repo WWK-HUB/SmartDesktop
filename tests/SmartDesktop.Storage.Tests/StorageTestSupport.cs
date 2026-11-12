@@ -42,12 +42,18 @@ internal sealed class FaultyFileSystem(IStorageFileSystem inner) : IStorageFileS
     public Func<string, bool>? ThrowOnWriteWhen { get; init; }
     public Func<string, bool>? ThrowOnReadWhen { get; init; }
     public Func<string, bool>? CorruptAfterWriteWhen { get; init; }
+    public Func<string, bool>? ThrowOnDeleteWhen { get; init; }
+    public Exception WriteFailure { get; init; } = new IOException("模拟磁盘写入失败。");
 
     public void CreateDirectory(string path) => inner.CreateDirectory(path);
     public bool FileExists(string path) => inner.FileExists(path);
     public long GetFileLength(string path) => inner.GetFileLength(path);
     public DateTimeOffset GetLastWriteTimeUtc(string path) => inner.GetLastWriteTimeUtc(path);
-    public void Delete(string path) => inner.Delete(path);
+    public void Delete(string path)
+    {
+        if (ThrowOnDeleteWhen?.Invoke(path) == true) throw new UnauthorizedAccessException("模拟删除只读记录失败。");
+        inner.Delete(path);
+    }
     public IReadOnlyList<string> EnumerateFiles(string directory, string searchPattern) =>
         inner.EnumerateFiles(directory, searchPattern);
 
@@ -58,7 +64,7 @@ internal sealed class FaultyFileSystem(IStorageFileSystem inner) : IStorageFileS
 
     public async Task WriteAtomicAsync(string path, ReadOnlyMemory<byte> content, CancellationToken cancellationToken)
     {
-        if (ThrowOnWriteWhen?.Invoke(path) == true) throw new IOException("模拟磁盘写入失败。");
+        if (ThrowOnWriteWhen?.Invoke(path) == true) throw WriteFailure;
         await inner.WriteAtomicAsync(path, content, cancellationToken);
         if (CorruptAfterWriteWhen?.Invoke(path) == true)
         {

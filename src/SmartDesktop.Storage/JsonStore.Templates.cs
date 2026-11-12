@@ -43,7 +43,12 @@ public sealed partial class JsonStore
             try
             {
                 var isNew = !_fs.FileExists(path);
-                if (!isNew) previous = await _fs.ReadAllBytesAsync(path, _options.MaxTemplateBytes, cancellationToken);
+                if (!isNew)
+                {
+                    previous = await _fs.ReadAllBytesAsync(path, _options.MaxTemplateBytes, cancellationToken);
+                    if ((await ReadTemplateFileAsync(path, template.TemplateId, cancellationToken)).Template is null)
+                        return Result<Unit>.Failure(ErrorCodes.StorageCorrupt, "原模板损坏或版本不支持；未覆盖。");
+                }
                 if (isNew && CountTemplates() >= _options.MaxTemplates)
                     return Result<Unit>.Failure(ErrorCodes.StorageCorrupt, "模板数量已达到上限。");
 
@@ -165,9 +170,10 @@ public sealed partial class JsonStore
         TemplateEnvelope? envelope;
         try
         {
+            CheckJson(bytes);
             envelope = JsonSerializer.Deserialize<TemplateEnvelope>(bytes, StorageJson);
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or InvalidDataException)
         {
             return (null, "模板 JSON 损坏");
         }

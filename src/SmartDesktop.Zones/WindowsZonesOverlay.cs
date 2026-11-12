@@ -1,4 +1,5 @@
 using SmartDesktop.Contracts;
+using System.Windows.Threading;
 
 namespace SmartDesktop.Zones;
 
@@ -8,13 +9,17 @@ namespace SmartDesktop.Zones;
 /// Every precondition is re-checked against the post-execution state, so a stale or partial result
 /// cannot leave a misleading highlight on screen.
 /// </summary>
-public sealed class WindowsZonesOverlay : IZonesOverlay
+public sealed class WindowsZonesOverlay : IZonesOverlay, IZonesStateProvider
 {
     private readonly IZonesWindowFactory _factory;
     private readonly ZonesOverlayOptions _options;
     private readonly object _sync = new();
     private IZonesWindow? _window;
     private bool _disposed;
+    private readonly Dispatcher? _dispatcher;
+    private EffectiveZonesState _effective = new(VisualState.N, null, null, null, null);
+    private DateTimeOffset? _invalidatedAt;
+    private long _generation;
 
     /// <summary>Production composition: real WPF window, disabled until G3 passes.</summary>
     public WindowsZonesOverlay() : this(new WpfZonesWindowFactory(), ZonesOverlayOptions.Disabled)
@@ -30,6 +35,9 @@ public sealed class WindowsZonesOverlay : IZonesOverlay
     {
         _factory = factory ?? throw new ArgumentNullException(nameof(factory));
         _options = options ?? throw new ArgumentNullException(nameof(options));
+        // Construct the production adapter on the application's STA dispatcher. Calls from async
+        // continuations marshal before acquiring _sync, avoiding dispatcher/lock inversion.
+        _dispatcher = factory is WpfZonesWindowFactory ? Dispatcher.CurrentDispatcher : null;
     }
 
     public VisualState State { get; private set; } = VisualState.N;
@@ -37,82 +45,108 @@ public sealed class WindowsZonesOverlay : IZonesOverlay
     public string? LastError { get; private set; }
 
     public Task<Result<VisualState>> ShowZonesAsync(LayoutPlan plan, VerifiedActualState actualState,
+        CancellationToken cancellationToken = default) => OnOwnerAsync(() => ShowCoreAsync(plan, actualState, cancellationToken));
+
+    private Task<Result<VisualState>> ShowCoreAsync(LayoutPlan plan, VerifiedActualState actualState,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         lock (_sync)
         {
-            if (_disposed) return Task.FromResult(Fail("视觉层已释放，保持隐藏。"));
+            if (_disposed) return Task.FromResult(Fail("视觉层已结束，不能再次显示。"));
             if (!_options.Enabled)
             {
                 HideCore();
                 return Task.FromResult(Fail("真实 Zones 尚未启用：需先通过 G3 并显式开启，当前保持 Native。"));
             }
 
-            var invalid = Validate(plan, actualState);
+            var invalid = _invalidatedAt is { } after && actualState.Snapshot.CapturedAt <= after
+                ? "实际状态早于最近一次失效；请先重新扫描与核验。" : Validate(plan, actualState);
             if (invalid is not null)
             {
-                HideCore();
-                return Task.FromResult(Fail(invalid));
+                var hidden = HideCore();
+                return Task.FromResult(Fail(hidden ? invalid : invalid + " 且不能确认旧视觉层已隐藏。"));
             }
 
             try
             {
                 State = VisualState.P;
-                _window ??= _factory.Create();
+                _effective = new(VisualState.P, null, null, null, null);
+                var generation = _generation;
+                if (_window is null)
+                {
+                    _window = _factory.Create();
+                    if (_window is IZonesEnvironmentWindow monitored) monitored.EnvironmentInvalidated += EnvironmentInvalidated;
+                }
                 _window.Show(plan.Zones, actualState.Snapshot.Grid);
+                if (generation != _generation || !_window.IsVisible)
+                {
+                    var hidden = HideCore();
+                    return Task.FromResult(Fail(hidden ? "显示期间环境已变化，保持隐藏。" : "显示期间环境已变化，且不能确认隐藏。"));
+                }
                 State = VisualState.Z;
+                _effective = new(VisualState.Z, ContractJson.Clone(plan), actualState.Snapshot.SnapshotId,
+                    actualState.Snapshot.Fingerprint, null);
                 LastError = null;
                 return Task.FromResult(Result<VisualState>.Success(VisualState.Z, "分区视觉层已显示。"));
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 LastError = ex.Message;
-                HideCore();
+                var hidden = HideCore();
                 State = VisualState.F;
-                return Task.FromResult(Fail("视觉层显示失败，已隐藏：" +
+                return Task.FromResult(Fail((hidden ? "视觉层显示失败，已隐藏：" : "视觉层显示失败，且不能确认隐藏：") +
                     $"{ex.GetType().Name} 0x{ex.HResult:X8} {ex.Message}{FirstFrame(ex)}"));
             }
         }
     }
 
     public Task<Result<VisualState>> HideZonesAsync(CancellationToken cancellationToken = default)
+        => OnOwnerAsync(() => HideCoreAsync(cancellationToken));
+
+    private Task<Result<VisualState>> HideCoreAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         lock (_sync)
         {
-            if (_disposed) return Task.FromResult(Result<VisualState>.Success(VisualState.N, "视觉层已释放。"));
+            if (_disposed) return Task.FromResult(State == VisualState.F
+                ? Fail("视觉层释放失败，不能确认隐藏；可重试释放。")
+                : Result<VisualState>.Success(VisualState.N, "视觉层已释放。"));
 
             if (!HideCore()) return Task.FromResult(Fail("视觉层隐藏和释放均未成功，不能确认已经隐藏。"));
             State = VisualState.N;
+            _effective = _effective with { State = VisualState.N };
             LastError = null;
             return Task.FromResult(Result<VisualState>.Success(VisualState.N, "视觉层已隐藏。"));
         }
     }
 
-    public ValueTask DisposeAsync()
+    public ValueTask DisposeAsync() => new(OnOwnerAsync(() => { DisposeCore(); return Task.FromResult(true); }));
+
+    private void DisposeCore()
     {
         lock (_sync)
         {
-            if (_disposed) return ValueTask.CompletedTask;
+            if (_disposed && _window is null) return;
             _disposed = true;
             HideCore();
             var window = _window;
-            _window = null;
             if (window is not null)
             {
+                Detach(window);
                 try
                 {
                     window.Dispose();
+                    _window = null;
                 }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
                     LastError = ex.Message;
                 }
             }
-            State = VisualState.N;
+            State = _window?.IsVisible == true ? VisualState.F : VisualState.N;
+            _effective = new(State, null, null, null, State == VisualState.F ? ErrorCodes.ZonesUnavailable : null);
         }
-        return ValueTask.CompletedTask;
     }
 
     /// <summary>
@@ -141,6 +175,7 @@ public sealed class WindowsZonesOverlay : IZonesOverlay
                 LastError = disposeException.Message;
                 return false;
             }
+            Detach(window);
             _window = null;
             return true;
         }
@@ -149,9 +184,43 @@ public sealed class WindowsZonesOverlay : IZonesOverlay
     private Result<VisualState> Fail(string message)
     {
         State = VisualState.F;
+        _effective = new(VisualState.F, null, null, null, ErrorCodes.ZonesUnavailable);
         LastError = message;
         return Result<VisualState>.Failure(ErrorCodes.ZonesUnavailable, message);
     }
+
+    public Task<Result<EffectiveZonesState>> GetEffectiveStateAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_sync) return Task.FromResult(Result<EffectiveZonesState>.Success(ContractJson.Clone(_effective)));
+    }
+
+    public Task<Result<VisualState>> InvalidateAsync(ZoneInvalidationReason reason, CancellationToken cancellationToken = default) =>
+        OnOwnerAsync(() =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            lock (_sync)
+            {
+                if (!Enum.IsDefined(reason)) return Task.FromResult(Result<VisualState>.Failure(ExtensionErrors.InvalidData, "失效原因无效。"));
+                return Task.FromResult(InvalidateCore());
+            }
+        });
+
+    private Result<VisualState> InvalidateCore()
+    {
+        _generation++;
+        _invalidatedAt = DateTimeOffset.UtcNow;
+        var hidden = HideCore();
+        State = hidden ? VisualState.N : VisualState.F;
+        _effective = new(State, null, null, null, hidden ? ErrorCodes.PlanStale : ErrorCodes.ZonesUnavailable);
+        return hidden ? Result<VisualState>.Success(VisualState.N, "旧分区已清除；重新显示需要新扫描核验。") : Fail("无法确认视觉层已隐藏。");
+    }
+
+    private void EnvironmentInvalidated() { lock (_sync) { if (!_disposed) InvalidateCore(); } }
+    private void Detach(IZonesWindow window)
+    { if (window is IZonesEnvironmentWindow monitored) monitored.EnvironmentInvalidated -= EnvironmentInvalidated; }
+    private Task<T> OnOwnerAsync<T>(Func<Task<T>> action) => _dispatcher is null || _dispatcher.CheckAccess()
+        ? action() : _dispatcher.InvokeAsync(action).Task.Unwrap();
 
     private static string FirstFrame(Exception ex)
     {

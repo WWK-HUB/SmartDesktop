@@ -126,7 +126,7 @@ internal static class DesktopHostFinder
         return lines;
     }
 
-    private static nint FindIconHost()
+    internal static nint FindIconHost()
     {
         nint found = 0;
         EnumWindows((hwnd, _) =>

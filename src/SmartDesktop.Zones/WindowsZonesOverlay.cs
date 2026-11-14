@@ -37,7 +37,13 @@ public sealed class WindowsZonesOverlay : IZonesOverlay, IZonesStateProvider
         _options = options ?? throw new ArgumentNullException(nameof(options));
         // Construct the production adapter on the application's STA dispatcher. Calls from async
         // continuations marshal before acquiring _sync, avoiding dispatcher/lock inversion.
-        _dispatcher = factory is WpfZonesWindowFactory ? Dispatcher.CurrentDispatcher : null;
+        if (factory is WpfZonesWindowFactory)
+        {
+            var application = System.Windows.Application.Current;
+            if (application is not null && !ReferenceEquals(Dispatcher.CurrentDispatcher, application.Dispatcher))
+                throw new InvalidOperationException("视觉层必须在应用 UI Dispatcher 构造。");
+            _dispatcher = Dispatcher.CurrentDispatcher;
+        }
     }
 
     public VisualState State { get; private set; } = VisualState.N;
@@ -202,6 +208,10 @@ public sealed class WindowsZonesOverlay : IZonesOverlay, IZonesStateProvider
             lock (_sync)
             {
                 if (!Enum.IsDefined(reason)) return Task.FromResult(Result<VisualState>.Failure(ExtensionErrors.InvalidData, "失效原因无效。"));
+                // A failed dispose leaves State=F and a possibly visible window; an unrelated invalidation
+                // must not turn that unproven state into N.
+                if (_disposed && State == VisualState.F)
+                    return Task.FromResult(Fail("视觉层释放失败，不能确认隐藏；请重试释放。"));
                 return Task.FromResult(InvalidateCore());
             }
         });

@@ -116,6 +116,11 @@ public sealed partial class JsonStore : ISnapshotStore, ITemplateStore, ISetting
                 TryDelete(path);
                 throw;
             }
+            catch (StoreDataException ex)
+            {
+                TryDelete(path);
+                return Result<SnapshotRef>.Failure(ex.Code, ex.Message);
+            }
             catch (Exception ex) when (IsStorageFailure(ex))
             {
                 TryDelete(path);
@@ -171,6 +176,10 @@ public sealed partial class JsonStore : ISnapshotStore, ITemplateStore, ISetting
         {
             throw;
         }
+        catch (StoreDataException ex)
+        {
+            return Result<SnapshotSummary[]>.Failure(ex.Code, ex.Message);
+        }
         catch (Exception ex) when (IsStorageFailure(ex))
         {
             return Result<SnapshotSummary[]>.Failure(ErrorCodes.StorageCorrupt, "读取快照目录失败：" + ex.Message);
@@ -209,6 +218,10 @@ public sealed partial class JsonStore : ISnapshotStore, ITemplateStore, ISetting
         catch (OperationCanceledException)
         {
             throw;
+        }
+        catch (StoreDataException ex)
+        {
+            return Result<SnapshotRecord>.Failure(ex.Code, ex.Message);
         }
         catch (Exception ex) when (IsStorageFailure(ex))
         {

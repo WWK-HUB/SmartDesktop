@@ -143,7 +143,26 @@ public sealed class DataRecoveryTests
         json["schemaVersion"] = 999;
         var future = json.ToJsonString();
         await File.WriteAllTextAsync(path, future);
+        Assert.False((await store.InspectBackupAsync(StoredDataKind.Settings)).Data!.CanRestore);
         Assert.Equal(ExtensionErrors.UnsupportedVersion, (await store.RestoreBackupAsync(StoredDataKind.Settings, backup.Checksum, true)).Code);
         Assert.Equal(future, await File.ReadAllTextAsync(path));
+    }
+
+    [Fact]
+    public async Task Mixed_snapshot_versions_are_reported_as_unknown_and_unreadable()
+    {
+        using var dir = new StorageTestDirectory();
+        var store = new JsonStore(dir.Options());
+        var saved = (await store.SaveSnapshotAsync(DemoFixture.Snapshot(), SnapshotKind.Manual)).Data!;
+        var path = Path.Combine(dir.Snapshots, $"snap-{saved.RecordId:N}.json");
+        var json = JsonNode.Parse(await File.ReadAllTextAsync(path))!;
+        json["schemaVersion"] = 999;
+        var otherId = Guid.NewGuid();
+        json["recordId"] = otherId.ToString();
+        await File.WriteAllTextAsync(Path.Combine(dir.Snapshots, $"snap-{otherId:N}.json"), json.ToJsonString());
+        var info = (await store.InspectVersionAsync(StoredDataKind.Snapshot)).Data!;
+        Assert.Equal(-1, info.DetectedVersion);
+        Assert.False(info.CanRead);
+        Assert.Equal(2, info.SupportedVersion);
     }
 }

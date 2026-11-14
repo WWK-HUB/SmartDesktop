@@ -45,12 +45,19 @@ public sealed partial class JsonStore
     public Task<Result<LocalBackupInfo>> InspectBackupAsync(StoredDataKind kind, CancellationToken cancellationToken = default) =>
         GuardedAsync(async () =>
         {
-            var path = DataPath(kind) + ".bak";
-            var bytes = await _fs.ReadAllBytesAsync(path, Limit(kind), cancellationToken);
+            var path = DataPath(kind);
+            var bytes = await _fs.ReadAllBytesAsync(path + ".bak", Limit(kind), cancellationToken);
             var canRestore = true;
             try { await ValidateDocumentAsync(kind, bytes, cancellationToken); }
             catch (Exception ex) when (IsDataFailure(ex)) { canRestore = false; }
-            return new LocalBackupInfo(kind, _fs.GetLastWriteTimeUtc(path), ByteChecksum(bytes), canRestore);
+            // A future current document must never be overwritten by an older backup; report it here so
+            // the UI does not offer a restore that will certainly fail.
+            if (canRestore && _fs.FileExists(path))
+            {
+                try { RequireKnownVersion(await _fs.ReadAllBytesAsync(path, Limit(kind), cancellationToken), kind); }
+                catch (Exception ex) when (IsDataFailure(ex)) { canRestore = false; }
+            }
+            return new LocalBackupInfo(kind, _fs.GetLastWriteTimeUtc(path + ".bak"), ByteChecksum(bytes), canRestore);
         }, ErrorCodes.StorageCorrupt, cancellationToken);
 
     public Task<Result<Unit>> RestoreBackupAsync(StoredDataKind kind, string expectedChecksum, bool explicitlyConfirmed,

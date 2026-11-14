@@ -1,6 +1,6 @@
 # 第二阶段 D 交接：持久化、诊断与 Zones 生命周期
 
-更新日期：2026-11-12。任务顺序 D-04 → D-05 → D-06 → D-07 → D-08，对应 #33～#37；分支 `phase/02-d`。
+更新日期：2026-11-14。任务顺序 D-04 → D-05 → D-06 → D-07 → D-08，对应 #33～#37；分支 `phase/02-d`。
 
 Phase-Base: e3cbc84d282080968a7cb7c94c2ffa3bd2d5fe7f
 
@@ -104,17 +104,27 @@ Phase-Base: e3cbc84d282080968a7cb7c94c2ffa3bd2d5fe7f
 
 使用 SDK 10.0.301，所有存储测试均在独立临时目录、合成数据运行；Windows自动化用自有窗口假件/环境观察值，不执行真实桌面移动。无外发桌面数据。
 
-最终验证执行于2026-11-12，记录在 `artifacts/phase02-verify.log` 和 `artifacts/TestResults/20261112-120547-185/`（不提交个人路径或原始日志）。共284通过、0失败、8跳过；跳过的是既有 G1/G2/G3 和 B-02 实机关卡，不计为通过。
+最终验证执行于2026-11-14（审查修复后复跑），记录在 `artifacts/phase02-verify.log` 和 `artifacts/TestResults/`（不提交个人路径或原始日志）。共286通过、0失败、8跳过；跳过的是既有 G1/G2/G3 和 B-02 实机关卡，不计为通过。
 
 | 验证项 | 结果 |
 |---|---|
 | 锁定依赖、Release全方案构建 | 通过；0警告、0错误 |
-| Storage 自动化（含A-03五类合同语义） | 79通过、0失败 |
+| Storage 自动化（含A-03五类合同语义） | 81通过、0失败 |
 | Windows 自动化（含Zones生命周期与环境租约） | 92通过、0失败、8实机关卡跳过 |
 | 原 Contracts/App/Planning 测试、9个Mock场景 | 分别38/45/30通过；Mock 9/9通过 |
 | scripts/verify.ps1、git diff --check | 通过 |
 | D-06 真实兼容性、真实满盘/断电、安装包替换 | 待安排；不计入自动化通过数 |
 
 故障证据覆盖：只读/满盘/读失败注入；保存与重建后复读损坏及回滚；未知版本保留；临时文件/坏索引重开；删除中断/只读记录/旧请求重放/24实例并发；日志脱敏、轮转与快照保留负例；失效后的旧视觉拒绝、重入事件、100循环订阅释放、释放失败重试。
+
+## 2026-11-14 审查修复
+
+- `InspectBackupAsync` 现在同时检查当前文档版本：当前为未来版本或不可读时返回 `CanRestore=false`，避免 UI 先显示“可恢复”再在恢复时失败。
+- `SaveSnapshotAsync`/`LoadSnapshotAsync`/`ListSnapshotsAsync` 保留 `StoreDataException` 的 `UNSUPPORTED_DATA_VERSION`，不再统一落成 `STORAGE_CORRUPT`/`SNAPSHOT_SAVE_FAILED`（Rebuild 原本已保留）。
+- `InvalidateAsync` 在释放失败（`State=F`、窗口可能仍可见）后拒绝把状态改回 `N`。
+- 生产构造增加校验：存在 WPF `Application` 时必须在它的 UI Dispatcher 构造，避免把调用派发到没有消息循环的 Dispatcher。
+- 覆盖项沿用 `RULES_*` 错误码的原因写入代码注释：Contracts 没有覆盖专用错误码，新增属于 A-03 合同变更，不在本阶段擅自改公共契约。
+- 新增/调整测试：混合快照版本返回 `DetectedVersion=-1` 且不可读；200 条历史删除后重建一致；释放失败后 Invalidate 不改回 N；当前文件为未来版本时备份 `CanRestore=false`。
+- 复跑结果：Storage 81、Windows 92（+8 跳过）、Contracts 38、App 45、Planning 30，共 **286 通过 / 0 失败 / 8 跳过**；Release 0 警告 0 错误；`scripts/verify.ps1` PASS。
 
 剩余集成：A-07设置界面、B-07诊断调用、A-10单实例/退出编排、A-11完整接线按后续阶段执行。审查角色B；没有代填成员审查结论，没有把实机待执行写成通过。

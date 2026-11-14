@@ -91,6 +91,8 @@ public sealed class ZonesLifecycleTests
         await overlay.DisposeAsync();
         Assert.Equal(VisualState.F, (await overlay.GetEffectiveStateAsync()).Data!.State);
         Assert.True(factory.Window.IsVisible);
+        Assert.False((await overlay.InvalidateAsync(ZoneInvalidationReason.EnvironmentChanged)).Ok);
+        Assert.Equal(VisualState.F, (await overlay.GetEffectiveStateAsync()).Data!.State);
         Assert.False((await overlay.HideZonesAsync()).Ok);
         factory.Window.HideFailure = null;
         factory.Window.DisposeFailure = null;

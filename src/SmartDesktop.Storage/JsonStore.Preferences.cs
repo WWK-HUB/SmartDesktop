@@ -18,6 +18,8 @@ public sealed partial class JsonStore
     public Task<Result<Unit>> SaveSettingsAsync(AppSettings settings, CancellationToken cancellationToken = default) =>
         SavePreferenceAsync(settings, StoredDataKind.Settings, PreferenceGuard.Validate, ExtensionErrors.SettingsSaveFailed, cancellationToken);
 
+    // Overrides intentionally reuse the frozen RULES_* codes: Contracts has no override-specific error
+    // code (A-03 boundary), and adding one is a contract change for A. UI may distinguish by operation.
     public Task<Result<UserRuleSet>> LoadRulesAsync(CancellationToken cancellationToken = default) =>
         LoadPreferenceAsync(StoredDataKind.Rules, new UserRuleSet(1, []), PreferenceGuard.Validate, cancellationToken);
 

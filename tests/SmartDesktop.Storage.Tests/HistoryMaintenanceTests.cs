@@ -122,4 +122,21 @@ public sealed class HistoryMaintenanceTests
         Assert.True((await store.DeleteSnapshotAsync(Request(saved))).Ok);
         Assert.Empty(Directory.GetFiles(dir.Snapshots));
     }
+
+    [Fact]
+    public async Task Large_history_delete_and_rebuild_remain_consistent()
+    {
+        using var dir = new StorageTestDirectory();
+        var store = new JsonStore(dir.Options());
+        var refs = new List<SnapshotRef>();
+        for (var i = 0; i < 200; i++)
+            refs.Add((await store.SaveSnapshotAsync(DemoFixture.Snapshot(), SnapshotKind.Manual)).Data!);
+        foreach (var reference in refs.Where((_, index) => index % 2 == 0))
+            Assert.True((await store.DeleteSnapshotAsync(
+                new(Guid.NewGuid(), reference.RecordId, reference.Checksum, true))).Ok);
+        var rebuilt = await store.RebuildSnapshotIndexAsync(true);
+        Assert.True(rebuilt.Ok, rebuilt.Message);
+        Assert.Equal(100, rebuilt.Data!.VerifiedRecords);
+        Assert.Equal(100, (await store.ListSnapshotsAsync()).Data!.Length);
+    }
 }

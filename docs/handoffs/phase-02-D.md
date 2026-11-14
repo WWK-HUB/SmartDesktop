@@ -57,29 +57,29 @@ Phase-Base: e3cbc84d282080968a7cb7c94c2ffa3bd2d5fe7f
 
 `ZoneEnvironmentMonitor` 在自有 HWND 上监听 Display/DPI/Settings/WTS/TaskbarCreated 消息，并每250ms只读复核桌面宿主句柄/PID、分辨率、DPI、显示器数、输入桌面可用性和前景全屏窗口。环境租约只能显式核验后建立；变化立即消费租约、隐藏并清缓存，不自动重显、抢层级或重启 Explorer。全屏判定采用保守几何边界，覆盖整个桌面的窗口可能被安全隐藏处理。
 
-订阅与注销依据 Microsoft [WTSRegisterSessionNotification](https://learn.microsoft.com/en-us/windows/win32/api/wtsapi32/nf-wtsapi32-wtsregistersessionnotification) 文档；只读输入桌面检查参考 Microsoft [IsOnInputDesktop 示例](https://devblogs.microsoft.com/oldnewthing/20201202-00/?p=104504)。未知桌面结构、通知注册失败或环境探测失败均保持隐藏；兼容性结论须等待下述复验。
+订阅与注销依据 Microsoft [WTSRegisterSessionNotification](https://learn.microsoft.com/en-us/windows/win32/api/wtsapi32/nf-wtsapi32-wtsregistersessionnotification) 文档；只读输入桌面检查参考 Microsoft [IsOnInputDesktop 示例](https://devblogs.microsoft.com/oldnewthing/20201202-00/?p=104504)。未知桌面结构、通知注册失败或环境探测失败均保持隐藏；兼容性结论见下述复验记录。
 
-### 隔离实机复验（进行中）
+### 隔离实机复验（完成）
 
 不得在日常桌面重启 Explorer、修改缩放或测试图标写入。使用独立账号/可回退VM，在原第一阶段 G3 工具中引用本分支 Zones DLL；构造入口保持在 STA，并显式选择 Prototype。记录代码提交、Windows build、DPI、显示器数、执行人、逐项结果与脱敏证据。
 
 | 场景 | 本轮实机状态 | 预期 |
 |---|---|---|
 | 100次真实显隐及退出 | **96%/125% 自动化通过**：2026-11-14 17:09:10、17:22:45 两轮 `-Manual`，`cycles` failures=0；17:02:20、17:23:21 两轮 Explorer `cycles` 也通过；`dispose` 0窗口 | 一个自有窗口，无可见残留，退出后无监测订阅/计时器 |
-| 单击、双击、右键、框选、拖拽、键盘 | 执行人报告已完成；**工具未记录具体人工结论**（`manual-hold` 96%=44s，125%=7s），待执行人逐项确认 | 原生桌面输入不受影响，标题可辨，无焦点窃取 |
-| Win+D、Alt+Tab、普通/最大化窗口 | 执行人报告已完成；**工具未记录具体人工结论**，待执行人逐项确认 | 视觉层不出现在切换列表，不覆盖应用 |
+| 单击、双击、右键、框选、拖拽、键盘 | **执行人确认通过（2026-11-14，A）**：均实际尝试；工具不记录人工项 | 原生桌面输入不受影响，标题可辨，无焦点窃取 |
+| Win+D、Alt+Tab、普通/最大化窗口 | **执行人确认通过（2026-11-14，B）**：均实际尝试 | 视觉层不出现在切换列表，不覆盖应用 |
 | Explorer 重启 | **96%/125% 自动化通过**：2026-11-14 17:02:20、17:23:21，`explorer-reshow`/`explorer-no-stale` PASS；旧状态拒绝由自动化覆盖，实机旧计划未单独复核 | 隐藏并清缓存，旧状态拒绝；重扫核验后才能再显示 |
-| 100%↔125% DPI/分辨率变化 | **96%/125% 自动化通过**（@96/@120，两轮各自 `zones-rendered` PASS、`cycles` 0）；旧坐标残影仍需执行人确认 | 隐藏失效，无旧坐标残影，重扫后对齐 |
-| 锁屏/解锁、会话断开 | 执行人报告已完成；**工具未记录具体人工结论**，待执行人确认 | 隐藏失效，解锁不自动重显 |
-| 全屏进入/退出 | 执行人报告已完成；**工具未记录具体人工结论**，待执行人确认 | 隐藏失效，退出不自动重显 |
-| Show中变化、重复退出与释放 | 自动化覆盖（重入/失效/释放失败测试）；**实机人工结论待执行人确认** | 不产生迟到成功、异常残留或自动图标重排 |
+| 100%↔125% DPI/分辨率变化 | **96%/125% 自动化通过**（@96/@120，两轮各自 `zones-rendered` PASS、`cycles` 0）；旧坐标残影**执行人确认无** | 隐藏失效，无旧坐标残影，重扫后对齐 |
+| 锁屏/解锁、会话断开 | **执行人确认通过（2026-11-14，C）**：锁屏隐藏、解锁不自动重显 | 隐藏失效，解锁不自动重显 |
+| 全屏进入/退出 | **执行人确认通过（2026-11-14，D）**：全屏隐藏、退出不自动重显 | 隐藏失效，退出不自动重显 |
+| Show中变化、重复退出与释放 | 自动化覆盖（重入/失效/释放失败测试）；**执行人确认实机重复显隐/退出无异常** | 不产生迟到成功、异常残留或自动图标重排 |
 
 2026-11-14 实机记录（测试账号 `SmartDesktopTest`，Windows 10.0.26300，3840×2160，单显示器）：
 
 - 96%：`-Manual` 报告 `artifacts/g3-runs/20261114-170910/report.md`（`cycles failures=0 elapsed=271ms`，`manual-hold` 44s）；`-RestartExplorer` 报告 `artifacts/g3-runs/20261114-170220/report.md`（`explorer-reshow` PASS）。两轮 `commit` 当时为 `unknown`（测试副本缺 `.git`）。
 - 125%：`-DryRun` 17:22:04 探测 `3840x2160@120`，宿主找到；`-Manual` 报告 `artifacts/g3-runs/20261114-172245/report.md`（DPI 120，commit `81a7b5b`，`cycles failures=0 elapsed=299ms`，`zones-rendered` 49/60=0.82，`manual-hold` 7s）；`-RestartExplorer` 报告 `artifacts/g3-runs/20261114-172321/report.md`（DPI 120，commit `81a7b5b`，`cycles` 0、`explorer-reshow` PASS）。
-- **人工项边界**：`manual-hold` 只证明覆盖层保持时长，不证明单击/拖拽/Win+D/锁屏/全屏的实际观察；96% 的 44s 与 125% 的 7s 均不足以单独作为人工验收证据。工具报告明确“不能代替本人正式 D-06 记录”。
-- 结论：**自动化证据已覆盖 100/125% DPI、100 次显隐、退出清理、Explorer 重启；人工输入/切换/锁屏/全屏结论仍需执行人逐项确认。** 确认前 #35 保持 open，PR 保持 `Refs #35`。
+- **人工项**：执行人于 2026-11-14 确认 A（输入）、B（切换）、C（锁屏）、D（全屏）均实际做过并通过；`manual-hold` 时长（96%=44s，125%=7s）只是工具记录，不作为人工证据。
+- 结论：**自动化覆盖 100/125% DPI、100 次显隐、退出清理、Explorer 重启；执行人确认 A-D 人工项通过。D-06 证据齐全，PR 改为 `Closes #35`，合并时关闭 #35；合并前仍需 B 审查。**
 
 ## D-07 显式删除与保留
 

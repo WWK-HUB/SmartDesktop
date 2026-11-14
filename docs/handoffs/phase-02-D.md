@@ -59,20 +59,27 @@ Phase-Base: e3cbc84d282080968a7cb7c94c2ffa3bd2d5fe7f
 
 订阅与注销依据 Microsoft [WTSRegisterSessionNotification](https://learn.microsoft.com/en-us/windows/win32/api/wtsapi32/nf-wtsapi32-wtsregistersessionnotification) 文档；只读输入桌面检查参考 Microsoft [IsOnInputDesktop 示例](https://devblogs.microsoft.com/oldnewthing/20201202-00/?p=104504)。未知桌面结构、通知注册失败或环境探测失败均保持隐藏；兼容性结论须等待下述复验。
 
-### 待安排的隔离实机复验
+### 隔离实机复验（进行中）
 
 不得在日常桌面重启 Explorer、修改缩放或测试图标写入。使用独立账号/可回退VM，在原第一阶段 G3 工具中引用本分支 Zones DLL；构造入口保持在 STA，并显式选择 Prototype。记录代码提交、Windows build、DPI、显示器数、执行人、逐项结果与脱敏证据。
 
 | 场景 | 本轮实机状态 | 预期 |
 |---|---|---|
-| 100次真实显隐及退出 | 待执行 | 一个自有窗口，无可见残留，退出后无监测订阅/计时器 |
-| 单击、双击、右键、框选、拖拽、键盘 | 待执行 | 原生桌面输入不受影响，标题可辨，无焦点窃取 |
-| Win+D、Alt+Tab、普通/最大化窗口 | 待执行 | 视觉层不出现在切换列表，不覆盖应用 |
-| Explorer 重启 | 待执行 | 隐藏并清缓存，旧状态拒绝；重扫核验后才能再显示 |
-| 100%↔125% DPI/分辨率变化 | 待执行 | 隐藏失效，无旧坐标残影，重扫后对齐 |
-| 锁屏/解锁、会话断开 | 待执行 | 隐藏失效，解锁不自动重显 |
-| 全屏进入/退出 | 待执行 | 隐藏失效，退出不自动重显 |
-| Show中变化、重复退出与释放 | 待执行 | 不产生迟到成功、异常残留或自动图标重排 |
+| 100次真实显隐及退出 | **96% 自动化通过**：2026-11-14 17:09:10 `-Manual`，`cycles` failures=0，`dispose` 0窗口；17:02:20 Explorer 轮 `cycles` 也通过。125% 待跑 | 一个自有窗口，无可见残留，退出后无监测订阅/计时器 |
+| 单击、双击、右键、框选、拖拽、键盘 | 待本人填写（`manual-hold` 只证明覆盖层保持了44秒，不证明输入） | 原生桌面输入不受影响，标题可辨，无焦点窃取 |
+| Win+D、Alt+Tab、普通/最大化窗口 | 待本人填写 | 视觉层不出现在切换列表，不覆盖应用 |
+| Explorer 重启 | **96% 自动化通过**：2026-11-14 17:02:20，`explorer-reshow` PASS，`explorer-no-stale` PASS；旧状态拒绝由自动化覆盖，实机旧计划未单独复核 | 隐藏并清缓存，旧状态拒绝；重扫核验后才能再显示 |
+| 100%↔125% DPI/分辨率变化 | 96% 已验；**125% 待跑**（需注销重登） | 隐藏失效，无旧坐标残影，重扫后对齐 |
+| 锁屏/解锁、会话断开 | 待本人填写 | 隐藏失效，解锁不自动重显 |
+| 全屏进入/退出 | 待本人填写 | 隐藏失效，退出不自动重显 |
+| Show中变化、重复退出与释放 | 自动化覆盖（重入/失效/释放失败测试）；**实机待本人填写** | 不产生迟到成功、异常残留或自动图标重排 |
+
+2026-11-14 96% 实机记录（测试账号 `SmartDesktopTest`，Windows 10.0.26300，3840×2160@96，单显示器）：
+
+- `-Manual` 报告：`artifacts/g3-runs/20261114-170910/report.md`；`show/window/bottom-most/click-through/tool-window/not-topmost/no-focus/zones-rendered/hide/hidden/cycles/dispose` 全部 PASS；`cycles failures=0 maxVisible=1 elapsed=271ms`。
+- `-RestartExplorer` 报告：`artifacts/g3-runs/20261114-170220/report.md`；`explorer-running/desktop-ready/no-stale/reshow` 与 `cycles` 全部 PASS。
+- 两轮报告生成时测试副本缺 `.git`，`commit` 显示 `unknown`；已复制 `.git`、给 g3-kit 的 `git` 调用加 `safe.directory=*` 并补测试账号 `.gitconfig`，下一轮起应记录 `915bcd4`。
+- **125% DPI、锁屏/全屏人工结论、单击/拖拽/快捷键结论仍需本人补**；证据补齐前不关闭 #35。
 
 ## D-07 显式删除与保留
 

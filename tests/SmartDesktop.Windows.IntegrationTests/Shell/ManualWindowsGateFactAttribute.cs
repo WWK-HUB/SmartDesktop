@@ -18,3 +18,29 @@ public sealed class ManualWindowsGateFactAttribute : FactAttribute
         }
     }
 }
+
+/// <summary>
+/// 会真实移动桌面图标的手动关卡（G2）。除了手动关卡开关，还必须显式设置
+/// SMARTDESKTOP_G2_ALLOW_REAL_WRITE=1，且只能在已授权的独立测试账号或可回退 VM 里运行；
+/// 日常桌面绝不应满足这个条件。
+/// </summary>
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class ManualWindowsWriteFactAttribute : FactAttribute
+{
+    public const string RealWriteEnvironmentVariable = "SMARTDESKTOP_G2_ALLOW_REAL_WRITE";
+
+    public ManualWindowsWriteFactAttribute()
+    {
+        if (Environment.GetEnvironmentVariable(ManualWindowsGateFactAttribute.EnvironmentVariable) != "1")
+        {
+            Skip = $"手动 Windows 关卡：设置 {ManualWindowsGateFactAttribute.EnvironmentVariable}=1 后运行（默认 Skip）。";
+            return;
+        }
+
+        if (Environment.GetEnvironmentVariable(RealWriteEnvironmentVariable) != "1")
+        {
+            Skip = $"G2 会真实移动桌面图标：必须同时设置 {RealWriteEnvironmentVariable}=1，" +
+                   "且只能在授权的独立测试账号或可回退 VM 中运行。";
+        }
+    }
+}

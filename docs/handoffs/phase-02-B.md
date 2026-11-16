@@ -140,8 +140,47 @@ dotnet test tests/SmartDesktop.Windows.IntegrationTests -c Debug   # 104 通过 
 2. 人工验证 HRESULT 失败/部分移动/图标中途增删的场景（G2-06 相关）；
 3. D 审查后进入 B-06。
 
+## B-06（#29）跨应用会话恢复与身份/环境边界
+
+### 实现
+
+恢复时的环境比较不再用整份 `Grid` 的校验和，而是只看**稳定显示参数**：
+
+- 比较：显示器数、像素宽高、DPI、格距、origin、自动排列、图标可见；
+- **忽略** `ShellSessionId`：Explorer 重启/应用重开后它必然变化，不应因此拒绝恢复（设计稿 2.4.3：允许恢复，重新枚举按解析名对应）；
+- 分辨率/DPI/显示器数任一变化 → `RESTORE_CONFLICT`，不猜测、不自动重映射。
+
+身份侧：历史快照里的 `itemId` 可能来自旧会话，**一律不作为凭据**；只按 `persistentKey` 唯一匹配，
+生成的新计划全部使用当前会话的 `itemId`。路径变化/重名/多身份 → `RESTORE_IDENTITY_MISMATCH`；
+历史目标格点被新图标占用 → 计划冲突，`RESTORE_CONFLICT`。
+
+### 测试
+
+`tests/.../Shell/CrossSessionRestoreTests.cs`（6 项）：
+
+| 场景 | 期望 |
+|---|---|
+| 旧会话快照（itemId 全旧、SessionId 不同，显示参数一致） | 恢复预览成功，计划只用当前 itemId |
+| DPI 变化 | `RESTORE_CONFLICT` |
+| 分辨率变化 | `RESTORE_CONFLICT` |
+| 身份（persistentKey）变化 | `RESTORE_IDENTITY_MISMATCH` |
+| 历史格点被新图标占用 | `RESTORE_CONFLICT` |
+| 多显示器（不支持环境） | `RESTORE_CONFLICT` |
+
+```powershell
+dotnet test tests/SmartDesktop.Windows.IntegrationTests -c Debug   # 110 通过 / 11 跳过
+```
+
+### 未完成（B-06 收尾）
+
+1. 真实跨会话证据：关闭重开应用后从历史快照恢复；重启 Explorer 后再恢复；记录支持/拒绝边界；
+2. 历史快照里旧 `itemId` 不参与匹配的实机确认；
+3. D 审查；阶段 PR 合并前补齐 G2-01～06 证据。
+
 ## 下一步
 
-- B-06（#29）：跨会话恢复与身份/环境边界（应用重启、Explorer 会话变化、不同显示参数的支持/拒绝边界）。
+- 第 2 阶段 B 的四张卡代码完成，剩余全部是隔离环境的 G2 证据与 D 审查；
+- 之后进入第 3 阶段 B-07（串行 STA、超时诊断、未知写入解锁条件）。
+
 
 

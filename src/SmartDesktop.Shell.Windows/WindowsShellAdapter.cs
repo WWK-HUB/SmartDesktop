@@ -624,12 +624,12 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
                 "快照没有图标，无法恢复。"));
         }
 
-        // 显示环境或 Shell 会话一变，快照里的格点就不能可靠映射到当前桌面。
-        if (!string.Equals(ContractJson.Checksum(target.Snapshot.Grid), ContractJson.Checksum(current.Grid),
-                StringComparison.Ordinal))
+        // 跨会话恢复：Explorer 重启后 ShellSessionId 必然变化，不能因此拒绝；
+        // 但显示器数、分辨率、DPI、格距、视图标志这些「显示参数」变化时必须拒绝自动恢复。
+        if (!SameDisplayEnvironment(target.Snapshot.Grid, current.Grid))
         {
             return Task.FromResult(Result<RestorePreview>.Failure(ErrorCodes.RestoreConflict,
-                "显示环境或 Shell 会话与快照不一致，拒绝自动恢复。"));
+                "显示环境（分辨率/DPI/格距/显示器）与快照不一致，拒绝自动恢复；请重新扫描并重新规划。"));
         }
 
         var cells = new Dictionary<string, Cell>(StringComparer.Ordinal);
@@ -707,6 +707,28 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
         {
             _writeGate.Release();
         }
+    }
+
+    /// <summary>
+    /// 恢复时的环境边界：只比较稳定显示参数，忽略 Shell 会话标识（Explorer 重启后它会变）。
+    /// 分辨率/DPI/格距/显示器数任一变化都视为不可可靠映射。
+    /// </summary>
+    private static bool SameDisplayEnvironment(DesktopGrid left, DesktopGrid right)
+    {
+        var a = left.Display;
+        var b = right.Display;
+        return left.Columns == right.Columns
+               && left.Rows == right.Rows
+               && left.SpacingX == right.SpacingX
+               && left.SpacingY == right.SpacingY
+               && Equals(left.Origin, right.Origin)
+               && a.MonitorCount == b.MonitorCount
+               && a.WidthPixels == b.WidthPixels
+               && a.HeightPixels == b.HeightPixels
+               && a.DpiX == b.DpiX
+               && a.DpiY == b.DpiY
+               && a.AutoArrange == b.AutoArrange
+               && a.IconsVisible == b.IconsVisible;
     }
 
     public async ValueTask DisposeAsync()

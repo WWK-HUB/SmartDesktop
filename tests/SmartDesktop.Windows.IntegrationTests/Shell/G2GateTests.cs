@@ -66,6 +66,102 @@ public sealed class G2GateTests(ITestOutputHelper output)
 
     [ManualWindowsWriteFact]
     [Trait("Category", "ManualWindowsGate")]
+    public async Task G2_06_batch_move_readback_and_restore()
+    {
+        const int batchSize = 5;
+        var store = new TempFileSnapshotStore();
+        await using var adapter = new WindowsShellAdapter(store);
+
+        var scan = await adapter.ScanDesktopAsync();
+        Assert.True(scan.Ok, $"{scan.Code}: {scan.Message}");
+        var before = scan.Data!;
+        var movables = before.Items
+            .Where(item => item.Movable && item.CurrentCell is not null &&
+                           item.Kind is ItemKind.Shortcut or ItemKind.File or ItemKind.Folder)
+            .Take(batchSize)
+            .ToArray();
+        Assert.True(movables.Length >= 2, "批量关卡至少需要 2 个可移动图标。");
+
+        var free = FreeCells(before, movables.Length);
+        var assignment = movables.Select((item, index) => (item.ItemId, Cell: free[index]))
+            .ToDictionary(pair => pair.ItemId, pair => pair.Cell, StringComparer.Ordinal);
+        var targets = before.Items
+            .Select(item => new TargetCell(item.ItemId,
+                assignment.TryGetValue(item.ItemId, out var cell) ? cell : item.CurrentCell!))
+            .ToArray();
+        var plan = ContractJson.Seal(new LayoutPlan(Guid.NewGuid(), before.SnapshotId, before.Fingerprint,
+            LayoutMode.Native, targets, [], PlanStatus.Valid, [], [], string.Empty, []));
+
+        var snapshot = await store.SaveSnapshotAsync(before, SnapshotKind.PreArrange);
+        Assert.True(snapshot.Ok, snapshot.Message);
+        var approval = new Approval(Guid.NewGuid(), ApprovalAction.Arrange, plan.PlanId, before.SnapshotId,
+            plan.Digest, DateTimeOffset.UtcNow, false);
+
+        var executed = await adapter.ExecutePlanAsync(plan, before, snapshot.Data!, approval);
+        Assert.True(executed.Ok, $"{executed.Code}: {executed.Message}");
+        Assert.Equal(ExecutionStatus.Ok, executed.Data!.Status);
+
+        var movedResults = executed.Data.ItemResults.Where(item => assignment.ContainsKey(item.ItemId)).ToArray();
+        Assert.All(movedResults, item =>
+        {
+            Assert.Equal(assignment[item.ItemId], item.TargetCell);
+            Assert.Equal(item.TargetCell, item.ActualCell);
+        });
+        output.WriteLine($"批量规模={movedResults.Length}");
+        foreach (var item in movedResults)
+        {
+            output.WriteLine($"  {item.ItemId} → 目标 {Format(item.TargetCell)}，回读 {Format(item.ActualCell)}");
+        }
+
+        // 恢复回原位，保持桌面干净。
+        var rescan = await adapter.ScanDesktopAsync();
+        var current = rescan.Data!;
+        var restoreTargets = current.Items
+            .Select(item =>
+            {
+                var original = before.Items.First(candidate => candidate.ItemId == item.ItemId);
+                return new TargetCell(item.ItemId, original.CurrentCell!);
+            })
+            .ToArray();
+        var restorePlan = ContractJson.Seal(new LayoutPlan(Guid.NewGuid(), current.SnapshotId, current.Fingerprint,
+            LayoutMode.Native, restoreTargets, [], PlanStatus.Valid, [], [], string.Empty, []));
+        var restoreSnapshot = await store.SaveSnapshotAsync(current, SnapshotKind.PreArrange);
+        var restoreApproval = new Approval(Guid.NewGuid(), ApprovalAction.Arrange, restorePlan.PlanId,
+            current.SnapshotId, restorePlan.Digest, DateTimeOffset.UtcNow, false);
+        var restored = await adapter.ExecutePlanAsync(restorePlan, current, restoreSnapshot.Data!, restoreApproval);
+        Assert.True(restored.Ok, $"{restored.Code}: {restored.Message}");
+        Assert.Equal(ExecutionStatus.Ok, restored.Data!.Status);
+        output.WriteLine("已恢复原位。");
+    }
+
+    private static List<Cell> FreeCells(DesktopSnapshot snapshot, int count)
+    {
+        var used = snapshot.Items.Where(item => item.CurrentCell is not null)
+            .Select(item => item.CurrentCell!)
+            .ToHashSet();
+        var free = new List<Cell>(count);
+        for (var row = 0; row < snapshot.Grid.Rows && free.Count < count; row++)
+        {
+            for (var col = 0; col < snapshot.Grid.Columns && free.Count < count; col++)
+            {
+                var cell = new Cell(col, row);
+                if (!used.Contains(cell))
+                {
+                    free.Add(cell);
+                }
+            }
+        }
+
+        if (free.Count < count)
+        {
+            throw new InvalidOperationException("桌面空格不足以做批量关卡。");
+        }
+
+        return free;
+    }
+
+    [ManualWindowsWriteFact]
+    [Trait("Category", "ManualWindowsGate")]
     public async Task G2_05_restore_preview_and_restore_round_trip()
     {
         var store = new TempFileSnapshotStore();

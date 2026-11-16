@@ -439,6 +439,16 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
 
         if (!outcome.Sent)
         {
+            if (outcome.Status == ExecutionStatus.Ok)
+            {
+                // 计划里全部图标已经在目标格点：没有写入，但这是一次成功的执行报告。
+                var noop = new ExecutionResult(plan.PlanId, ExecutionStatus.Ok,
+                    outcome.Items.Select(item => new ItemExecutionResult(item.ItemId, item.TargetCell,
+                        item.ActualCell, item.Status, item.ErrorCode)).ToArray(),
+                    Guid.NewGuid().ToString("N"), null);
+                return Result<ExecutionResult>.Success(noop, outcome.FailureMessage ?? "没有需要移动的图标。");
+            }
+
             return Result<ExecutionResult>.Failure(outcome.FailureCode ?? ErrorCodes.ShellWriteFailed,
                 outcome.FailureMessage ?? "没有发出写入调用。");
         }

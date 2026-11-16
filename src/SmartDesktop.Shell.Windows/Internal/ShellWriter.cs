@@ -23,15 +23,15 @@ internal sealed record ShellWriteOutcome(
     string? FailureCode,
     string? FailureMessage);
 
-/// <summary>受控写入：只做「调用一次批量 API + 逐项回读」，不负责审批/快照/环境校验。</summary>
+/// <summary>受控写入：只做「批量 API + 逐项回读」，不负责审批/快照/环境校验。</summary>
 internal interface IShellWriter
 {
     ShellWriteOutcome Write(LayoutPlan plan, DesktopSnapshot source);
 }
 
 /// <summary>
-/// 真实写入实现：对桌面视图调用一次 IFolderView::SelectAndPositionItems，
-/// 然后逐项用 GetItemPosition 回读并与目标格点比较（按半格容差判定）。
+/// 真实写入实现：按 32 项一批调用 IFolderView::SelectAndPositionItems（批间失败隔离），
+/// 每批之后逐项 GetItemPosition 回读，按半格容差判定；未变化项跳过但仍逐项报告。
 /// </summary>
 internal sealed class ComShellWriter : IShellWriter
 {
@@ -40,31 +40,34 @@ internal sealed class ComShellWriter : IShellWriter
 
     public ShellWriteOutcome Write(LayoutPlan plan, DesktopSnapshot source)
     {
-        var view = OpenDesktopView();
-        var (folder, desktopPidl) = OpenFolder(view);
-        Dictionary<string, IntPtr> pidls;
+        IFolderView? view = null;
+        IShellFolder? folder = null;
+        IntPtr desktopPidl = IntPtr.Zero;
+        Dictionary<string, IntPtr>? pidls = null;
         try
         {
+            view = OpenDesktopView();
+            (folder, desktopPidl) = OpenFolder(view);
             pidls = EnumerateChildPidls(folder, desktopPidl);
-        }
-        catch
-        {
-            Marshal.FreeCoTaskMem(desktopPidl);
-            throw;
-        }
-
-        try
-        {
             return WriteCore(view, source, plan, pidls);
         }
         finally
         {
-            foreach (var pidl in pidls.Values)
+            if (pidls is not null)
             {
-                Marshal.FreeCoTaskMem(pidl);
+                foreach (var pidl in pidls.Values)
+                {
+                    Marshal.FreeCoTaskMem(pidl);
+                }
             }
 
-            Marshal.FreeCoTaskMem(desktopPidl);
+            if (desktopPidl != IntPtr.Zero)
+            {
+                Marshal.FreeCoTaskMem(desktopPidl);
+            }
+
+            Release(folder);
+            Release(view);
         }
     }
 
@@ -72,85 +75,79 @@ internal sealed class ComShellWriter : IShellWriter
         Dictionary<string, IntPtr> pidls)
     {
         var grid = source.Grid;
-        var moving = plan.TargetCells
-            .Select(target => new
-            {
-                Target = target,
-                Source = source.Items.FirstOrDefault(item => item.ItemId == target.ItemId)
-            })
-            .Where(pair => pair.Source is not null && pair.Source.CurrentCell != pair.Target.Cell)
-            .ToArray();
+        var writePlan = ShellWritePlan.Create(plan, source, pidls);
+        var results = new List<ShellWriteItemResult>(writePlan.Prefilled);
 
-        if (moving.Length == 0)
+        if (writePlan.Moving.Count == 0)
         {
-            return new ShellWriteOutcome(false, ExecutionStatus.Ok, [], null, "没有需要移动的图标。");
-        }
-
-        var missing = new List<ShellWriteItemResult>();
-        var pending = new List<(string ItemId, Cell Cell, IntPtr Pidl)>();
-        foreach (var pair in moving)
-        {
-            var key = pair.Source!.PersistentKey;
-            if (string.IsNullOrEmpty(key) || !pidls.TryGetValue(key, out var pidl) || pidl == IntPtr.Zero)
-            {
-                missing.Add(new ShellWriteItemResult(pair.Target.ItemId, pair.Target.Cell, null,
-                    ExecutionStatus.Failed, ErrorCodes.ShellWriteFailed));
-                continue;
-            }
-
-            pending.Add((pair.Target.ItemId, pair.Target.Cell, pidl));
-        }
-
-        if (pending.Count == 0)
-        {
-            return new ShellWriteOutcome(false, ExecutionStatus.Failed, missing.ToArray(),
-                ErrorCodes.ShellWriteFailed, "目标图标在桌面上找不到，未发出任何写入。");
+            var status = writePlan.HasMissing ? ExecutionStatus.Failed : ExecutionStatus.Ok;
+            var ordered = ShellWritePlan.Order(plan, results);
+            return new ShellWriteOutcome(false, status, ordered,
+                status == ExecutionStatus.Failed ? ErrorCodes.ShellWriteFailed : null,
+                status == ExecutionStatus.Failed ? "目标图标在桌面上找不到，未发出任何写入。" : "没有需要移动的图标。");
         }
 
         var pointSize = Marshal.SizeOf<NativePoint>();
-        var pidlArray = Marshal.AllocHGlobal(IntPtr.Size * pending.Count);
-        var pointArray = Marshal.AllocHGlobal(pointSize * pending.Count);
-        try
+        var aborted = false;
+        foreach (var batch in ShellWritePlan.Chunk(writePlan.Moving))
         {
-            for (var index = 0; index < pending.Count; index++)
+            if (aborted)
             {
-                Marshal.WriteIntPtr(pidlArray, index * IntPtr.Size, pending[index].Pidl);
-                var point = TargetPixel(grid, pending[index].Cell);
-                Marshal.StructureToPtr(point, pointArray + index * pointSize, false);
+                // 前一批失败：不再尝试后续批次，剩余项如实报告为未执行。
+                foreach (var item in batch)
+                {
+                    results.Add(new ShellWriteItemResult(item.ItemId, item.Target, null, ExecutionStatus.Failed,
+                        ErrorCodes.ShellWriteFailed));
+                }
+
+                continue;
             }
 
-            var hr = view.SelectAndPositionItems((uint)pending.Count, pidlArray, pointArray, SvsiPositionItem);
-            var results = pending.Select(item => Readback(view, grid, item.ItemId, item.Cell, item.Pidl)).ToArray();
-            var all = missing.Concat(results).ToArray();
-
-            if (hr != SOk)
+            var pidlArray = Marshal.AllocHGlobal(IntPtr.Size * batch.Length);
+            var pointArray = Marshal.AllocHGlobal(pointSize * batch.Length);
+            try
             {
-                // 调用已发出但返回失败：桌面可能已经变了，逐项回读决定 partial/failed。
-                var moved = results.Count(item => item.Status == ExecutionStatus.Ok);
-                return new ShellWriteOutcome(true,
-                    moved > 0 ? ExecutionStatus.Partial : ExecutionStatus.Failed,
-                    all, ErrorCodes.ShellWriteFailed, $"SelectAndPositionItems 返回 0x{hr:X8}。");
-            }
+                for (var index = 0; index < batch.Length; index++)
+                {
+                    Marshal.WriteIntPtr(pidlArray, index * IntPtr.Size, batch[index].Pidl);
+                    var point = TargetPixel(grid, batch[index].Target);
+                    Marshal.StructureToPtr(point, pointArray + index * pointSize, false);
+                }
 
-            var okCount = results.Count(item => item.Status == ExecutionStatus.Ok);
-            var status = okCount == results.Length ? ExecutionStatus.Ok
-                : okCount == 0 ? ExecutionStatus.Failed
-                : ExecutionStatus.Partial;
-            return new ShellWriteOutcome(true, status, all, null, null);
+                var hr = view.SelectAndPositionItems((uint)batch.Length, pidlArray, pointArray, SvsiPositionItem);
+                foreach (var item in batch)
+                {
+                    results.Add(Readback(view, grid, item));
+                }
+
+                if (hr != SOk)
+                {
+                    aborted = true;
+                }
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(pidlArray);
+                Marshal.FreeHGlobal(pointArray);
+            }
         }
-        finally
-        {
-            Marshal.FreeHGlobal(pidlArray);
-            Marshal.FreeHGlobal(pointArray);
-        }
+
+        var orderedResults = ShellWritePlan.Order(plan, results);
+        var okCount = orderedResults.Count(item => item.Status == ExecutionStatus.Ok);
+        var status2 = okCount == orderedResults.Length ? ExecutionStatus.Ok
+            : okCount == 0 ? ExecutionStatus.Failed
+            : ExecutionStatus.Partial;
+        return new ShellWriteOutcome(true, status2, orderedResults,
+            status2 == ExecutionStatus.Ok ? null : ErrorCodes.ShellWriteFailed,
+            status2 == ExecutionStatus.Ok ? null : "部分或全部图标未能按计划移动，详见逐项结果。");
     }
 
-    private static ShellWriteItemResult Readback(IFolderView view, DesktopGrid grid, string itemId, Cell target,
-        IntPtr pidl)
+    private static ShellWriteItemResult Readback(IFolderView view, DesktopGrid grid, PlannedMove move)
     {
-        if (view.GetItemPosition(pidl, out var point) != SOk)
+        if (view.GetItemPosition(move.Pidl, out var point) != SOk)
         {
-            return new ShellWriteItemResult(itemId, target, null, ExecutionStatus.Failed, ErrorCodes.ShellWriteFailed);
+            return new ShellWriteItemResult(move.ItemId, move.Target, null, ExecutionStatus.Failed,
+                ErrorCodes.ShellWriteFailed);
         }
 
         var originX = grid.Origin?.X ?? 0;
@@ -159,12 +156,11 @@ internal sealed class ComShellWriter : IShellWriter
             (int)Math.Round((point.X - originX) / (double)grid.SpacingX),
             (int)Math.Round((point.Y - originY) / (double)grid.SpacingY));
 
-        // 容差半个格：像素偏差超过半格才判失败。
-        var targetPixel = TargetPixel(grid, target);
+        var targetPixel = TargetPixel(grid, move.Target);
         var withinTolerance = Math.Abs(point.X - targetPixel.X) <= grid.SpacingX / 2 &&
                               Math.Abs(point.Y - targetPixel.Y) <= grid.SpacingY / 2;
-        var status = actual == target && withinTolerance ? ExecutionStatus.Ok : ExecutionStatus.Failed;
-        return new ShellWriteItemResult(itemId, target, actual, status,
+        var status = actual == move.Target && withinTolerance ? ExecutionStatus.Ok : ExecutionStatus.Failed;
+        return new ShellWriteItemResult(move.ItemId, move.Target, actual, status,
             status == ExecutionStatus.Ok ? null : ErrorCodes.ShellWriteFailed);
     }
 
@@ -177,6 +173,26 @@ internal sealed class ComShellWriter : IShellWriter
             X = originX + cell.Col * grid.SpacingX,
             Y = originY + cell.Row * grid.SpacingY
         };
+    }
+
+    private static void Release(object? instance)
+    {
+        if (instance is null)
+        {
+            return;
+        }
+
+        try
+        {
+            if (Marshal.IsComObject(instance))
+            {
+                Marshal.ReleaseComObject(instance);
+            }
+        }
+        catch (ArgumentException)
+        {
+            // 已释放或不是 RCW：忽略。
+        }
     }
 
     private static IFolderView OpenDesktopView()
@@ -248,14 +264,21 @@ internal sealed class ComShellWriter : IShellWriter
 
         var enumerator = (IEnumIDList)Marshal.GetObjectForIUnknown(enumPointer);
         Marshal.Release(enumPointer);
-        while (enumerator.Next(1, out var childPidl, out var fetched) == SOk && fetched == 1 &&
-               childPidl != IntPtr.Zero)
+        try
         {
-            var key = ReadKey(folder, desktopPidl, childPidl);
-            if (string.IsNullOrEmpty(key) || !pidls.TryAdd(key, childPidl))
+            while (enumerator.Next(1, out var childPidl, out var fetched) == SOk && fetched == 1 &&
+                   childPidl != IntPtr.Zero)
             {
-                Marshal.FreeCoTaskMem(childPidl);
+                var key = ReadKey(folder, desktopPidl, childPidl);
+                if (string.IsNullOrEmpty(key) || !pidls.TryAdd(key, childPidl))
+                {
+                    Marshal.FreeCoTaskMem(childPidl);
+                }
             }
+        }
+        finally
+        {
+            Release(enumerator);
         }
 
         return pidls;
@@ -272,19 +295,26 @@ internal sealed class ComShellWriter : IShellWriter
 
         var item = (IShellItem)Marshal.GetObjectForIUnknown(itemPointer);
         Marshal.Release(itemPointer);
-        if (item.GetDisplayName(ShellConstants.SigdnDesktopAbsoluteParsing, out var namePointer) != SOk ||
-            namePointer == IntPtr.Zero)
-        {
-            return string.Empty;
-        }
-
         try
         {
-            return Marshal.PtrToStringUni(namePointer) ?? string.Empty;
+            if (item.GetDisplayName(ShellConstants.SigdnDesktopAbsoluteParsing, out var namePointer) != SOk ||
+                namePointer == IntPtr.Zero)
+            {
+                return string.Empty;
+            }
+
+            try
+            {
+                return Marshal.PtrToStringUni(namePointer) ?? string.Empty;
+            }
+            finally
+            {
+                Marshal.FreeCoTaskMem(namePointer);
+            }
         }
         finally
         {
-            Marshal.FreeCoTaskMem(namePointer);
+            Release(item);
         }
     }
 }

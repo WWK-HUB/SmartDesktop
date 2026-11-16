@@ -109,7 +109,7 @@ public sealed class ShellAdapterTests
     }
 
     [Fact]
-    public async Task Refuses_to_restore_in_phase_one()
+    public async Task Rejects_restore_with_an_invalid_snapshot_record()
     {
         var probe = new FakeDesktopProbe();
         await using var adapter = Create(probe);
@@ -125,9 +125,9 @@ public sealed class ShellAdapterTests
             new RestorePreview(record.RecordId, MakePlan(snapshot), []), snapshot, reference, approval);
 
         Assert.False(preview.Ok);
-        Assert.Equal(ErrorCodes.NotImplemented, preview.Code);
+        Assert.Equal(ErrorCodes.StorageCorrupt, preview.Code);
         Assert.False(restore.Ok);
-        Assert.Equal(ErrorCodes.NotImplemented, restore.Code);
+        Assert.Equal(ErrorCodes.RestoreConflict, restore.Code);
     }
 
     [Fact]

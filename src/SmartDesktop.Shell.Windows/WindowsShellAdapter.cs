@@ -348,7 +348,8 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
 
         try
         {
-            return await ExecuteCoreAsync(plan, source, snapshotRef, approval, cancellationToken).ConfigureAwait(false);
+            return await RunAsync(plan, source, snapshotRef, approval, ApprovalAction.Arrange,
+                SnapshotKind.PreArrange, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -356,8 +357,9 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
         }
     }
 
-    private async Task<Result<ExecutionResult>> ExecuteCoreAsync(LayoutPlan plan, DesktopSnapshot source,
-        SnapshotRef snapshotRef, Approval approval, CancellationToken cancellationToken)
+    private async Task<Result<ExecutionResult>> RunAsync(LayoutPlan plan, DesktopSnapshot source,
+        SnapshotRef snapshotRef, Approval approval, ApprovalAction action, SnapshotKind expectedSnapshotKind,
+        CancellationToken cancellationToken)
     {
         if (_writeBlocked)
         {
@@ -386,13 +388,14 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
             return Result<ExecutionResult>.Failure(ErrorCodes.PlanBlocked, "该计划已经执行过，不能重复执行。");
         }
 
-        var approvalProblem = ValidateApproval(plan, source, approval);
+        var approvalProblem = ValidateApproval(plan, source, approval, action);
         if (approvalProblem is not null)
         {
             return Result<ExecutionResult>.Failure(ErrorCodes.ApprovalInvalid, approvalProblem);
         }
 
-        var snapshotProblem = await VerifyPreExecutionSnapshotAsync(snapshotRef, source, cancellationToken)
+        var snapshotProblem = await VerifyPreExecutionSnapshotAsync(snapshotRef, source, expectedSnapshotKind,
+                cancellationToken)
             .ConfigureAwait(false);
         if (snapshotProblem is not null)
         {
@@ -455,7 +458,7 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
         return Result<ExecutionResult>.Success(result, outcome.FailureMessage ?? string.Empty);
     }
 
-    private string? ValidateApproval(LayoutPlan plan, DesktopSnapshot source, Approval approval)
+    private string? ValidateApproval(LayoutPlan plan, DesktopSnapshot source, Approval approval, ApprovalAction action)
     {
         if (approval.ApprovalId == Guid.Empty || approval.Used)
         {
@@ -467,9 +470,9 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
             return "同一确认不能重复使用。";
         }
 
-        if (approval.Action != ApprovalAction.Arrange)
+        if (approval.Action != action)
         {
-            return "确认类型与本次执行不匹配。";
+            return "确认类型与本次操作不匹配。";
         }
 
         if (approval.PlanId != plan.PlanId || approval.SourceSnapshotId != source.SnapshotId)
@@ -486,7 +489,7 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
     }
 
     private async Task<(string Code, string Message)?> VerifyPreExecutionSnapshotAsync(SnapshotRef reference,
-        DesktopSnapshot source, CancellationToken cancellationToken)
+        DesktopSnapshot source, SnapshotKind expectedKind, CancellationToken cancellationToken)
     {
         if (_snapshotStore is null)
         {
@@ -508,12 +511,12 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
             return (ErrorCodes.SnapshotSaveFailed, "执行前快照校验和不匹配（可能已损坏）。");
         }
 
-        if (record.Kind != SnapshotKind.PreArrange ||
+        if (record.Kind != expectedKind ||
             record.Snapshot.SnapshotId != source.SnapshotId ||
             reference.SourceSnapshotId != source.SnapshotId ||
             !string.Equals(record.Snapshot.Fingerprint, source.Fingerprint, StringComparison.Ordinal))
         {
-            return (ErrorCodes.SnapshotSaveFailed, "执行前快照与本次源快照不一致。");
+            return (ErrorCodes.SnapshotSaveFailed, "执行前快照与本次源快照不一致，或快照种类不符。");
         }
 
         return null;
@@ -588,17 +591,113 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
         return new ExecutionResult(plan.PlanId, ExecutionStatus.Unknown, items, Guid.NewGuid().ToString("N"), null);
     }
 
+    /// <summary>
+    /// B-04：恢复预览（只读）。用 persistentKey 唯一核验身份、目标占位与显示环境，
+    /// 任何一项不能可靠映射都阻断，不做「尽力而为」。
+    /// </summary>
     public Task<Result<RestorePreview>> PrepareRestoreAsync(SnapshotRecord target, DesktopSnapshot current,
-        CancellationToken cancellationToken = default) =>
-        RefuseWrite<RestorePreview>("PrepareRestore");
+        CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        cancellationToken.ThrowIfCancellationRequested();
 
-    public Task<Result<ExecutionResult>> RestoreSnapshotAsync(RestorePreview preview, DesktopSnapshot current,
-        SnapshotRef snapshotRef, Approval approval, CancellationToken cancellationToken = default) =>
-        RefuseWrite<ExecutionResult>("RestoreSnapshot");
+        if (!string.Equals(ContractJson.Checksum(target with { Checksum = string.Empty }), target.Checksum,
+                StringComparison.Ordinal))
+        {
+            return Task.FromResult(Result<RestorePreview>.Failure(ErrorCodes.StorageCorrupt,
+                "快照校验失败（记录可能已损坏）。"));
+        }
 
-    private static Task<Result<T>> RefuseWrite<T>(string operation) =>
-        Task.FromResult(Result<T>.Failure(ErrorCodes.NotImplemented,
-            $"{operation} 尚未实现：恢复属 B-04；当前阶段只实现了 ExecutePlan 的受控写入。"));
+        if (target.Snapshot.Items.Length == 0)
+        {
+            return Task.FromResult(Result<RestorePreview>.Failure(ErrorCodes.StorageCorrupt,
+                "快照没有图标，无法恢复。"));
+        }
+
+        // 显示环境或 Shell 会话一变，快照里的格点就不能可靠映射到当前桌面。
+        if (!string.Equals(ContractJson.Checksum(target.Snapshot.Grid), ContractJson.Checksum(current.Grid),
+                StringComparison.Ordinal))
+        {
+            return Task.FromResult(Result<RestorePreview>.Failure(ErrorCodes.RestoreConflict,
+                "显示环境或 Shell 会话与快照不一致，拒绝自动恢复。"));
+        }
+
+        var cells = new Dictionary<string, Cell>(StringComparer.Ordinal);
+        foreach (var item in current.Items)
+        {
+            if (item.CurrentCell is not null)
+            {
+                cells[item.ItemId] = item.CurrentCell;
+            }
+        }
+
+        var matches = new List<RestoreMatch>(target.Snapshot.Items.Length);
+        foreach (var historical in target.Snapshot.Items)
+        {
+            if (historical.CurrentCell is null || string.IsNullOrEmpty(historical.PersistentKey))
+            {
+                return Task.FromResult(Result<RestorePreview>.Failure(ErrorCodes.RestoreIdentityMismatch,
+                    "历史项缺少位置或持久身份，拒绝恢复。"));
+            }
+
+            var candidates = current.Items
+                .Where(item => string.Equals(item.PersistentKey, historical.PersistentKey, StringComparison.Ordinal))
+                .ToArray();
+            var duplicatesInHistory = target.Snapshot.Items
+                .Count(item => string.Equals(item.PersistentKey, historical.PersistentKey, StringComparison.Ordinal));
+
+            if (candidates.Length != 1 || duplicatesInHistory != 1 || candidates[0].Kind != historical.Kind)
+            {
+                return Task.FromResult(Result<RestorePreview>.Failure(ErrorCodes.RestoreIdentityMismatch,
+                    "历史项与当前桌面无法唯一对应（缺失、同名不同身份或类型变化），拒绝恢复。"));
+            }
+
+            cells[candidates[0].ItemId] = historical.CurrentCell;
+            matches.Add(new RestoreMatch(historical.ItemId, candidates[0].ItemId, historical.PersistentKey));
+        }
+
+        var plan = ContractJson.Seal(new LayoutPlan(Guid.NewGuid(), current.SnapshotId, current.Fingerprint,
+            LayoutMode.Native, cells.Select(pair => new TargetCell(pair.Key, pair.Value)).ToArray(), [],
+            PlanStatus.Valid, [], [], string.Empty, []));
+
+        var guard = PlanGuard.Validate(current, plan);
+        if (!guard.Ok)
+        {
+            return Task.FromResult(Result<RestorePreview>.Failure(ErrorCodes.RestoreConflict, guard.Message));
+        }
+
+        return Task.FromResult(Result<RestorePreview>.Success(
+            new RestorePreview(target.RecordId, plan, matches.ToArray())));
+    }
+
+    /// <summary>
+    /// B-04：恢复执行。复用 B-03 的受控写入管线，但计划来自恢复预览，
+    /// 且执行前快照必须是 PreRestore（恢复前再备份），确认必须是 Restore。
+    /// </summary>
+    public async Task<Result<ExecutionResult>> RestoreSnapshotAsync(RestorePreview preview, DesktopSnapshot current,
+        SnapshotRef snapshotRef, Approval approval, CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (preview is null || preview.Matches.Length == 0)
+        {
+            return Result<ExecutionResult>.Failure(ErrorCodes.RestoreConflict, "缺少有效的恢复预览。");
+        }
+
+        if (!await _writeGate.WaitAsync(0, cancellationToken).ConfigureAwait(false))
+        {
+            return Result<ExecutionResult>.Failure(ErrorCodes.Busy, "已有一次执行在进行，拒绝并发写入。");
+        }
+
+        try
+        {
+            return await RunAsync(preview.Plan, current, snapshotRef, approval, ApprovalAction.Restore,
+                SnapshotKind.PreRestore, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _writeGate.Release();
+        }
+    }
 
     public async ValueTask DisposeAsync()
     {

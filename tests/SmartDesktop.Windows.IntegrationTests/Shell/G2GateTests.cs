@@ -64,6 +64,58 @@ public sealed class G2GateTests(ITestOutputHelper output)
 
     private static string Format(Cell? cell) => cell is null ? "null" : $"({cell.Col},{cell.Row})";
 
+    [ManualWindowsWriteFact]
+    [Trait("Category", "ManualWindowsGate")]
+    public async Task G2_05_restore_preview_and_restore_round_trip()
+    {
+        var store = new TempFileSnapshotStore();
+        output.WriteLine($"快照目录：{store.DirectoryPath}");
+        await using var adapter = new WindowsShellAdapter(store);
+
+        var scan = await adapter.ScanDesktopAsync();
+        Assert.True(scan.Ok, $"{scan.Code}: {scan.Message}");
+        var before = scan.Data!;
+        var item = before.Items.First(candidate =>
+            candidate.Movable && candidate.CurrentCell is not null &&
+            candidate.Kind is ItemKind.Shortcut or ItemKind.File or ItemKind.Folder);
+        var originalCell = item.CurrentCell!;
+
+        // 先把原始布局存成历史快照（恢复目标）。
+        var history = await store.SaveSnapshotAsync(before, SnapshotKind.Manual);
+        Assert.True(history.Ok, history.Message);
+        var historyRecord = await store.LoadSnapshotAsync(history.Data!.RecordId);
+        Assert.True(historyRecord.Ok, historyRecord.Message);
+
+        // 移动一个图标制造差异。
+        var targetCell = FindFreeCell(before, originalCell);
+        var movePlan = PlanMoveOne(before, item.ItemId, targetCell);
+        var preArrange = await store.SaveSnapshotAsync(before, SnapshotKind.PreArrange);
+        var moveApproval = new Approval(Guid.NewGuid(), ApprovalAction.Arrange, movePlan.PlanId, before.SnapshotId,
+            movePlan.Digest, DateTimeOffset.UtcNow, false);
+        var moved = await adapter.ExecutePlanAsync(movePlan, before, preArrange.Data!, moveApproval);
+        Assert.True(moved.Ok, $"{moved.Code}: {moved.Message}");
+        Assert.Equal(ExecutionStatus.Ok, moved.Data!.Status);
+        output.WriteLine($"移动：({originalCell.Col},{originalCell.Row}) → ({targetCell.Col},{targetCell.Row})");
+
+        // 恢复：预览 → 备份当前 → 恢复。
+        var currentScan = await adapter.ScanDesktopAsync();
+        var current = currentScan.Data!;
+        var preview = await adapter.PrepareRestoreAsync(historyRecord.Data!, current);
+        Assert.True(preview.Ok, $"{preview.Code}: {preview.Message}");
+        output.WriteLine($"恢复预览匹配 {preview.Data!.Matches.Length} 项");
+
+        var preRestore = await store.SaveSnapshotAsync(current, SnapshotKind.PreRestore);
+        Assert.True(preRestore.Ok, preRestore.Message);
+        var restoreApproval = new Approval(Guid.NewGuid(), ApprovalAction.Restore, preview.Data.Plan.PlanId,
+            current.SnapshotId, preview.Data.Plan.Digest, DateTimeOffset.UtcNow, false);
+        var restored = await adapter.RestoreSnapshotAsync(preview.Data, current, preRestore.Data!, restoreApproval);
+        Assert.True(restored.Ok, $"{restored.Code}: {restored.Message}");
+        Assert.Equal(ExecutionStatus.Ok, restored.Data!.Status);
+        var back = restored.Data.ItemResults.Single(result => result.ItemId == item.ItemId);
+        Assert.Equal(originalCell, back.ActualCell);
+        output.WriteLine($"恢复回读：({back.ActualCell!.Col},{back.ActualCell.Row}) 应为 ({originalCell.Col},{originalCell.Row})");
+    }
+
     private static LayoutPlan PlanMoveOne(DesktopSnapshot snapshot, string itemId, Cell target)
     {
         var targets = snapshot.Items

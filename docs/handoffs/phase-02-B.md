@@ -2,7 +2,7 @@
 
 - 分支：`phase/02-b`（基线 `e3cbc84`，main 已开第 2 阶段）
 - 本阶段任务：B-03 #8 → B-04 #9 → B-05 #27 → B-06 #29（审查人 D）
-- 当前进度：**B-03 代码与单元测试完成**；B-04/B-05/B-06 未开始
+- 当前进度：**B-03、B-04 代码与单元测试完成**；B-05/B-06 未开始
 
 ## B-03（#8）单图标执行、回读与串行超时控制
 
@@ -64,8 +64,45 @@ dotnet test tests/SmartDesktop.Windows.IntegrationTests -c Debug
 2. G2-02（预览后人工拖动图标 → `PLAN_STALE`、0 新写入）、G2-03（预览后 Explorer/显示环境变化）、G2-04（写入阻塞/超时 → 不并发新写入）仍需人工构造并记录。
 3. D 审查后按意见修正；通过后再进入 B-04。
 
+## B-04（#9）恢复预览与恢复
+
+### 实现
+
+`PrepareRestoreAsync(target, current)`（只读，不写桌面）：
+
+1. 校验快照记录 checksum（重算比对）→ `STORAGE_CORRUPT`；
+2. 空快照 → `STORAGE_CORRUPT`；
+3. `target.Snapshot.Grid` 与 `current.Grid` 不一致（显示环境/会话变了）→ `RESTORE_CONFLICT`；
+4. 逐项用 `persistentKey` 唯一匹配：历史项缺位置/缺身份、当前找不到、历史内重复、类型变化 → `RESTORE_IDENTITY_MISMATCH`；
+5. 生成恢复计划（历史项回原格点，当前新增项保留当前位置）并 `PlanGuard.Validate` → 不合法则 `RESTORE_CONFLICT`；
+6. 返回 `RestorePreview`，**不做任何写入**。
+
+`RestoreSnapshotAsync(preview, current, snapshotRef, approval)`：复用 B-03 的写入管线（`RunAsync`），但要求
+`Approval.Action = Restore`、执行前快照必须是 `SnapshotKind.PreRestore`（恢复前再备份），其余校验（计划摘要、
+会话状态、现场复核、逐项回读、未知锁定、并发 BUSY）与 B-03 完全一致。
+
+### 新增文件与测试
+
+| 文件 | 说明 |
+|---|---|
+| `tests/.../Shell/RestoreTests.cs` | 9 项：预览成功、损坏校验、显示环境不一致、缺失项、同名不同身份、新图标保留、恢复成功回读、缺 PreRestore 备份拒绝写入、Arrange 确认不能用于恢复 |
+| `tests/.../Shell/G2GateTests.cs` | 新增 `G2_05_restore_preview_and_restore_round_trip`：移动→预览→恢复；双开关才运行 |
+
+### 验证
+
+```powershell
+dotnet build SmartDesktop.sln -c Debug
+dotnet test tests/SmartDesktop.Windows.IntegrationTests -c Debug   # 97 通过 / 10 跳过
+scripts/verify.ps1                                                # PASS
+```
+
+### 未完成（B-04 收尾）
+
+1. 在隔离环境跑 `G2_05`（真实恢复往返）与 `G2-05/G2-06` 异常场景（快照保存/复读失败、身份变化、DPI 变化）；
+2. D 审查；通过后进入 B-05。
+
 ## 下一步
 
-- B-04（#9）：`PrepareRestore` + `RestoreSnapshotAsync`，用 `persistentKey` 唯一核验身份、恢复前再备份、二次确认；复用本卡的写入/回读管线。
 - B-05（#27）：批量、坐标边界、逐项失败报告（当前管线已支持批量调用，需补真实混合图标验证与 PIDL 边界）。
 - B-06（#29）：跨会话恢复与身份/环境边界。
+

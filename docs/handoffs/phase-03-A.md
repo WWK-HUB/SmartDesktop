@@ -69,3 +69,9 @@ dotnet run --project src/SmartDesktop.App -c Release -- --native --settings C:\U
 - A-07：重点看“草稿 vs 已保存”的语义、坏设置/写失败的回退文案，以及规则进入 `ClassificationOptions` 后是否仍满足“设置变化不触发整理”。
 - A-08：重点看最小窗口与错误页可达性、`Change`/`MovedSummary` 是否只来自真实 `ExecutionResult`、取消/未知写入文案是否诚实。
 - A-09：重点看组合根是否只有一处、Native 下 Mock 故障注入是否彻底隐藏、`--real` 不再静默回退、Zones 在 Native 下仍不可用且解释清楚；真实链证据按上表未完成处理。
+
+## 合入与缺口结转（2026-11-17）
+
+- PR #80 以 squash 合入 main：`743d115`；审查意见 WWK-HUB（COMMENTED，824ccfc）结论“代码检查通过”。
+- 组长决定：先合入，**A-09 隔离实机的真实整理+恢复链缺口结转至第4阶段 A-11/A-12 之前补齐**；补齐前任何材料不得写“真实 P0 闭环已验收”。
+- 结转项：真实 Native 全链证据、物理键盘与 100%/125% DPI 复验、规则“精确名称”语义（需接口变更流程）、人工 UAT。

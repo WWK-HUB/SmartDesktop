@@ -104,7 +104,7 @@ public sealed class TemplateDraft
             if (!CategoryOrder.Contains(region.CategoryId, StringComparer.Ordinal))
                 Error($"区域类别 {region.CategoryId} 不在类别顺序中。");
             if (region.Width <= 0 || region.Height <= 0) Error($"类别 {region.CategoryId} 的区域宽高必须大于0。");
-            if (region.Col < 0 || region.Row < 0 || region.Col + region.Width > columns || region.Row + region.Height > rows)
+            if (region.Col < 0 || region.Row < 0 || (long)region.Col + region.Width > columns || (long)region.Row + region.Height > rows)
                 Error($"类别 {region.CategoryId} 的区域越界：({region.Col}, {region.Row}) {region.Width}×{region.Height} 超出 {columns}×{rows} 格点。");
         }
         foreach (var duplicate in Regions.GroupBy(r => r.CategoryId, StringComparer.Ordinal).Where(g => g.Count() > 1))
@@ -121,7 +121,7 @@ public sealed class TemplateDraft
             if (string.IsNullOrWhiteSpace(key)) { Error("锁定项标识不能为空。"); continue; }
             if (snapshot is null) continue;
             var matches = snapshot.Items.Where(i => string.Equals(i.PersistentKey, key, StringComparison.Ordinal)).ToArray();
-            if (matches.Length != 1) Error($"锁定项不在当前桌面中或身份不唯一：{key}。");
+            if (matches.Length != 1) Error($"锁定项不在当前桌面中或身份不唯一。");
             else if (!matches[0].Movable) Warning($"锁定项 {matches[0].DisplayName} 本身已不可移动。");
         }
         foreach (var category in CategoryOrder.Where(c => RegionFor(c) is null))
@@ -130,6 +130,6 @@ public sealed class TemplateDraft
     }
 
     private static bool Overlaps(Region first, Region second) =>
-        first.Col < second.Col + second.Width && second.Col < first.Col + first.Width &&
-        first.Row < second.Row + second.Height && second.Row < first.Row + first.Height;
+        first.Col < (long)second.Col + second.Width && second.Col < (long)first.Col + first.Width &&
+        first.Row < (long)second.Row + second.Height && second.Row < (long)first.Row + first.Height;
 }

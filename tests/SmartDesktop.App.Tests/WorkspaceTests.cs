@@ -18,14 +18,14 @@ public sealed class WorkspaceTests
         {
             Shell = new(Store);
             Coordinator = new(Shell, Planner, Store, Zones);
-            View = new(Coordinator, Store, Store, [DemoFixture.Template(), DemoFixture.Template(LayoutMode.Zones)]);
+            View = new(Coordinator, Store, Store, [DemoFixture.Template(), DemoFixture.Template(LayoutMode.Zones)], zones: ZonesAvailability.MockOverlay());
         }
         public async Task Preview(LayoutMode mode = LayoutMode.Native)
         {
             await View.ScanAsync();
             await View.ShowClassificationAsync();
             await View.ShowTemplatesAsync();
-            View.SelectedTemplate = View.Templates.Single(t => t.Mode == mode);
+            await View.SelectTemplateAsync(View.Templates.Single(t => t.Mode == mode));
             await View.PreviewAsync();
             Assert.Equal(WorkspacePage.Preview, View.Page);
         }

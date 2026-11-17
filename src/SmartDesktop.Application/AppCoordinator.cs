@@ -12,6 +12,7 @@ public sealed class AppCoordinator(IShellAdapter shell, IPlanner planner, ISnaps
     private RestorePreview? _restore;
     private LayoutPlan? _visualPlan;
     private ExecutionResult? _visualExecution;
+    private Guid? _visualSnapshotId;
     public AppState State { get; private set; } = AppState.Idle;
     public VisualState VisualState { get; private set; } = VisualState.N;
     public string? VisualError { get; private set; }
@@ -155,6 +156,7 @@ public sealed class AppCoordinator(IShellAdapter shell, IPlanner planner, ISnaps
             // Old zone visual belongs to the old layout; a new confirmation is required before re-showing.
             _visualPlan = null;
             _visualExecution = null;
+            _visualSnapshotId = null;
             // Hide can be asynchronous. Re-check cancellation at the actual dispatch boundary.
             ct.ThrowIfCancellationRequested();
             Result<ExecutionResult> execution;
@@ -188,14 +190,12 @@ public sealed class AppCoordinator(IShellAdapter shell, IPlanner planner, ISnaps
                 try
                 {
                     var actual = await shell.ScanDesktopAsync(CancellationToken.None);
-                    var consistent = actual.Ok && actual.Data is not null &&
-                        actual.Data.Fingerprint == ContractJson.ComputeFingerprint(actual.Data) &&
-                        execution.Data.ActualFingerprint == actual.Data.Fingerprint &&
-                        plan.TargetCells.All(t => actual.Data.Items.Any(i => i.ItemId == t.ItemId && i.CurrentCell == t.Cell));
-                    if (consistent)
+                    if (actual.Ok && actual.Data is { } current &&
+                        EffectiveZonesGuard.Validate(plan, new(current, execution.Data)).Ok)
                     {
                         _visualPlan = ContractJson.Clone(plan);
                         _visualExecution = ContractJson.Clone(execution.Data);
+                        _visualSnapshotId = current.SnapshotId;
                         var visual = await zones.ShowZonesAsync(plan, new(actual.Data!, execution.Data), CancellationToken.None);
                         VisualState = visual.Ok && visual.Data == VisualState.Z ? VisualState.Z : VisualState.F;
                         VisualError = VisualState == VisualState.Z ? null : ErrorCodes.ZonesUnavailable;
@@ -251,23 +251,28 @@ public sealed class AppCoordinator(IShellAdapter shell, IPlanner planner, ISnaps
     {
         if (_visualPlan is null || _visualExecution is null)
             return Result<VisualState>.Failure(ErrorCodes.ZonesUnavailable, "没有已确认的成功布局；请先完成整理并确认。");
-        var scan = await shell.ScanDesktopAsync(ct);
-        if (!scan.Ok || scan.Data is null)
+        Result<VisualState> shown;
+        try
         {
-            VisualState = VisualState.F;
-            VisualError = scan.Code;
-            return Result<VisualState>.Failure(ErrorCodes.ZonesUnavailable, $"无法重扫当前桌面：{scan.Message}");
+            var scan = await shell.ScanDesktopAsync(ct);
+            if (!scan.Ok || scan.Data is null || scan.Data.SnapshotId != _visualSnapshotId ||
+                !EffectiveZonesGuard.Validate(_visualPlan, new(scan.Data, _visualExecution)).Ok)
+                return await RejectVisualAsync("当前桌面无法复核，已作废旧分区。");
+
+            if (zonesState is not null)
+            {
+                var cached = await zonesState.GetEffectiveStateAsync(ct);
+                if (!cached.Ok || cached.Data?.UnavailableCode == ErrorCodes.PlanStale)
+                    return await RejectVisualAsync("分区适配器已作废旧状态，请先重新整理。");
+            }
+
+            shown = await zones.ShowZonesAsync(_visualPlan, new(scan.Data, _visualExecution), ct);
         }
-        var guard = EffectiveZonesGuard.Validate(_visualPlan, new VerifiedActualState(scan.Data, _visualExecution));
-        if (!guard.Ok)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            VisualState = VisualState.F;
-            VisualError = guard.Code;
-            await TryHideAsync();
-            return Result<VisualState>.Failure(ErrorCodes.ZonesUnavailable,
-                $"环境或坐标已变化，旧分区不会重新显示：{guard.Message}");
+            return await RejectVisualAsync("重显时无法核验或显示分区，已作废旧状态。");
         }
-        var shown = await zones.ShowZonesAsync(_visualPlan, new VerifiedActualState(scan.Data, _visualExecution), ct);
+
         VisualState = shown.Ok && shown.Data == VisualState.Z ? VisualState.Z : VisualState.F;
         VisualError = VisualState == VisualState.Z ? null : ErrorCodes.ZonesUnavailable;
         if (VisualState == VisualState.F) await TryHideAsync();
@@ -285,14 +290,20 @@ public sealed class AppCoordinator(IShellAdapter shell, IPlanner planner, ISnaps
             return Result<Unit>.Success(new Unit(), "输入已改变：旧预览与旧分区已作废，需要重新生成并确认。");
         }, allowUnknown: true);
 
-    /// <summary>Synchronous preview drop for UI input changes that cannot await; visual hiding happens on next action.</summary>
-    public void DropPreview() => InvalidatePreview();
+    private async Task<Result<VisualState>> RejectVisualAsync(string message)
+    {
+        await InvalidateVisualAsync(ZoneInvalidationReason.EnvironmentChanged);
+        VisualState = VisualState.F;
+        VisualError = ErrorCodes.ZonesUnavailable;
+        return Result<VisualState>.Failure(ErrorCodes.ZonesUnavailable, message);
+    }
 
     private async Task InvalidateVisualAsync(ZoneInvalidationReason reason)
     {
         var hadVisual = _visualPlan is not null || VisualState is VisualState.Z or VisualState.P;
         _visualPlan = null;
         _visualExecution = null;
+        _visualSnapshotId = null;
         if (hadVisual || VisualState != VisualState.N)
         {
             try

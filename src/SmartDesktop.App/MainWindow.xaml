@@ -104,7 +104,7 @@
                         </StackPanel>
                         <StackPanel Visibility="{Binding Page, Converter={StaticResource PageVisibility}, ConverterParameter=Template}">
                             <TextBlock Text="模式与演示模板" Style="{StaticResource Section}"/>
-                            <ComboBox x:Name="TemplatePicker" ItemsSource="{Binding Templates}" SelectedItem="{Binding SelectedTemplate}" IsEnabled="{Binding CanBrowse}" AutomationProperties.Name="演示模板与模式">
+                            <ComboBox x:Name="TemplatePicker" ItemsSource="{Binding Templates}" SelectedItem="{Binding SelectedTemplate, Mode=OneWay}" SelectionChanged="Template_Changed" IsEnabled="{Binding CanBrowse}" AutomationProperties.Name="演示模板与模式">
                                 <ComboBox.ItemTemplate><DataTemplate><TextBlock><Run Text="{Binding Mode, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding Name, Mode=OneWay}"/></TextBlock></DataTemplate></ComboBox.ItemTemplate>
                             </ComboBox>
                             <TextBlock Text="Native：模拟原生图标排列。Zones：同一演示布局加模拟视觉分区；不会创建真实桌面窗口。" Style="{StaticResource Body}" Margin="0,14,0,0"/>

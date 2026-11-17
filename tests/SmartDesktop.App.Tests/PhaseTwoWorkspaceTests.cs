@@ -1,7 +1,6 @@
 using SmartDesktop.Application;
 using SmartDesktop.Contracts;
 using SmartDesktop.Mocks;
-using SmartDesktop.Planning;
 using Xunit;
 
 namespace SmartDesktop.App.Tests;
@@ -12,7 +11,7 @@ public sealed class PhaseTwoWorkspaceTests
     private sealed class Session
     {
         public readonly MockStore Store = new();
-        public readonly RuleBasedPlanner Planner = new();
+        public readonly ScenarioPlanner Planner = new();
         public readonly MockShellAdapter Shell;
         public readonly MockTrackedZones Zones = new();
         public readonly MockPreferences Preferences = new();
@@ -89,7 +88,7 @@ public sealed class PhaseTwoWorkspaceTests
         await session.Workspace.PreviewAsync();
         Assert.NotNull(session.Coordinator.Plan);
 
-        session.Workspace.SelectedTemplate = session.Workspace.Templates.First(t => t.Mode == LayoutMode.Zones);
+        await session.Workspace.SelectTemplateAsync(session.Workspace.Templates.First(t => t.Mode == LayoutMode.Zones));
 
         Assert.Null(session.Coordinator.Plan);
         Assert.Null(session.Workspace.DisplayPlan);
@@ -98,7 +97,7 @@ public sealed class PhaseTwoWorkspaceTests
     }
 
     [Fact]
-    public async Task UnknownItem_StaysInPlace_WithRealPlanner()
+    public async Task UnknownItem_StaysInPlace_InTheCoordinatorPreview()
     {
         var snapshot = DemoFixture.Snapshot();
         var unknown = new DesktopItem("I09", "神秘工具", ItemKind.Shortcut, new Cell(11, 7),
@@ -106,7 +105,7 @@ public sealed class PhaseTwoWorkspaceTests
         snapshot = snapshot with { Items = [.. snapshot.Items, unknown] };
         snapshot = snapshot with { Fingerprint = ContractJson.ComputeFingerprint(snapshot) };
         var shell = new StaticShell(snapshot);
-        var planner = new RuleBasedPlanner();
+        var planner = new ScenarioPlanner();
         var coordinator = new AppCoordinator(shell, planner, new MockStore(), new MockTrackedZones());
         var scan = await coordinator.ScanAsync();
         Assert.True(scan.Ok, scan.Message);
@@ -148,7 +147,7 @@ public sealed class PhaseTwoWorkspaceTests
 
         await session.Workspace.ReloadTemplatesAsync();
         var stored = session.Workspace.Templates.Single(t => t.TemplateId == "phase2-custom");
-        session.Workspace.SelectedTemplate = stored;
+        await session.Workspace.SelectTemplateAsync(stored);
         await session.Workspace.PreviewAsync();
 
         Assert.Equal(WorkspacePage.Preview, session.Workspace.Page);
@@ -297,6 +296,23 @@ public sealed class PhaseTwoWorkspaceTests
     }
 
     [Fact]
+    public async Task Selecting_another_template_clears_confirmed_visual_and_hides_it()
+    {
+        var session = new Session();
+        await session.ReadyAsync();
+        await session.Workspace.SwitchModeAsync(LayoutMode.Zones);
+        await session.Workspace.PreviewAsync();
+        await session.Workspace.ConfirmAsync(true);
+        Assert.Equal(VisualState.Z, session.Coordinator.VisualState);
+
+        await session.Workspace.SelectTemplateAsync(session.Workspace.Templates.First(t => t.Mode == LayoutMode.Native));
+
+        Assert.False(session.Coordinator.CanShowZones);
+        Assert.Equal(VisualState.N, session.Coordinator.VisualState);
+        Assert.Equal(1, session.Shell.WriteCalls);
+    }
+
+    [Fact]
     public async Task EnvironmentChange_BlocksStaleZones_WithoutWrites()
     {
         var session = new Session();
@@ -382,6 +398,38 @@ public sealed class PhaseTwoWorkspaceTests
 
         Assert.Equal(VisualState.N, session.Coordinator.VisualState);
         Assert.False(session.Coordinator.CanShowZones);
+    }
+
+    // The WPF self-test hosts the real planner. This fixture only drives the coordinator's
+    // success and blocked paths through IPlanner, without adding an App.Tests project dependency.
+    private sealed class ScenarioPlanner : IPlanner
+    {
+        public Task<Result<CategoryAssignment[]>> ClassifyAsync(DesktopSnapshot snapshot,
+            CategoryAssignment[] overrides, ClassificationOptions options, CancellationToken ct = default)
+        {
+            var assignments = DemoFixture.Assignments().ToDictionary(a => a.ItemId);
+            foreach (var manual in overrides) assignments[manual.ItemId] = manual;
+            return Task.FromResult(Result<CategoryAssignment[]>.Success(snapshot.Items.Select(item =>
+                assignments.GetValueOrDefault(item.ItemId) ??
+                new CategoryAssignment(item.ItemId, "unclassified", AssignmentSource.Unclassified, "测试未分类", false)).ToArray()));
+        }
+
+        public Task<Result<LayoutPlan>> CreatePlanAsync(DesktopSnapshot snapshot, CategoryAssignment[] assignments,
+            LayoutTemplate template, CancellationToken ct = default)
+        {
+            var fixture = DemoFixture.Plan(snapshot, template.Mode);
+            var locked = snapshot.Items.Where(item => template.LockedPersistentKeys.Contains(item.PersistentKey)).ToArray();
+            var targets = snapshot.Items.Select(item => locked.Contains(item)
+                ? new TargetCell(item.ItemId, item.CurrentCell!)
+                : fixture.TargetCells.FirstOrDefault(t => t.ItemId == item.ItemId)
+                    ?? new TargetCell(item.ItemId, item.CurrentCell!)).ToArray();
+            var blocked = locked.Any(item => item.ItemId == "I05");
+            var plan = ContractJson.Seal(fixture with { TargetCells = targets,
+                LockedPersistentKeys = template.LockedPersistentKeys,
+                Status = blocked ? PlanStatus.Blocked : PlanStatus.Valid,
+                BlockingIssues = blocked ? ["测试锁定项位于区域外。"] : [] });
+            return Task.FromResult(Result<LayoutPlan>.Success(plan));
+        }
     }
 
     private sealed class StaticShell(DesktopSnapshot snapshot) : IShellAdapter

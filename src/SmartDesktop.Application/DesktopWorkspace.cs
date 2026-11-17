@@ -41,7 +41,6 @@ public sealed class DesktopWorkspace(AppCoordinator coordinator, ISnapshotStore 
     private string _regionRow = "0";
     private string _regionWidth = "3";
     private string _regionHeight = "2";
-    private ModeOption? _selectedMode;
     public WorkspacePage Page { get; private set; } = WorkspacePage.Scan;
     public AppState State => coordinator.State;
     public bool IsBusy => _busy;
@@ -112,23 +111,23 @@ public sealed class DesktopWorkspace(AppCoordinator coordinator, ISnapshotStore 
         .Concat(Snapshot?.Warnings ?? []).Concat(DisplayPlan?.BlockingIssues ?? []).Concat(DisplayPlan?.Warnings ?? [])
         .Where(w => !string.IsNullOrWhiteSpace(w)));
     public LayoutTemplate[] Templates { get; private set; } = demoTemplates.Select(ContractJson.Clone).ToArray();
-    public LayoutTemplate SelectedTemplate
+    public LayoutTemplate SelectedTemplate => _selectedTemplate;
+
+    public Task SelectTemplateAsync(LayoutTemplate value) => Run("正在切换模板…", async () =>
     {
-        get => _selectedTemplate;
-        set
+        if (ReferenceEquals(value, _selectedTemplate)) return;
+        if (value.Mode == LayoutMode.Zones && !(zones?.Available ?? false))
         {
-            if (value is null) return;
-            if (value.TemplateId == _selectedTemplate.TemplateId && value.Mode == _selectedTemplate.Mode) return;
-            _selectedTemplate = value;
-            _draft = TemplateDraft.FromTemplate(value);
-            coordinator.DropPreview();
-            DisplayPlan = null;
-            Message = "模板已切换；旧预览已作废，需重新生成并确认。";
-            RebuildTemplate();
-            RebuildItems();
-            Changed();
+            Fail(ErrorCodes.ZonesUnavailable, ZonesInfo, "");
+            return;
         }
-    }
+        _selectedTemplate = value;
+        _draft = TemplateDraft.FromTemplate(value);
+        if (!await InvalidateInputsCoreAsync()) return;
+        Page = WorkspacePage.Template;
+        Message = "模板已切换，旧预览已作废，需要重新生成并确认。";
+    });
+
     public HistoryRow? SelectedHistory
     {
         get => _selectedHistory;
@@ -206,11 +205,7 @@ public sealed class DesktopWorkspace(AppCoordinator coordinator, ISnapshotStore 
         new(LayoutMode.Native, "Native · 整理图标位置", true),
         new(LayoutMode.Zones, zones?.ModeLabel ?? "Zones（不可用）", zones?.Available ?? false)
     ];
-    public ModeOption? SelectedMode
-    {
-        get => _selectedMode ??= ModeOptions.FirstOrDefault(m => m.Mode == _draft.Mode);
-        private set { _selectedMode = value; Changed(); }
-    }
+    public ModeOption? SelectedMode => ModeOptions.FirstOrDefault(m => m.Mode == _draft.Mode);
     public string ZonesInfo => zones?.Detail ?? "未配置分区可用性检测；建议保持 Native。";
     public string ZonesDetail => $"{zones?.ModeLabel ?? "Zones（不可用）"} · 当前视觉 {VisualSummary} · {ZonesInfo}";
     public string RegionsSummary => string.Join(Environment.NewLine,
@@ -343,8 +338,7 @@ public sealed class DesktopWorkspace(AppCoordinator coordinator, ISnapshotStore 
     public Task ShowTemplatesAsync() => Run("正在读取模板…", async () =>
     {
         await EnsurePreferencesLoadedAsync();
-        if (!Report(await coordinator.CancelPreviewAsync())) return;
-        DisplayPlan = null;
+        if (!await InvalidateInputsCoreAsync()) return;
         _restorePreview = false;
         var result = await templates.ListTemplatesAsync();
         if (!Report(result)) return;
@@ -364,6 +358,8 @@ public sealed class DesktopWorkspace(AppCoordinator coordinator, ISnapshotStore 
         _restorePreview = false;
         if (Snapshot is null) { Fail(ErrorCodes.ScanUnavailable, "请先扫描。", ""); return; }
         await EnsurePreferencesLoadedAsync();
+        if (!(zones?.Available ?? false) && _draft.Mode == LayoutMode.Zones)
+        { Fail(ErrorCodes.ZonesUnavailable, ZonesInfo, ""); return; }
         var issues = DraftIssues.Where(i => i.IsError).ToArray();
         RebuildTemplate();
         if (issues.Length > 0)
@@ -605,7 +601,6 @@ public sealed class DesktopWorkspace(AppCoordinator coordinator, ISnapshotStore 
             _draft.TemplateId = StripModeSuffix(_draft.TemplateId) + "-" + mode.ToString().ToLowerInvariant();
             _selectedTemplate = _draft.ToTemplate();
         }
-        SelectedMode = ModeOptions.FirstOrDefault(m => m.Mode == mode);
         RebuildTemplate();
         RebuildItems();
         Page = WorkspacePage.Template;
@@ -660,7 +655,6 @@ public sealed class DesktopWorkspace(AppCoordinator coordinator, ISnapshotStore 
         }).ToArray();
 
         TemplateIssues = DraftIssues.Select(i => new TemplateIssueRow(i.Severity, i.Message)).ToArray();
-        SelectedMode = ModeOptions.FirstOrDefault(m => m.Mode == _draft.Mode);
         Changed();
     }
 

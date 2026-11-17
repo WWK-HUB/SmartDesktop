@@ -84,6 +84,13 @@ public partial class MainWindow : Window
     private void Lock_Click(object sender, RoutedEventArgs e) => Start(() => Workspace.ToggleLockAsync(true));
     private void Unlock_Click(object sender, RoutedEventArgs e) => Start(() => Workspace.ToggleLockAsync(false));
 
+    private void Template_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || Workspace.IsBusy || TemplatePicker.SelectedItem is not LayoutTemplate template ||
+            ReferenceEquals(template, Workspace.SelectedTemplate)) return;
+        Start(() => Workspace.SelectTemplateAsync(template));
+    }
+
     private void Mode_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (!IsLoaded || ModePicker.SelectedItem is not ModeOption option) return;

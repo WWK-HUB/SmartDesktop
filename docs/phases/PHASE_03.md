@@ -23,6 +23,8 @@
 
 跨角色依赖均来自已合并的前两阶段。A 用已合并的 C-05/C-06/D-04/D-05 完成设置与七页面，A-09 用已合并 B-03/B-04 与 D-02/D-06 接出真实 Native 闭环，不使用 B-07 未合并代码；B-07 独立完成 Shell 串行与解锁，不改 Application，不等第4阶段 A-10 单实例。A-09 只是中间检查点，完整接线与生产入口在第4阶段 A-10～A-12。
 
+验收口径补充（2026-11-17 合入时）：A-09 以 Mock 链、界面自检与全仓验证合入；隔离实机的真实整理+恢复链未执行，缺口结转至第4阶段 A-11/A-12 之前补齐，补齐前不得据此宣称真实 P0 闭环已验收。
+
 目录：A只改App/Application/App.Tests；B只改Shell.Windows和Windows.IntegrationTests/Shell；C只改Planning/Planning.Tests；D只改Storage/Zones/Storage.Tests及Windows.IntegrationTests/Zones。共享fixtures、解决方案/项目文件、依赖锁、CI和脚本只读。每人仅写自己的docs/handoffs/phase-03-角色.md。公共契约如需变更，先在群里说明并由组长决定，不让其他人临时跟进未合并代码。
 
 真实 G1/G2/G3 仍须在独立测试账号或可回退VM中取证，不能用 Mock 成功替代真实能力；日常桌面不执行真实移动、删除文件、切换系统设置或重启 Explorer。真实写入与视觉只在已授权独立环境按关卡实施，失败如实记录。第2阶段遗留的 G2-04 阻塞/超时、重启恢复、多显示器与 100% DPI 复验、D-06 满盘/断电项仍未完成，不得写成已通过。

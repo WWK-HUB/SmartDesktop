@@ -8,29 +8,6 @@ namespace SmartDesktop.Planning.Tests;
 
 public class C06_DiffAndSummaryTests
 {
-    // 辅助方法复用：计算实际移动的图标数量
-    private int CalculateActualMoves(DesktopSnapshot snapshot, LayoutPlan plan)
-    {
-        int moveCount = 0;
-        var targetDict = plan.TargetCells.ToDictionary(t => t.ItemId, t => t.Cell);
-
-        foreach (var item in snapshot.Items)
-        {
-            // 跳过锁定项和不支持项（它们由 Fixed 逻辑处理，不算移动）
-            if (!item.Movable || item.Kind == ItemKind.Unsupported) continue;
-
-            if (targetDict.TryGetValue(item.ItemId, out var targetCell))
-            {
-                // 如果目标位置和当前位置不同，则计为移动
-                if (item.CurrentCell == null || item.CurrentCell.Col != targetCell.Col || item.CurrentCell.Row != targetCell.Row)
-                {
-                    moveCount++;
-                }
-            }
-        }
-        return moveCount;
-    }
-
     [Fact]
     public async Task Preview_summary_calculates_actual_move_count_accurately()
     {
@@ -58,8 +35,7 @@ public class C06_DiffAndSummaryTests
         Assert.Equal(PlanStatus.Valid, plan.Status);
         // a 和 b 动了（原来在 3,3 和 2,2），c 和 d 可能还在原地(0,0)
         // 验证实际移动数量
-        var actualMoves = CalculateActualMoves(snapshot, plan);
-        Assert.Equal(2, actualMoves);
+        Assert.Contains(plan.Warnings, warning => warning.StartsWith("拟移动 2 项 / 共 "));
     }
 
     [Fact]
@@ -86,8 +62,7 @@ public class C06_DiffAndSummaryTests
         Assert.Equal(new Cell(0, 0), plan.TargetCells.Single(t => t.ItemId == "a").Cell);
 
         // 验证移动数量：只有 b 发生了移动
-        var actualMoves = CalculateActualMoves(snapshot, plan);
-        Assert.Equal(1, actualMoves);
+        Assert.Contains(plan.Warnings, warning => warning.StartsWith("拟移动 1 项 / 共 "));
     }
 
     [Fact]
@@ -142,7 +117,6 @@ public class C06_DiffAndSummaryTests
         Assert.Empty(plan.Zones);
 
         // 目标位置与当前位置完全一致，移动数为 0
-        var actualMoves = CalculateActualMoves(snapshot, plan);
-        Assert.Equal(0, actualMoves);
+        Assert.Contains(plan.Warnings, warning => warning.StartsWith("拟移动 0 项 / 共 "));
     }
 }

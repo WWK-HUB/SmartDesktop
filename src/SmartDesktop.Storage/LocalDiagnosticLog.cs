@@ -108,5 +108,5 @@ public sealed class LocalDiagnosticLog : IDiagnosticLog
     }
     private string FilePath(int index) => Path.Combine(_directory, $"diagnostics-{index}.json");
     private static byte[] Encode(DiagnosticEvent[] events) => JsonSerializer.SerializeToUtf8Bytes(new LogDocument(1, events), Json);
-    private static bool Failure(Exception ex) => ex is IOException or UnauthorizedAccessException or JsonException or System.Security.SecurityException;
+    private static bool Failure(Exception ex) => ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or System.Security.SecurityException;
 }

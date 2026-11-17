@@ -24,6 +24,12 @@ public sealed partial class JsonStore
             var journal = await ReadJournalAsync(request.RecordId, cancellationToken);
             if (journal.Checksum != request.ExpectedChecksum || journal.Completed)
                 throw new StoreDataException(ErrorCodes.StorageCorrupt);
+            if (_fs.FileExists(path))
+            {
+                var remaining = await InspectSnapshotFileAsync(path, request.RecordId, cancellationToken);
+                if (remaining.Record?.Checksum != request.ExpectedChecksum)
+                    throw new StoreDataException(ErrorCodes.StorageCorrupt, "中断后记录内容已变化，旧确认不能删除当前文件。");
+            }
             // An incomplete, durable deletion may be continued only with a NEW explicit request.
         }
         else

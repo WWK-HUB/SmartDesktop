@@ -58,6 +58,21 @@ public sealed class DiagnosticLogTests
     }
 
     [Fact]
+    public async Task Oversized_diagnostic_segment_returns_failure_without_overwriting_it()
+    {
+        using var dir = new StorageTestDirectory();
+        var log = new LocalDiagnosticLog(dir.Options(), 512);
+        var path = Path.Combine(dir.Path, "logs", "diagnostics-0.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var original = new string('x', 513);
+        await File.WriteAllTextAsync(path, original);
+        var trace = Guid.NewGuid().ToString("N");
+        Assert.Equal(ErrorCodes.StorageCorrupt, (await log.ReadTraceAsync(trace)).Code);
+        Assert.Equal(ExtensionErrors.DiagnosticWriteFailed, (await log.WriteAsync(Entry(trace))).Code);
+        Assert.Equal(original, await File.ReadAllTextAsync(path));
+    }
+
+    [Fact]
     public async Task Log_io_failure_is_separate_from_business_result_and_never_creates_backup()
     {
         using var dir = new StorageTestDirectory();

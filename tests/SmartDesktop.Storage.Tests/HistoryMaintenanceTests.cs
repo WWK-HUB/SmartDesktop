@@ -124,6 +124,26 @@ public sealed class HistoryMaintenanceTests
     }
 
     [Fact]
+    public async Task Retrying_an_interrupted_delete_rejects_a_replaced_record()
+    {
+        using var dir = new StorageTestDirectory();
+        var store = new JsonStore(dir.Options());
+        var saved = (await store.SaveSnapshotAsync(DemoFixture.Snapshot(), SnapshotKind.Manual)).Data!;
+        var record = (await store.LoadSnapshotAsync(saved.RecordId)).Data!;
+        var fs = new FaultyFileSystem(new PhysicalStorageFileSystem()) { ThrowOnDeleteWhen = _ => true };
+        Assert.False((await new JsonStore(dir.Options(fs)).DeleteSnapshotAsync(Request(saved))).Ok);
+
+        var replacement = record with { Kind = SnapshotKind.PreRestore, Checksum = "" };
+        replacement = replacement with { Checksum = ContractJson.Checksum(replacement) };
+        var file = Directory.GetFiles(dir.Snapshots).Single();
+        var bytes = System.Text.Json.JsonSerializer.Serialize(replacement, ContractJson.Options);
+        await File.WriteAllTextAsync(file, bytes);
+
+        Assert.Equal(ErrorCodes.StorageCorrupt, (await store.DeleteSnapshotAsync(Request(saved))).Code);
+        Assert.Equal(bytes, await File.ReadAllTextAsync(file));
+    }
+
+    [Fact]
     public async Task Large_history_delete_and_rebuild_remain_consistent()
     {
         using var dir = new StorageTestDirectory();

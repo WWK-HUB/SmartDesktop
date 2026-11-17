@@ -66,12 +66,37 @@ public partial class MainWindow : Window
     private void Home_Click(object sender, RoutedEventArgs e) => Start(Workspace.ShowHomeAsync);
     private void Classify_Click(object sender, RoutedEventArgs e) => Start(Workspace.ShowClassificationAsync);
     private void Templates_Click(object sender, RoutedEventArgs e) => Start(Workspace.ShowTemplatesAsync);
-    private void Preview_Click(object sender, RoutedEventArgs e) => Start(Workspace.PreviewAsync);
     private void Cancel_Click(object sender, RoutedEventArgs e) => Start(Workspace.CancelAsync);
     private void History_Click(object sender, RoutedEventArgs e) => Start(Workspace.ShowHistoryAsync);
     private void Restore_Click(object sender, RoutedEventArgs e) => Start(Workspace.PreviewRestoreAsync);
     private void Result_Click(object sender, RoutedEventArgs e) => Start(Workspace.ShowResultAsync);
     private void Hide_Click(object sender, RoutedEventArgs e) => Start(Workspace.HideZonesAsync);
+    private void ShowZones_Click(object sender, RoutedEventArgs e) => Start(Workspace.ShowZonesAsync);
+    private void ApplyCategory_Click(object sender, RoutedEventArgs e) => Start(Workspace.ApplyCategoryAsync);
+    private void ClearCategory_Click(object sender, RoutedEventArgs e) => Start(Workspace.ClearCategoryAsync);
+    private void SaveRegion_Click(object sender, RoutedEventArgs e) => Start(Workspace.SaveRegionAsync);
+    private void RemoveRegion_Click(object sender, RoutedEventArgs e) => Start(Workspace.RemoveRegionAsync);
+    private void CategoryUp_Click(object sender, RoutedEventArgs e) => Start(() => Workspace.MoveCategoryAsync(-1));
+    private void CategoryDown_Click(object sender, RoutedEventArgs e) => Start(() => Workspace.MoveCategoryAsync(1));
+    private void NewTemplate_Click(object sender, RoutedEventArgs e) => Start(Workspace.NewTemplateAsync);
+    private void SaveTemplate_Click(object sender, RoutedEventArgs e) => Start(Workspace.SaveTemplateAsync);
+    private void ReloadTemplates_Click(object sender, RoutedEventArgs e) => Start(Workspace.ReloadTemplatesAsync);
+    private void Lock_Click(object sender, RoutedEventArgs e) => Start(() => Workspace.ToggleLockAsync(true));
+    private void Unlock_Click(object sender, RoutedEventArgs e) => Start(() => Workspace.ToggleLockAsync(false));
+
+    private void Template_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || Workspace.IsBusy || TemplatePicker.SelectedItem is not LayoutTemplate template ||
+            ReferenceEquals(template, Workspace.SelectedTemplate)) return;
+        Start(() => Workspace.SelectTemplateAsync(template));
+    }
+
+    private void Mode_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || ModePicker.SelectedItem is not ModeOption option) return;
+        if (option.Mode == Workspace.Draft.Mode) return;
+        Start(() => Workspace.SwitchModeAsync(option.Mode));
+    }
 
     private void Confirm_Click(object sender, RoutedEventArgs e)
     {
@@ -87,13 +112,30 @@ public partial class MainWindow : Window
         if (!IsLoaded) return;
         _session.Store.FailSave = ScenarioPicker.SelectedIndex == 1;
         _session.Zones.FailShow = ScenarioPicker.SelectedIndex == 5;
-        _session.Planner.BlockPlan = ScenarioPicker.SelectedIndex == 6;
         _session.Shell.NextExecutionStatus = ScenarioPicker.SelectedIndex switch
         {
             3 => ExecutionStatus.Partial, 4 => ExecutionStatus.Unknown,
             7 => ExecutionStatus.Failed, 8 => ExecutionStatus.Blocked, _ => ExecutionStatus.Ok
         };
         if (Workspace.CanCancel) Start(Workspace.CancelAsync);
+    }
+
+    private void Preview_Click(object sender, RoutedEventArgs e) => Start(PreviewWithScenarioAsync);
+    private async Task PreviewWithScenarioAsync()
+    {
+        if (ScenarioPicker.SelectedIndex == 6) await PrepareBlockingDraftAsync();
+        await Workspace.PreviewAsync();
+    }
+
+    /// <summary>场景6：把开发区域压到1格，规划器应报告容量不足并阻断方案。</summary>
+    private async Task PrepareBlockingDraftAsync()
+    {
+        Workspace.SelectedCategoryId = "dev";
+        Workspace.RegionCol = "0";
+        Workspace.RegionRow = "0";
+        Workspace.RegionWidth = "1";
+        Workspace.RegionHeight = "1";
+        await Workspace.SaveRegionAsync();
     }
 
     private void Start(Func<Task> action) => _pendingOperation = Perform(action);

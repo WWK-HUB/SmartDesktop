@@ -37,3 +37,10 @@ foreach($mutation in @('phase','repository','humanSignoff','authorization','dupl
     if(-not $rejected){throw "Invalid authorization accepted: $mutation"}
 }
 Write-Host 'PASS: explicit phase-one delegation matches only its exact PR/head/review; stale, missing, blocked and invalid evidence rejected.'
+
+$phaseTwo = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../docs/reviews/phase-02-20261117.json') -Raw -Encoding utf8 | ConvertFrom-Json
+Assert-DelegatedReviewRecord $phaseTwo 2 'WWK-HUB/SmartDesktop'
+$rejected = $false
+try { Assert-DelegatedReviewRecord $record 2 'WWK-HUB/SmartDesktop' } catch { $rejected = $true }
+if(-not $rejected){throw 'Phase-one authorization carried over to phase two.'}
+Write-Host 'PASS: phase-two delegation requires its own explicit authorization.'

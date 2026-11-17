@@ -63,3 +63,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-phase.ps1 -Pha
 脚本会核对远端COMMENTED审查、准确提交与通过结论，不把COMMENT冒充真人APPROVED。旧提交、其他PR/角色/账号/记录不予接受；任何变更请求仍阻断。
 此授权不豁免任务完成、共同基线、角色路径、CI或G1/G2/G3。第1阶段B已于2026-11-10在隔离测试账号`SdRecovery`完成G1/B-02实机取证（见PR#61审查记录与`docs/reviews/phase-01-20261110.json`），PR#61已合并、`check-phase.ps1 -Phase 1`返回PASS，currentPhase已推进到2；此授权仍不豁免后续阶段的真实关卡。
 后续阶段不继承此例外，也不会自动切换到委托模式。修复后有新head需重新审查并通过PR更新相应证据。
+
+### 第二阶段委托审查
+
+组长于 2026-11-17 授权 Codex 审查、修复及合并第二阶段的四个角色 PR。审查记录绑定当次最终提交和 GitHub 审查编号。A、C 已完成代码审查。B 仍需隔离环境 G2，D 需核对 D-06 复验记录。
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-phase.ps1 -Phase 2 -CheckRemote -DelegatedReviewRecord docs/reviews/phase-02-20261117.json
+```
+
+默认检查仍使用其他成员的 GitHub 审查。委托记录需要显式传入，阶段开启仍取决于对应 PR 合并、CI 和实机证据。

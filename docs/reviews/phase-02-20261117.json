@@ -22,10 +22,10 @@
     {
       "role": "B",
       "prNumber": 74,
-      "headSha": "ab88f14ccbd74f39ffc1af64e3b9a601a8671d6d",
-      "reviewId": 5932292203,
+      "headSha": "554c5e2fc56930009c4c531a6fae1b785e410ff0",
+      "reviewId": 5932945728,
       "reviewLogin": "WWK-HUB",
-      "decision": "blocked"
+      "decision": "accepted"
     },
     {
       "role": "C",
@@ -45,7 +45,7 @@
     }
   ],
   "limitations": [
-    "B requires isolated G2 evidence for execution, batch and cross-session restore.",
+    "B G2 evidence was obtained on 2026-11-17 in an isolated non-admin account (G2_01/G2_05/G2_06/G2_07/G2_08, 5 passed / 0 failed); remaining: G2-04 blocking/timeout, cross-session restart restore, multi-monitor and 100% DPI combinations, full-disk/power-loss and package replacement.",
     "D-06 evidence was reconciled on 2026-11-17: the four G3 runs used Zones sources byte-identical to the merged head; the missing commit id in the 96 DPI reports is retained as-is, and real full-disk/power-loss and package-replacement checks remain future work.",
     "Current phase is 2. The opt-in review record leaves all acceptance and CI checks in force."
   ]

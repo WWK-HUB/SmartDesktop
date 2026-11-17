@@ -186,3 +186,23 @@ dotnet test tests/SmartDesktop.Windows.IntegrationTests -c Debug   # 110 通过 
 
 
 2026-11-17 委托审查修复。扫描和受控执行共用状态串行边界，备份复读绑定记录 ID、时间、版本与内容。恢复执行重新读取目标历史文件并核对重算布局和身份映射。识别歧义 PIDL 时拒绝写入，任一批读回失败停止后续批次，无需移动的成功报告绑定当前指纹。自动化覆盖删除或变更历史后零派发。G2-01～06、真实批量和跨会话仍待隔离环境执行。
+
+### 2026-11-17 补齐真实负例关卡（G2_07 / G2_08）
+
+审查意见指出真实关卡只覆盖了两条成功路径，负例需要单独证据。新增 `tests/.../Shell/G2NegativeGateTests.cs`，同样受 `ManualWindowsWriteFact` 双开关保护、默认 Skip：
+
+| 关卡 | 真实操作 | 期望 |
+|---|---|---|
+| `G2_07_restore_preview_rejects_after_real_identity_change` | 拍历史快照后真实重命名一个桌面快捷方式 | `PrepareRestoreAsync` 返回 `RESTORE_IDENTITY_MISMATCH`，不产生写入；测试结束改回原名 |
+| `G2_08_batch_plan_rejected_after_real_desktop_change` | 生成批量计划后真实重命名其中一个图标 | `ExecutePlanAsync` 返回 `PLAN_STALE`，复扫确认所有图标仍在原位（0 写入） |
+
+隔离账号中的执行命令与证据要求：
+
+```powershell
+$env:SMARTDESKTOP_WINDOWS_GATE = '1'
+$env:SMARTDESKTOP_G2_ALLOW_REAL_WRITE = '1'
+dotnet test tests/SmartDesktop.Windows.IntegrationTests -c Release --filter 'Category=ManualWindowsGate' `
+  --logger 'trx;LogFileName=g2.trx' --results-directory artifacts/g2-isolated
+```
+
+原始 TRX 与控制台输出留在隔离机的 `artifacts/`，入库只放脱敏摘要（账号类型、Windows build、分辨率/DPI、commit、每项实际结果）。负例期间桌面被临时改名，结束后必须复扫确认恢复原名。

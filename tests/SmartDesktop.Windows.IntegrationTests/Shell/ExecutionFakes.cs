@@ -6,6 +6,7 @@ namespace SmartDesktop.Windows.IntegrationTests.Shell;
 internal sealed class FakeSnapshotStore : ISnapshotStore
 {
     internal SnapshotRecord? Record { get; set; }
+    internal SnapshotRecord? HistoricalRecord { get; set; }
 
     internal bool FailLoad { get; set; }
 
@@ -28,12 +29,13 @@ internal sealed class FakeSnapshotStore : ISnapshotStore
     public Task<Result<SnapshotRecord>> LoadSnapshotAsync(Guid recordId, CancellationToken cancellationToken = default)
     {
         LoadCalls++;
-        if (FailLoad || Record is null || Record.RecordId != recordId)
+        var record = Record?.RecordId == recordId ? Record : HistoricalRecord;
+        if (FailLoad || record?.RecordId != recordId)
         {
             return Task.FromResult(Result<SnapshotRecord>.Failure(ErrorCodes.StorageCorrupt, "快照不可读取。"));
         }
 
-        return Task.FromResult(Result<SnapshotRecord>.Success(Record));
+        return Task.FromResult(Result<SnapshotRecord>.Success(record));
     }
 }
 

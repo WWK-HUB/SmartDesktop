@@ -13,8 +13,7 @@ internal sealed record ShellStateChange(
 internal sealed record ShellStateInvalidatedEventArgs(uint Message, string? Reason);
 
 /// <summary>
-/// B 的真实 Windows Shell 适配器（第 1 阶段：只读）。
-/// 扫描走专用 STA 线程的 COM 探针；三个写入/恢复入口在 B-03 之前一律明确拒绝。
+/// B 的 Windows Shell 适配器。扫描和受控写入共用专用 STA。
 /// </summary>
 public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
 {
@@ -348,8 +347,9 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
 
         try
         {
-            return await RunAsync(plan, source, snapshotRef, approval, ApprovalAction.Arrange,
-                SnapshotKind.PreArrange, cancellationToken).ConfigureAwait(false);
+            return await SerializeScan(() => RunAsync(ContractJson.Clone(plan), ContractJson.Clone(source),
+                snapshotRef, approval, ApprovalAction.Arrange, SnapshotKind.PreArrange, cancellationToken),
+                cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -359,7 +359,7 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
 
     private async Task<Result<ExecutionResult>> RunAsync(LayoutPlan plan, DesktopSnapshot source,
         SnapshotRef snapshotRef, Approval approval, ApprovalAction action, SnapshotKind expectedSnapshotKind,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, RestorePreview? restore = null)
     {
         if (_writeBlocked)
         {
@@ -402,6 +402,17 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
             return Result<ExecutionResult>.Failure(snapshotProblem.Value.Code, snapshotProblem.Value.Message);
         }
 
+        if (restore is not null)
+        {
+            var history = await _snapshotStore!.LoadSnapshotAsync(restore.TargetRecordId, cancellationToken).ConfigureAwait(false);
+            if (!history.Ok || history.Data is null || history.Data.RecordId != restore.TargetRecordId)
+                return Result<ExecutionResult>.Failure(ErrorCodes.RestoreConflict, "恢复目标快照已删除或无法复读。");
+            var rebuilt = await PrepareRestoreAsync(history.Data, source, cancellationToken).ConfigureAwait(false);
+            if (!rebuilt.Ok || rebuilt.Data is null || rebuilt.Data.Plan.Digest != plan.Digest ||
+                !rebuilt.Data.Matches.SequenceEqual(restore.Matches))
+                return Result<ExecutionResult>.Failure(ErrorCodes.RestoreConflict, "恢复目标或身份映射已变化，请重新预览。");
+        }
+
         var environmentProblem = await EnsureEnvironmentUnchangedAsync(source, cancellationToken)
             .ConfigureAwait(false);
         if (environmentProblem is not null)
@@ -409,6 +420,7 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
             return Result<ExecutionResult>.Failure(environmentProblem.Value.Code, environmentProblem.Value.Message);
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         // 到这里才消费确认与计划：即使结果未知，也不允许用同一确认重试（ADR-0001 第 11 条）。
         _usedApprovals.Add(approval.ApprovalId);
         _executedPlans.Add(plan.PlanId);
@@ -445,7 +457,7 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
                 var noop = new ExecutionResult(plan.PlanId, ExecutionStatus.Ok,
                     outcome.Items.Select(item => new ItemExecutionResult(item.ItemId, item.TargetCell,
                         item.ActualCell, item.Status, item.ErrorCode)).ToArray(),
-                    Guid.NewGuid().ToString("N"), null);
+                    Guid.NewGuid().ToString("N"), source.Fingerprint);
                 return Result<ExecutionResult>.Success(noop, outcome.FailureMessage ?? "没有需要移动的图标。");
             }
 
@@ -521,10 +533,10 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
             return (ErrorCodes.SnapshotSaveFailed, "执行前快照校验和不匹配（可能已损坏）。");
         }
 
-        if (record.Kind != expectedKind ||
-            record.Snapshot.SnapshotId != source.SnapshotId ||
-            reference.SourceSnapshotId != source.SnapshotId ||
-            !string.Equals(record.Snapshot.Fingerprint, source.Fingerprint, StringComparison.Ordinal))
+        if (reference.RecordId == Guid.Empty || record.RecordId != reference.RecordId ||
+            record.SavedAtUtc != reference.SavedAtUtc || record.SchemaVersion != ContractVersion.Schema ||
+            record.Kind != expectedKind || reference.SourceSnapshotId != source.SnapshotId ||
+            !PlanGuard.SameState(source, record.Snapshot))
         {
             return (ErrorCodes.SnapshotSaveFailed, "执行前快照与本次源快照不一致，或快照种类不符。");
         }
@@ -618,10 +630,12 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
                 "快照校验失败（记录可能已损坏）。"));
         }
 
-        if (target.Snapshot.Items.Length == 0)
+        if (target.SchemaVersion != ContractVersion.Schema || target.Snapshot.SchemaVersion != ContractVersion.Schema ||
+            target.Snapshot.Fingerprint != ContractJson.ComputeFingerprint(target.Snapshot) ||
+            target.Snapshot.Items.Length == 0)
         {
             return Task.FromResult(Result<RestorePreview>.Failure(ErrorCodes.StorageCorrupt,
-                "快照没有图标，无法恢复。"));
+                "历史快照版本、内容指纹或图标集合无效，无法恢复。"));
         }
 
         // 跨会话恢复：Explorer 重启后 ShellSessionId 必然变化，不能因此拒绝；
@@ -700,8 +714,10 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
 
         try
         {
-            return await RunAsync(preview.Plan, current, snapshotRef, approval, ApprovalAction.Restore,
-                SnapshotKind.PreRestore, cancellationToken).ConfigureAwait(false);
+            var frozen = ContractJson.Clone(preview);
+            return await SerializeScan(() => RunAsync(frozen.Plan, ContractJson.Clone(current),
+                snapshotRef, approval, ApprovalAction.Restore, SnapshotKind.PreRestore, cancellationToken, frozen),
+                cancellationToken).ConfigureAwait(false);
         }
         finally
         {

@@ -66,7 +66,7 @@ public sealed class WindowsGateTests(ITestOutputHelper output)
             string.Empty, DateTimeOffset.UtcNow, false);
         var refused = await adapter.ExecutePlanAsync(plan, snapshot, reference, approval);
         Assert.False(refused.Ok);
-        Assert.NotEqual(ErrorCodes.Ok, refused.Code);
+        Assert.Equal(ErrorCodes.NotImplemented, refused.Code);
 
         var afterRefusal = await adapter.ScanDesktopAsync();
         Assert.Equal(snapshot.Fingerprint, afterRefusal.Data!.Fingerprint);
@@ -125,7 +125,7 @@ public sealed class WindowsGateTests(ITestOutputHelper output)
             string.Empty, DateTimeOffset.UtcNow, false);
         var refused = await adapter.ExecutePlanAsync(plan, snapshot, reference, approval);
         Assert.False(refused.Ok);
-        Assert.NotEqual(ErrorCodes.Ok, refused.Code);
+        Assert.Equal(ErrorCodes.NotImplemented, refused.Code);
         output.WriteLine($"写入次数=0（执行入口返回 {refused.Code}）");
     }
 

@@ -78,7 +78,7 @@ internal sealed class ComShellWriter : IShellWriter
         var writePlan = ShellWritePlan.Create(plan, source, pidls);
         var results = new List<ShellWriteItemResult>(writePlan.Prefilled);
 
-        if (writePlan.Moving.Count == 0)
+        if (writePlan.HasMissing || writePlan.Moving.Count == 0)
         {
             var status = writePlan.HasMissing ? ExecutionStatus.Failed : ExecutionStatus.Ok;
             var ordered = ShellWritePlan.Order(plan, results);
@@ -117,7 +117,9 @@ internal sealed class ComShellWriter : IShellWriter
                 var hr = view.SelectAndPositionItems((uint)batch.Length, pidlArray, pointArray, SvsiPositionItem);
                 foreach (var item in batch)
                 {
-                    results.Add(Readback(view, grid, item));
+                    var readback = Readback(view, grid, item);
+                    results.Add(readback);
+                    if (readback.Status != ExecutionStatus.Ok) aborted = true;
                 }
 
                 if (hr != SOk)
@@ -170,8 +172,8 @@ internal sealed class ComShellWriter : IShellWriter
         var originY = grid.Origin?.Y ?? 0;
         return new NativePoint
         {
-            X = originX + cell.Col * grid.SpacingX,
-            Y = originY + cell.Row * grid.SpacingY
+            X = checked(originX + cell.Col * grid.SpacingX),
+            Y = checked(originY + cell.Row * grid.SpacingY)
         };
     }
 
@@ -255,6 +257,7 @@ internal sealed class ComShellWriter : IShellWriter
     private static Dictionary<string, IntPtr> EnumerateChildPidls(IShellFolder folder, IntPtr desktopPidl)
     {
         var pidls = new Dictionary<string, IntPtr>(StringComparer.Ordinal);
+        var ambiguous = new HashSet<string>(StringComparer.Ordinal);
         var hr = folder.EnumObjects(IntPtr.Zero,
             ShellFolderConstants.ShtcnfFolders | ShellFolderConstants.ShtcnfNonFolders, out var enumPointer);
         if (hr != SOk || enumPointer == IntPtr.Zero)
@@ -270,8 +273,13 @@ internal sealed class ComShellWriter : IShellWriter
                    childPidl != IntPtr.Zero)
             {
                 var key = ReadKey(folder, desktopPidl, childPidl);
-                if (string.IsNullOrEmpty(key) || !pidls.TryAdd(key, childPidl))
+                if (string.IsNullOrEmpty(key) || ambiguous.Contains(key))
+                    Marshal.FreeCoTaskMem(childPidl);
+                else if (!pidls.TryAdd(key, childPidl))
                 {
+                    ambiguous.Add(key);
+                    Marshal.FreeCoTaskMem(pidls[key]);
+                    pidls.Remove(key);
                     Marshal.FreeCoTaskMem(childPidl);
                 }
             }

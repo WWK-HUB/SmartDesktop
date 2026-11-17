@@ -156,7 +156,8 @@ public sealed class RestoreTests
         var current = (await adapter.ScanDesktopAsync()).Data!;
         var targetCell = ExecutionSamples.FreeCell(current);
         var historical = WithFirstItemAt(current, targetCell);
-        var preview = await adapter.PrepareRestoreAsync(Record(historical, SnapshotKind.Manual), current);
+        store.HistoricalRecord = Record(historical, SnapshotKind.Manual);
+        var preview = await adapter.PrepareRestoreAsync(store.HistoricalRecord, current);
         Assert.True(preview.Ok, preview.Message);
 
         var backup = await store.SaveSnapshotAsync(current, SnapshotKind.PreRestore);
@@ -216,6 +217,26 @@ public sealed class RestoreTests
 
         Assert.False(result.Ok);
         Assert.Equal(ErrorCodes.ApprovalInvalid, result.Code);
+        Assert.Equal(0, writer.Calls);
+    }
+
+    [Fact]
+    public async Task Restore_rejects_unavailable_or_changed_history_before_dispatch()
+    {
+        var probe = new FakeDesktopProbe();
+        var writer = new FakeShellWriter();
+        var store = new FakeSnapshotStore();
+        await using var adapter = Create(probe, writer, store);
+        var current = (await adapter.ScanDesktopAsync()).Data!;
+        var record = Record(WithFirstItemAt(current, ExecutionSamples.FreeCell(current)), SnapshotKind.Manual);
+        var preview = (await adapter.PrepareRestoreAsync(record, current)).Data!;
+        var backup = (await store.SaveSnapshotAsync(current, SnapshotKind.PreRestore)).Data!;
+        var approval = ExecutionSamples.ApprovalFor(preview.Plan) with { Action = ApprovalAction.Restore };
+
+        Assert.Equal(ErrorCodes.RestoreConflict, (await adapter.RestoreSnapshotAsync(preview, current, backup, approval)).Code);
+        var changed = record with { Snapshot = current, Checksum = "" };
+        store.HistoricalRecord = changed with { Checksum = ContractJson.Checksum(changed) };
+        Assert.Equal(ErrorCodes.RestoreConflict, (await adapter.RestoreSnapshotAsync(preview, current, backup, approval)).Code);
         Assert.Equal(0, writer.Calls);
     }
 

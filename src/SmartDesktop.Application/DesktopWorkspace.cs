@@ -9,16 +9,38 @@ public sealed record DesktopRow(string ItemId, string Name, string Category, str
     string Reason, string Current, string Target, string Change, string Constraint);
 public sealed record ExecutionRow(string ItemId, string Name, string Target, string Actual, string Status, string Error);
 public sealed record HistoryRow(Guid RecordId, string SavedAt, string Kind, string Availability, bool Available);
-
-/// <summary>UI-independent presentation of the phase-one workflow. Uses only the frozen interfaces.</summary>
-public sealed class DesktopWorkspace(AppCoordinator coordinator, ISnapshotStore store,
-    ITemplateStore templates, LayoutTemplate[] demoTemplates) : INotifyPropertyChanged
+public sealed record RegionRow(string Category, string Label, string Rectangle, string Cells, string Conflict);
+public sealed record LockRow(string PersistentKey, string Name, bool Locked, string Movable)
 {
+    public string LockedText => Locked ? "已锁定" : "未锁定";
+}
+public sealed record CapacityRow(string Category, string Label, int Needed, int Available, string Text, bool Shortage);
+public sealed record TemplateIssueRow(string Severity, string Message);
+public sealed record CategoryOption(string Id, string Label);
+public sealed record ModeOption(LayoutMode Mode, string Label, bool Enabled);
+
+/// <summary>UI-independent presentation of the phase-two workflow. Uses only the frozen interfaces.</summary>
+public sealed class DesktopWorkspace(AppCoordinator coordinator, ISnapshotStore store,
+    ITemplateStore templates, LayoutTemplate[] demoTemplates,
+    WorkspacePreferences? preferences = null, ZonesAvailability? zones = null) : INotifyPropertyChanged
+{
+    private static readonly ClassificationOptions OfflineOptions = new(false, []);
     public event PropertyChangedEventHandler? PropertyChanged;
     private bool _busy;
     private HistoryRow? _selectedHistory;
+    private DesktopRow? _selectedItem;
+    private LockRow? _selectedLock;
+    private RegionRow? _selectedRegion;
     private LayoutTemplate _selectedTemplate = demoTemplates[0];
+    private TemplateDraft _draft = TemplateDraft.FromTemplate(demoTemplates[0]);
     private bool _restorePreview;
+    private bool _preferencesLoaded;
+    private string? _preferenceWarning;
+    private string _selectedCategoryId = "dev";
+    private string _regionCol = "0";
+    private string _regionRow = "0";
+    private string _regionWidth = "3";
+    private string _regionHeight = "2";
     public WorkspacePage Page { get; private set; } = WorkspacePage.Scan;
     public AppState State => coordinator.State;
     public bool IsBusy => _busy;
@@ -33,6 +55,10 @@ public sealed class DesktopWorkspace(AppCoordinator coordinator, ISnapshotStore 
     public bool CanBrowse => !IsBusy;
     public bool CanViewResult => !IsBusy && ExecutionItems.Length > 0;
     public bool CanRestore => CanScan && SelectedHistory is { Available: true };
+    public bool CanShowZones => !IsBusy && coordinator.CanShowZones;
+    public bool CanApplyCategory => CanClassify && SelectedItem is not null;
+    public bool CanEditTemplate => !IsBusy;
+    public bool CanSaveTemplate => !IsBusy && DraftIssues.All(i => !i.IsError);
     public string DisabledReason => IsBusy ? BusyText : HasUnknownWrite
         ? "执行结果待确认：本会话已阻断扫描、预览与新写入。仍可查看历史和隐藏分区；本阶段没有解锁入口。"
         : coordinator.Source is null ? "请先扫描演示桌面。"
@@ -44,8 +70,8 @@ public sealed class DesktopWorkspace(AppCoordinator coordinator, ISnapshotStore 
     public string Title => Page switch
     {
         WorkspacePage.Scan => "扫描演示桌面",
-        WorkspacePage.Classification => "查看分类",
-        WorkspacePage.Template => "选择布局模板",
+        WorkspacePage.Classification => "分类与人工修正",
+        WorkspacePage.Template => "模板、区域与锁定",
         WorkspacePage.Preview => _restorePreview ? "恢复方案预览" : "整理方案预览",
         WorkspacePage.Result => "查看执行结果",
         WorkspacePage.History => "历史与布局恢复",
@@ -54,8 +80,8 @@ public sealed class DesktopWorkspace(AppCoordinator coordinator, ISnapshotStore 
     public string PageHint => Page switch
     {
         WorkspacePage.Scan => "从8个合成图标开始。扫描不会读取真实桌面。",
-        WorkspacePage.Classification => "本阶段展示固定Mock分类及理由；人工修正后续实现。",
-        WorkspacePage.Template => "仅提供已合并的演示模板。自定义区域、规则与设置后续实现。",
+        WorkspacePage.Classification => "人工分类会以 Manual 来源传给规划器；未知项保持原位。",
+        WorkspacePage.Template => "预设或自定义模板；先保存，再生成预览并逐次确认。",
         WorkspacePage.Preview => "比较当前位置与目标位置。预览和取消都不会写入坐标。",
         WorkspacePage.Result => "图标执行与分区视觉分别报告；部分成功或未知不能当作全部成功。",
         WorkspacePage.History => "仅列出当前Mock会话中的快照，退出后丢失。恢复需要再次确认。",
@@ -68,8 +94,8 @@ public sealed class DesktopWorkspace(AppCoordinator coordinator, ISnapshotStore 
     public string ExecutionSummary { get; private set; } = "尚无执行结果";
     public string VisualSummary => coordinator.VisualState switch
     {
-        VisualState.Z => "Z · 分区显示（仅模拟）",
-        VisualState.P => "P · 分区准备中（仅模拟）",
+        VisualState.Z => "Z · 分区显示（Mock 模拟，非真实能力）",
+        VisualState.P => "P · 分区准备中（Mock 模拟）",
         VisualState.F => $"F · 视觉失败，已请求隐藏；{coordinator.VisualError ?? ErrorCodes.ZonesUnavailable}",
         _ => "N · 分区隐藏"
     };
@@ -81,14 +107,27 @@ public sealed class DesktopWorkspace(AppCoordinator coordinator, ISnapshotStore 
     public string HistorySummary => History.Length == 0 ? "还没有快照。确认执行前会自动保存；取消不会产生历史。" : $"本会话共 {History.Length} 条快照";
     public string PlanSummary { get; private set; } = "尚未生成方案";
     public string ScanSummary => Snapshot is null ? "尚未扫描" : $"{Snapshot.Items.Length} 个合成图标 · {Snapshot.Grid.Columns} × {Snapshot.Grid.Rows} 格点 · {(Snapshot.CanWrite ? "可模拟规划" : "仅只读")} ";
-    public string Warnings => string.Join(Environment.NewLine, (Snapshot?.Warnings ?? [])
-        .Concat(DisplayPlan?.BlockingIssues ?? []).Concat(DisplayPlan?.Warnings ?? []));
+    public string Warnings => string.Join(Environment.NewLine, new[] { _preferenceWarning ?? "" }
+        .Concat(Snapshot?.Warnings ?? []).Concat(DisplayPlan?.BlockingIssues ?? []).Concat(DisplayPlan?.Warnings ?? [])
+        .Where(w => !string.IsNullOrWhiteSpace(w)));
     public LayoutTemplate[] Templates { get; private set; } = demoTemplates.Select(ContractJson.Clone).ToArray();
-    public LayoutTemplate SelectedTemplate
+    public LayoutTemplate SelectedTemplate => _selectedTemplate;
+
+    public Task SelectTemplateAsync(LayoutTemplate value) => Run("正在切换模板…", async () =>
     {
-        get => _selectedTemplate;
-        set { if (value is not null) { _selectedTemplate = value; Changed(); } }
-    }
+        if (ReferenceEquals(value, _selectedTemplate)) return;
+        if (value.Mode == LayoutMode.Zones && !(zones?.Available ?? false))
+        {
+            Fail(ErrorCodes.ZonesUnavailable, ZonesInfo, "");
+            return;
+        }
+        _selectedTemplate = value;
+        _draft = TemplateDraft.FromTemplate(value);
+        if (!await InvalidateInputsCoreAsync()) return;
+        Page = WorkspacePage.Template;
+        Message = "模板已切换，旧预览已作废，需要重新生成并确认。";
+    });
+
     public HistoryRow? SelectedHistory
     {
         get => _selectedHistory;
@@ -96,6 +135,126 @@ public sealed class DesktopWorkspace(AppCoordinator coordinator, ISnapshotStore 
     }
     public string ConfirmLabel => _restorePreview ? "确认恢复（仅模拟）" : "确认整理（仅模拟）";
     public string ConfirmationText => $"{ConfirmLabel}？\n\n{PlanSummary}\n将重新扫描并保存、复读{(_restorePreview ? "恢复前" : "整理前")}快照。\n仅改变内存合成数据，不操作真实桌面。";
+
+    // ---- A-04: manual classification ----
+    public DesktopRow? SelectedItem
+    {
+        get => _selectedItem;
+        set
+        {
+            _selectedItem = value;
+            var assigned = value is null ? null : coordinator.Assignments
+                .FirstOrDefault(a => a.ItemId == value.ItemId)?.CategoryId;
+            if (assigned is not null) _selectedCategoryId = assigned;
+            Changed();
+        }
+    }
+    public CategoryOption[] CategoryOptions { get; } =
+        [new("dev", "开发"), new("design", "设计"), new("office", "办公"), new("project", "项目")];
+    public string SelectedCategoryId
+    {
+        get => _selectedCategoryId;
+        set
+        {
+            if (string.IsNullOrWhiteSpace(value)) return;
+            _selectedCategoryId = value;
+            var region = _draft.RegionFor(value);
+            if (region is not null)
+            {
+                _regionCol = region.Col.ToString();
+                _regionRow = region.Row.ToString();
+                _regionWidth = region.Width.ToString();
+                _regionHeight = region.Height.ToString();
+            }
+            Changed();
+        }
+    }
+    public string ManualSummary
+    {
+        get
+        {
+            if (preferences is null) return "未配置人工分类存储；本次仅使用内置规则。";
+            var rejected = preferences.LastRejected.Length;
+            return $"已保存人工分类 {preferences.Overrides.Overrides.Length} 项；最近一次复核拒绝 {rejected} 项。";
+        }
+    }
+    public string[] RejectedOverrides => preferences is null
+        ? []
+        : preferences.LastRejected.Select(r => $"拒绝 {r.OverrideId}：{r.Code}").ToArray();
+    public string RejectedText => RejectedOverrides.Length == 0
+        ? "人工分类复核未拒绝任何项。"
+        : string.Join(Environment.NewLine, RejectedOverrides);
+
+    // ---- A-05: template, regions, locks, capacity ----
+    public TemplateDraft Draft => _draft;
+    public string TemplateName
+    {
+        get => _draft.Name;
+        set { if (value is not null && value != _draft.Name) { _draft.Name = value; RebuildTemplate(); } }
+    }
+    public string TemplateId
+    {
+        get => _draft.TemplateId;
+        set { if (value is not null && value != _draft.TemplateId) { _draft.TemplateId = value; RebuildTemplate(); } }
+    }
+    public string TemplateIdText => $"模板标识：{_draft.TemplateId}";
+    public string DraftSummary =>
+        $"{_draft.Mode} · {_draft.CategoryOrder.Count} 个类别 · {_draft.Regions.Count} 个区域 · {_draft.LockedPersistentKeys.Count} 个锁定项";
+    public ModeOption[] ModeOptions { get; } =
+    [
+        new(LayoutMode.Native, "Native · 整理图标位置", true),
+        new(LayoutMode.Zones, zones?.ModeLabel ?? "Zones（不可用）", zones?.Available ?? false)
+    ];
+    public ModeOption? SelectedMode => ModeOptions.FirstOrDefault(m => m.Mode == _draft.Mode);
+    public string ZonesInfo => zones?.Detail ?? "未配置分区可用性检测；建议保持 Native。";
+    public string ZonesDetail => $"{zones?.ModeLabel ?? "Zones（不可用）"} · 当前视觉 {VisualSummary} · {ZonesInfo}";
+    public string RegionsSummary => string.Join(Environment.NewLine,
+        _draft.CategoryOrder.Select(c => _draft.RegionFor(c) is { } r
+            ? $"{CategoryLabel(c)}：({r.Col}, {r.Row}) {r.Width}×{r.Height}"
+            : $"{CategoryLabel(c)}：未设置区域（规划器自动选择）"));
+    public RegionRow[] RegionRows { get; private set; } = [];
+    public string[] CategoryRows => [.. _draft.CategoryOrder.Select(c => $"{CategoryLabel(c)}（{c}）")];
+    public RegionRow? SelectedRegion
+    {
+        get => _selectedRegion;
+        set
+        {
+            _selectedRegion = value;
+            if (value is not null)
+            {
+                var region = _draft.RegionFor(value.Category);
+                if (region is not null) SelectedCategoryId = value.Category;
+                if (region is not null)
+                {
+                    _regionCol = region.Col.ToString();
+                    _regionRow = region.Row.ToString();
+                    _regionWidth = region.Width.ToString();
+                    _regionHeight = region.Height.ToString();
+                }
+            }
+            Changed();
+        }
+    }
+    public string RegionCol { get => _regionCol; set { _regionCol = value ?? ""; Changed(); } }
+    public string RegionRow { get => _regionRow; set { _regionRow = value ?? ""; Changed(); } }
+    public string RegionWidth { get => _regionWidth; set { _regionWidth = value ?? ""; Changed(); } }
+    public string RegionHeight { get => _regionHeight; set { _regionHeight = value ?? ""; Changed(); } }
+    public LockRow[] LockRows { get; private set; } = [];
+    public LockRow? SelectedLock
+    {
+        get => _selectedLock;
+        set { _selectedLock = value; Changed(); }
+    }
+    public CapacityRow[] CapacityRows { get; private set; } = [];
+    public string CapacityText => CapacityRows.Length == 0
+        ? "尚无容量数据；先扫描并分类。"
+        : string.Join(Environment.NewLine, CapacityRows.Select(c => c.Text));
+    public TemplateIssueRow[] TemplateIssues { get; private set; } = [];
+    private TemplateIssue[] DraftIssues => _draft.Validate(Snapshot?.Grid.Columns ?? 12, Snapshot?.Grid.Rows ?? 8, Snapshot);
+    public string TemplateIssuesText => TemplateIssues.Length == 0
+        ? "区域与锁定校验通过。"
+        : string.Join(Environment.NewLine, TemplateIssues.Select(i => $"{i.Severity}：{i.Message}"));
+    public bool TemplateValid => TemplateIssues.All(i => i.Severity != "错误");
 
     public Task ShowHomeAsync() => Run("正在返回扫描首页…", async () =>
     {
@@ -113,53 +272,113 @@ public sealed class DesktopWorkspace(AppCoordinator coordinator, ISnapshotStore 
 
     public Task ScanAsync() => Run("正在扫描合成桌面…", async () =>
     {
+        await EnsurePreferencesLoadedAsync();
         DisplayPlan = null;
         _restorePreview = false;
         var scan = await coordinator.ScanAsync();
         RebuildItems();
         if (!Report(scan)) return;
         Page = WorkspacePage.Scan;
-        Message = "扫描完成。下一步查看固定分类及其理由。";
+        Message = "扫描完成。下一步查看分类并可按需人工修正。";
+        RebuildTemplate();
         RebuildItems();
     });
 
-    public Task ShowClassificationAsync() => Run("正在读取固定分类…", async () =>
+    public Task ShowClassificationAsync() => Run("正在读取分类…", async () =>
     {
+        await EnsurePreferencesLoadedAsync();
         DisplayPlan = null;
         _restorePreview = false;
-        if (!Report(await coordinator.ClassifyAsync())) return;
+        var resolved = preferences?.ResolveAssignments(coordinator.Source!) ?? Result<CategoryAssignment[]>.Success([], "");
+        if (preferences is not null && !Report(resolved)) return;
+        if (!Report(await coordinator.ClassifyAsync(resolved.Data ?? [], OfflineOptions))) return;
         RebuildItems();
         Page = WorkspacePage.Classification;
-        Message = "分类来自固定Mock；未执行真实分类算法。";
+        Message = "分类来源：内置规则" + (preferences is null ? "；人工修正未启用。" : "；人工修正以 Manual 来源覆盖。");
     });
 
-    public Task ShowTemplatesAsync() => Run("正在读取演示模板…", async () =>
+    /// <summary>Applies a manual category, persists the override, then invalidates preview and zones.</summary>
+    public Task ApplyCategoryAsync() => Run("正在保存人工分类…", async () =>
     {
-        if (!Report(await coordinator.CancelPreviewAsync())) return;
+        if (preferences is null) { Fail(ExtensionErrors.InvalidData, "未配置人工分类存储。", ""); return; }
+        if (SelectedItem is null) { Fail(ExtensionErrors.InvalidData, "先在表格中选择一个图标。", ""); return; }
+        var item = coordinator.Source?.Items.FirstOrDefault(i => i.ItemId == SelectedItem.ItemId);
+        if (item is null) { Fail(ErrorCodes.ScanUnavailable, "当前快照中没有该图标，请重新扫描。", ""); return; }
+        var saved = await preferences.SetOverrideAsync(item, SelectedCategoryId);
+        if (!Report(saved)) return;
+        var invalidated = await coordinator.InvalidateInputsAsync(ZoneInvalidationReason.LayoutChanged);
+        if (!Report(invalidated)) return;
+        var resolved = preferences.ResolveAssignments(coordinator.Source!);
+        if (!Report(resolved)) return;
+        if (!Report(await coordinator.ClassifyAsync(resolved.Data!, OfflineOptions))) return;
         DisplayPlan = null;
+        RebuildItems();
+        Page = WorkspacePage.Classification;
+        Message = $"已把 {item.DisplayName} 设为{CategoryLabel(SelectedCategoryId)}（Manual）；旧预览与分区已作废。";
+    });
+
+    public Task ClearCategoryAsync() => Run("正在清除人工分类…", async () =>
+    {
+        if (preferences is null) { Fail(ExtensionErrors.InvalidData, "未配置人工分类存储。", ""); return; }
+        if (SelectedItem is null) { Fail(ExtensionErrors.InvalidData, "先在表格中选择一个图标。", ""); return; }
+        var key = coordinator.Source?.Items.FirstOrDefault(i => i.ItemId == SelectedItem.ItemId)?.PersistentKey;
+        if (key is null) { Fail(ErrorCodes.RestoreIdentityMismatch, "该图标没有持久身份，不能清除人工分类。", ""); return; }
+        var cleared = await preferences.ClearOverrideAsync(key);
+        if (!Report(cleared)) return;
+        if (!Report(await coordinator.InvalidateInputsAsync(ZoneInvalidationReason.LayoutChanged))) return;
+        var resolved = preferences.ResolveAssignments(coordinator.Source!);
+        if (!Report(resolved)) return;
+        if (!Report(await coordinator.ClassifyAsync(resolved.Data!, OfflineOptions))) return;
+        DisplayPlan = null;
+        RebuildItems();
+        Page = WorkspacePage.Classification;
+        Message = "已清除人工分类；该图标回到内置规则结果，旧预览与分区已作废。";
+    });
+
+    public Task ShowTemplatesAsync() => Run("正在读取模板…", async () =>
+    {
+        await EnsurePreferencesLoadedAsync();
+        if (!await InvalidateInputsCoreAsync()) return;
         _restorePreview = false;
         var result = await templates.ListTemplatesAsync();
         if (!Report(result)) return;
-        // Mode variants reference the same frozen template. No custom-template implementation here.
-        var ids = result.Data!.Select(t => t.TemplateId).ToHashSet(StringComparer.Ordinal);
-        Templates = demoTemplates.Where(t => ids.Contains(t.TemplateId)).Select(ContractJson.Clone).ToArray();
-        if (Templates.Length == 0) { Fail(ErrorCodes.StorageCorrupt, "未找到可用演示模板。", result.TraceId); return; }
-        SelectedTemplate = Templates.FirstOrDefault(t => t.Mode == SelectedTemplate.Mode) ?? Templates[0];
+        EdgeTemplates(result.Data!);
+        if (Templates.Length == 0) { Fail(ErrorCodes.StorageCorrupt, "未找到可用模板。", result.TraceId); return; }
+        var same = Templates.FirstOrDefault(t => t.TemplateId == _selectedTemplate.TemplateId && t.Mode == _selectedTemplate.Mode);
+        _selectedTemplate = same ?? Templates.FirstOrDefault(t => t.Mode == _selectedTemplate.Mode) ?? Templates[0];
+        _draft = TemplateDraft.FromTemplate(_selectedTemplate);
+        RebuildTemplate();
         RebuildItems();
         Page = WorkspacePage.Template;
-        Message = "选择Native或Zones演示模板，再生成预览。";
+        Message = "选择预设或自定义模板；保存草稿后才会进入模板列表。";
     });
 
     public Task PreviewAsync() => Run("正在生成布局预览…", async () =>
     {
         _restorePreview = false;
-        var result = await coordinator.PreviewAsync(SelectedTemplate);
+        if (Snapshot is null) { Fail(ErrorCodes.ScanUnavailable, "请先扫描。", ""); return; }
+        await EnsurePreferencesLoadedAsync();
+        if (!(zones?.Available ?? false) && _draft.Mode == LayoutMode.Zones)
+        { Fail(ErrorCodes.ZonesUnavailable, ZonesInfo, ""); return; }
+        var issues = DraftIssues.Where(i => i.IsError).ToArray();
+        RebuildTemplate();
+        if (issues.Length > 0)
+        {
+            ErrorCode = ExtensionErrors.InvalidData;
+            Message = $"模板未通过校验，未生成预览：{string.Join("；", issues.Select(i => i.Message))}";
+            Recovery = "修正区域越界、区域重叠或锁定项后，再次生成预览。";
+            Changed();
+            return;
+        }
+        var resolved = preferences?.ResolveAssignments(Snapshot) ?? Result<CategoryAssignment[]>.Success([], "");
+        if (preferences is not null && !Report(resolved)) return;
+        var result = await coordinator.PreviewAsync(_draft.ToTemplate(), resolved.Data ?? [], OfflineOptions);
         DisplayPlan = coordinator.LastAttemptedPlan;
         BuildPlanSummary();
         RebuildItems();
         if (!Report(result)) return;
         Page = WorkspacePage.Preview;
-        Message = "方案待确认。尚未写入图标坐标。";
+        Message = "方案待确认。尚未写入图标坐标；改动任何输入都需要重新预览。";
     });
 
     public Task CancelAsync() => Run("正在清除预览…", async () =>
@@ -235,11 +454,239 @@ public sealed class DesktopWorkspace(AppCoordinator coordinator, ISnapshotStore 
         Message = $"已核验 {result.Data!.Matches.Length} 项身份。确认前不会恢复；确认后先备份当前布局。";
     });
 
+    /// <summary>Pure visual show/hide: re-verified against a fresh scan, zero Shell write calls.</summary>
+    public Task ShowZonesAsync() => Run("正在复核当前桌面并重新显示分区…", async () =>
+    {
+        var result = await coordinator.ShowZonesAsync();
+        if (Report(result)) Message = "分区已重新显示（仅视觉，未写入图标坐标）。";
+    });
+
     public Task HideZonesAsync() => Run("正在隐藏模拟分区…", async () =>
     {
         var result = await coordinator.HideZonesAsync();
         if (Report(result)) Message = "仅隐藏模拟分区，未调用图标位置写入。";
     });
+
+    /// <summary>Input edits (template/category/lock/mode) invalidate the old plan and cached zones.</summary>
+    public Task InvalidateInputsAsync() => Run("正在作废旧预览与分区…", async () => await InvalidateInputsCoreAsync());
+
+    private async Task<bool> InvalidateInputsCoreAsync()
+    {
+        var result = await coordinator.InvalidateInputsAsync(ZoneInvalidationReason.LayoutChanged);
+        DisplayPlan = null;
+        RebuildTemplate();
+        RebuildItems();
+        if (!Report(result)) return false;
+        Message = result.Message;
+        return true;
+    }
+
+    // ---- template editing ----
+    public Task SaveRegionAsync() => Run("正在写入区域矩形…", async () =>
+    {
+        if (!TryParseRegion(out var col, out var row, out var width, out var height))
+        {
+            ErrorCode = ExtensionErrors.InvalidData;
+            Message = "区域必须填写整数列、行、宽、高（宽高需大于0）。";
+            Recovery = "例如列 0、行 0、宽 3、高 2。";
+            Changed();
+            return;
+        }
+        _draft.SetRegion(SelectedCategoryId, col, row, width, height);
+        await InvalidateInputsCoreAsync();
+        RebuildTemplate();
+        Message = $"已写入{CategoryLabel(SelectedCategoryId)}的区域 ({col}, {row}) {width}×{height}；旧预览已作废，越界或重叠见下方校验。";
+    });
+
+    public Task RemoveRegionAsync() => Run("正在移除区域…", async () =>
+    {
+        _draft.RemoveRegion(SelectedCategoryId);
+        await InvalidateInputsCoreAsync();
+        RebuildTemplate();
+        Message = $"已移除{CategoryLabel(SelectedCategoryId)}的区域；规划器会自动为该类别选择矩形。";
+    });
+
+    public Task MoveCategoryAsync(int delta) => Run("正在调整类别顺序…", async () =>
+    {
+        if (!_draft.MoveCategory(SelectedCategoryId, delta))
+        {
+            Message = "类别已在顺序边界，未调整。";
+            Changed();
+            return;
+        }
+        await InvalidateInputsCoreAsync();
+        RebuildTemplate();
+        Message = $"已调整类别顺序：{string.Join(" → ", _draft.CategoryOrder.Select(CategoryLabel))}；旧预览已作废。";
+    });
+
+    public Task ToggleLockAsync(bool locked) => Run("正在更新图标锁定…", async () =>
+    {
+        if (SelectedLock is not { } row) { Fail(ExtensionErrors.InvalidData, "先在锁定列表中选中一个图标。", ""); return; }
+        _draft.SetLock(row.PersistentKey, locked);
+        await InvalidateInputsCoreAsync();
+        RebuildTemplate();
+        Message = $"{(locked ? "已锁定" : "已解锁")} {row.Name}；锁定项在规划中保持原位，旧预览已作废。";
+    });
+
+    public Task NewTemplateAsync() => Run("正在新建模板草稿…", async () =>
+    {
+        _draft = TemplateDraft.CreateDefault(_draft.Mode);
+        await InvalidateInputsCoreAsync();
+        RebuildTemplate();
+        Page = WorkspacePage.Template;
+        Message = "已新建模板草稿；保存后才会出现在模板列表，使用前必须重新生成预览并确认。";
+    });
+
+    public Task SaveTemplateAsync() => Run("正在保存模板…", async () =>
+    {
+        var issues = DraftIssues;
+        RebuildTemplate();
+        if (issues.Any(i => i.IsError))
+        {
+            ErrorCode = ExtensionErrors.InvalidData;
+            Message = $"模板未保存：{string.Join("；", issues.Where(i => i.IsError).Select(i => i.Message))}";
+            Recovery = "修正错误后重试；警告不阻止保存。";
+            Changed();
+            return;
+        }
+        var saved = await templates.SaveTemplateAsync(_draft.ToTemplate());
+        if (!Report(saved)) return;
+        var list = await templates.ListTemplatesAsync();
+        if (!Report(list)) return;
+        EdgeTemplates(list.Data!);
+        _selectedTemplate = list.Data!.FirstOrDefault(t => t.TemplateId == _draft.TemplateId && t.Mode == _draft.Mode)
+            ?? _draft.ToTemplate();
+        _draft = TemplateDraft.FromTemplate(_selectedTemplate);
+        await coordinator.InvalidateInputsAsync(ZoneInvalidationReason.LayoutChanged);
+        DisplayPlan = null;
+        RebuildTemplate();
+        RebuildItems();
+        Page = WorkspacePage.Template;
+        Message = "模板已保存；改动输入会立即作废旧预览，使用前请重新生成并确认。";
+    });
+
+    public Task ReloadTemplatesAsync() => ShowTemplatesAsync();
+
+    /// <summary>Switches Native/Zones. Zones requires real availability; a mode change needs a new preview.</summary>
+    public Task SwitchModeAsync(LayoutMode mode) => Run("正在切换布局模式…", async () =>
+    {
+        if (_draft.Mode == mode)
+        {
+            Message = $"当前已是 {mode} 模式；改动输入后仍需重新预览。";
+            Changed();
+            return;
+        }
+        if (mode == LayoutMode.Zones && !(zones?.Available ?? false))
+        {
+            ErrorCode = ErrorCodes.ZonesUnavailable;
+            Message = "Zones 模式不可用：真实分区能力尚未通过 G3 验收。";
+            Recovery = zones?.Detail ?? "保持 Native；待真实能力验收后再启用。";
+            Changed();
+            return;
+        }
+        if (preferences is not null)
+        {
+            var settings = preferences.Settings with { PreferredMode = mode };
+            var saved = await preferences.SaveSettingsAsync(settings);
+            if (!Report(saved)) return;
+        }
+        await coordinator.InvalidateInputsAsync(ZoneInvalidationReason.LayoutChanged);
+        DisplayPlan = null;
+        // A mode is a layout input: reuse an existing same-id template or fork the draft.
+        var same = Templates.FirstOrDefault(t => t.TemplateId == _draft.TemplateId && t.Mode == mode);
+        if (same is not null) { _selectedTemplate = same; _draft = TemplateDraft.FromTemplate(same); }
+        else
+        {
+            _draft.Mode = mode;
+            _draft.TemplateId = StripModeSuffix(_draft.TemplateId) + "-" + mode.ToString().ToLowerInvariant();
+            _selectedTemplate = _draft.ToTemplate();
+        }
+        RebuildTemplate();
+        RebuildItems();
+        Page = WorkspacePage.Template;
+        Message = $"已切换到 {mode}；必须重新生成预览并逐次确认，未调用任何坐标写入。";
+    });
+
+    /// <summary>Reads settings/overrides once; failures are warnings, never silent overwrites.</summary>
+    public async Task EnsurePreferencesLoadedAsync()
+    {
+        if (preferences is null || _preferencesLoaded) return;
+        _preferencesLoaded = true;
+        var loaded = await preferences.LoadAsync();
+        _preferenceWarning = loaded.Ok ? null : $"{loaded.Message}";
+        if (preferences.LoadWarning is not null) _preferenceWarning = preferences.LoadWarning;
+        Changed();
+    }
+
+    private void EdgeTemplates(LayoutTemplate[] stored)
+    {
+        var merged = new List<LayoutTemplate>(stored.Select(ContractJson.Clone));
+        foreach (var demo in demoTemplates)
+            if (!merged.Any(t => t.TemplateId == demo.TemplateId && t.Mode == demo.Mode))
+                merged.Add(ContractJson.Clone(demo));
+        Templates = [.. merged];
+    }
+
+    private void RebuildTemplate()
+    {
+        if (Snapshot is not null) RebuildItems();
+        RegionRows = _draft.CategoryOrder.Select(category =>
+        {
+            var region = _draft.RegionFor(category);
+            if (region is null) return new RegionRow(category, CategoryLabel(category), "未设置", "0", "警告：将自动选择矩形");
+            var cells = region.Width * region.Height;
+            return new RegionRow(category, CategoryLabel(category), $"({region.Col}, {region.Row}) {region.Width}×{region.Height}",
+                $"{cells} 格", ConflictFor(region));
+        }).ToArray();
+
+        LockRows = Snapshot?.Items.Select(item => new LockRow(item.PersistentKey ?? "",
+            item.DisplayName, item.PersistentKey is not null && _draft.IsLocked(item.PersistentKey),
+            item.Movable ? "可模拟移动" : "不可移动")).ToArray() ?? [];
+
+        CapacityRows = _draft.CategoryOrder.Select(category =>
+        {
+            var needed = coordinator.Assignments.Count(a => string.Equals(a.CategoryId, category, StringComparison.Ordinal));
+            var region = _draft.RegionFor(category);
+            var available = region is null ? (Snapshot?.Grid.Columns ?? 0) * (Snapshot?.Grid.Rows ?? 0) : region.Width * region.Height;
+            var shortage = available > 0 && needed > available;
+            return new CapacityRow(category, CategoryLabel(category), needed, available,
+                shortage ? $"容量不足：类别 {CategoryLabel(category)} 需 {needed} 格，区域 {available} 格"
+                    : $"{CategoryLabel(category)}：需 {needed} 格 / 区域 {available} 格", shortage);
+        }).ToArray();
+
+        TemplateIssues = DraftIssues.Select(i => new TemplateIssueRow(i.Severity, i.Message)).ToArray();
+        Changed();
+    }
+
+    private string ConflictFor(Region region)
+    {
+        if (Snapshot is not null && (region.Col < 0 || region.Row < 0 ||
+            region.Col + region.Width > Snapshot.Grid.Columns || region.Row + region.Height > Snapshot.Grid.Rows))
+            return "越界";
+        foreach (var other in _draft.Regions)
+        {
+            if (ReferenceEquals(other, region) || other.CategoryId == region.CategoryId) continue;
+            if (region.Col < other.Col + other.Width && other.Col < region.Col + region.Width &&
+                region.Row < other.Row + other.Height && other.Row < region.Row + region.Height)
+                return $"与{CategoryLabel(other.CategoryId)}重叠";
+        }
+        return "—";
+    }
+
+    private bool TryParseRegion(out int col, out int row, out int width, out int height)
+    {
+        col = row = width = height = 0;
+        return int.TryParse(_regionCol, out col) && int.TryParse(_regionRow, out row) &&
+            int.TryParse(_regionWidth, out width) && int.TryParse(_regionHeight, out height) &&
+            col >= 0 && row >= 0 && width > 0 && height > 0;
+    }
+
+    private static string StripModeSuffix(string id)
+    {
+        foreach (var suffix in new[] { "-native", "-zones" })
+            if (id.EndsWith(suffix, StringComparison.Ordinal)) return id[..^suffix.Length];
+        return id;
+    }
 
     private async Task<bool> ReadHistory(bool preserveExecution = false)
     {
@@ -281,7 +728,9 @@ public sealed class DesktopWorkspace(AppCoordinator coordinator, ISnapshotStore 
             ErrorCodes.RestoreIdentityMismatch or ErrorCodes.RestoreConflict => "历史身份或显示环境不兼容，未发起恢复。请重新扫描并创建新布局。",
             ErrorCodes.ExecutionUnknown => DisabledReason,
             ErrorCodes.StorageCorrupt => "记录或模板不可用。不会用空数据恢复；可返回历史选择其他记录。",
+            ErrorCodes.ZonesUnavailable => "仅视觉功能失败，图标执行结果保持不变；可继续使用 Native。",
             ErrorCodes.Cancelled => "写入前操作已取消；需要重新预览和确认。",
+            ExtensionErrors.InvalidData => "修正输入后重试；不会用无效输入生成预览或保存。",
             _ => "操作没有获得成功结果。查看错误码，返回历史或重新扫描。"
         };
         Page = WorkspacePage.Error;
@@ -293,7 +742,7 @@ public sealed class DesktopWorkspace(AppCoordinator coordinator, ISnapshotStore 
         {
             var assignment = coordinator.Assignments.FirstOrDefault(a => a.ItemId == item.ItemId);
             var target = DisplayPlan?.TargetCells.FirstOrDefault(t => t.ItemId == item.ItemId)?.Cell;
-            var locked = (DisplayPlan?.LockedPersistentKeys ?? SelectedTemplate.LockedPersistentKeys).Contains(item.PersistentKey, StringComparer.Ordinal);
+            var locked = (DisplayPlan?.LockedPersistentKeys ?? [.. _draft.LockedPersistentKeys]).Contains(item.PersistentKey, StringComparer.Ordinal);
             return new DesktopRow(item.ItemId, item.DisplayName, CategoryLabel(assignment?.CategoryId),
                 assignment?.Source.ToString() ?? "尚未分类", assignment?.Reason ?? "查看分类后显示来源与理由。",
                 Format(item.CurrentCell), target is null ? "—" : Format(target),

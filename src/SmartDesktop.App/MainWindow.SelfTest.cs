@@ -45,7 +45,7 @@ public partial class MainWindow
             await Click(ScanButton);
             await Click(ClassifyButton);
             await Click(TemplateNav);
-            TemplatePicker.SelectedIndex = mode == LayoutMode.Native ? 0 : 1;
+            TemplatePicker.SelectedItem = Workspace.Templates.First(t => t.Mode == mode);
             await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
             await Click(GenerateButton);
         }
@@ -102,12 +102,65 @@ public partial class MainWindow
                     $"scenario:{scenario}:blocked-save-stale writes zero and shows error");
             }
             await Capture($"{folder}/07-error.png");
+
+            // A-04/A-05/A-06: manual category, template editing, mode switch and visual zones through the same view model.
+            ScenarioPicker.SelectedIndex = 0;
+            await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+            await _pendingOperation;
+            await Click(HomeNav);
+            await Click(ScanButton);
+            await Click(ClassifyButton);
+            var manualWrites = _session.Shell.WriteCalls;
+            Workspace.SelectedItem = Workspace.Items.First(i => i.ItemId == "I01");
+            CategoryPicker.SelectedValue = "design";
+            await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+            await Click(ApplyCategoryButton);
+            var manualRow = Workspace.Items.First(i => i.ItemId == "I01");
+            Check(manualRow.Category == "设计" && manualRow.CategorySource == "Manual", "manual category keeps Manual source and reason");
+            Check(Workspace.ManualSummary.Contains("已保存人工分类 1 项") && Workspace.RejectedText.Contains("未拒绝"),
+                "manual overrides and rejection review are visible");
+            Check(_session.Shell.WriteCalls == manualWrites && !Workspace.CanConfirm, "manual edit invalidates preview and writes nothing");
+            await Click(TemplateNav);
+            var templateCount = TemplatePicker.Items.Count;
+            await Click(NewTemplateButton);
+            TemplateNameBox.Text = "自检：编辑后的分区模板";
+            Workspace.SelectedCategoryId = "dev";
+            Workspace.RegionCol = "0";
+            Workspace.RegionRow = "0";
+            Workspace.RegionWidth = "3";
+            Workspace.RegionHeight = "2";
+            await Click(SaveRegionButton);
+            Check(Workspace.RegionRows.Any(r => r.Category == "dev" && r.Rectangle.Contains("3×2")),
+                "grid rectangle edit is readable and reflected in the region list");
+            await Click(SaveTemplateButton);
+            await Click(ReloadTemplatesButton);
+            Check(TemplatePicker.Items.Count > templateCount && Workspace.TemplateValid,
+                "custom template saves, reloads and validates without editing JSON");
+            await Click(GenerateButton);
+            Check(Workspace.CanConfirm, "custom template produces a preview from the real planner");
+            ModePicker.SelectedItem = Workspace.ModeOptions.First(m => m.Mode == LayoutMode.Zones);
+            await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+            await _pendingOperation;
+            Check(Workspace.Draft.Mode == LayoutMode.Zones && !Workspace.CanConfirm,
+                "switching mode requires a fresh preview and confirmation");
             foreach (var (scenario, label) in new[] { (3, "partial"), (7, "failed"), (8, "blocked") })
             {
                 await Preview(scenario);
                 await Click(ConfirmButton);
                 Check(Workspace.ExecutionSummary.StartsWith(label, StringComparison.Ordinal), $"execution status preserved:{label}");
             }
+            await Preview(0, LayoutMode.Zones);
+            await Click(ConfirmButton);
+            Check(Workspace.ExecutionSummary.StartsWith("ok", StringComparison.Ordinal) &&
+                _session.Coordinator.VisualState == SmartDesktop.Contracts.VisualState.Z,
+                "zones overlay appears only after a verified successful execution");
+            var zonesWrites = _session.Shell.WriteCalls;
+            await Click(HideButton);
+            Check(_session.Coordinator.VisualState == SmartDesktop.Contracts.VisualState.N && _session.Shell.WriteCalls == zonesWrites,
+                "visual hide keeps executed coordinates and writes zero");
+            await Click(ShowZonesButton);
+            Check(_session.Coordinator.VisualState == SmartDesktop.Contracts.VisualState.Z && _session.Shell.WriteCalls == zonesWrites,
+                "re-show re-verifies a fresh scan then draws without writing coordinates");
             await Preview(5, LayoutMode.Zones);
             await Click(ConfirmButton);
             Check(Workspace.ExecutionSummary.StartsWith("ok", StringComparison.Ordinal) && Workspace.VisualSummary.StartsWith("F", StringComparison.Ordinal), "visual failure does not rewrite icon success");

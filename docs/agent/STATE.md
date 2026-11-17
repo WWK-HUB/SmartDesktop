@@ -1,6 +1,6 @@
 # 开发状态与下一步
 
-更新：2026-11-10。当前已开启第2阶段，共14张开发卡；以最新源码、phase-plan.json和GitHub记录为准。
+更新：2026-11-17。当前已开启第3阶段，共4张开发卡；以最新源码、phase-plan.json和GitHub记录为准。
 
 第1阶段A/B/C/D的PR #58/#61/#60/#59已合并；阶段核对使用docs/reviews/phase-01-20261110.json中的明确委托Agent审查记录，不称为真人签署。B的隔离G1/B-02证据已归档，剩余DPI等边界限制保留原记录，不据此声称完整G1/G2/G3产品验收。
 已合并能力：正式扫描/预览及结果/恢复界面、A-03增量契约、只读Shell扫描/状态失效、离线分类与规划、JSON快照/历史/模板存储和Zones原型。当前应用默认Mock，真实写入/完整恢复、设置持久化、长期Zones生命周期及完整生产接线由后续任务完成。
@@ -12,7 +12,7 @@
 | C | C-05 → C-06 |
 | D | D-04 → D-05 → D-06 → D-07 → D-08 |
 
-读[第二阶段任务单](../phases/PHASE_02.md)、[全组安排](../phases/MEMBER_ISSUE_SCHEDULE.md)、本人说明与Issue。更新main后运行start-phase.ps1 -Role 本人角色 -Phase 2，使用生成的PR说明；全员建好分支前先不合并。
+读[第三阶段任务单](../phases/PHASE_03.md)、[全组安排](../phases/MEMBER_ISSUE_SCHEDULE.md)、本人说明与Issue。更新main后运行start-phase.ps1 -Role 本人角色 -Phase 3，使用生成的PR说明；全员建好分支前先不合并。
 A-06不等待同阶段B/D新实现；C-05用已合并契约独立处理规则数据；B-04用已合并D-02和独立入口证明恢复，正式页面接入后续完成。
 
 只做33项development中的当前14项；18项deferred继续暂缓，TEAM信息按实际情况补，不伪造成员验机。G2写入与G3只在明确授权的独立账号/VM取证；不操作日常桌面。未验证项如实记录，Mock/Skip不冒充真实成功。

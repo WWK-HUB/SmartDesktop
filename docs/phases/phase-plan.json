@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "currentPhase": 2,
+  "currentPhase": 3,
   "version": "2026-11-05-development-only.1",
   "roleAssignmentConfirmed": true,
   "roleAssignmentEvidence": "组长在当前会话确认已分好ABCD；未提供姓名/账号映射，不代填。",

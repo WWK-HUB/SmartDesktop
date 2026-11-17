@@ -39,15 +39,25 @@ public sealed class StaDispatcherTests
     [Fact]
     public async Task Times_out_slow_work()
     {
-        await using var dispatcher = new StaDispatcher("test-timeout");
-
-        // 工作用时与超时的余量必须远大于线程池计时器的抖动：CI 上 Timer 曾延迟到
-        // 300ms 工作先完成、TrySetResult 抢先，导致没有异常可抛。这里保留 30 倍余量。
-        await Assert.ThrowsAsync<TimeoutException>(() => dispatcher.InvokeAsync(() =>
+        // 工作阻塞到测试放行为止：超时只能由计时器产生，不会因为 CI 上线程池计时器
+        // 被延迟、工作先完成而出现“没有异常可抛”（2026-11-17 PR #78 曾因此失败一次）。
+        var release = new ManualResetEventSlim(false);
+        var dispatcher = new StaDispatcher("test-timeout");
+        try
         {
-            Thread.Sleep(1500);
-            return 1;
-        }, TimeSpan.FromMilliseconds(50)));
+            var work = dispatcher.InvokeAsync(() =>
+            {
+                release.Wait(TimeSpan.FromSeconds(30));
+                return 1;
+            }, TimeSpan.FromMilliseconds(200));
+
+            await Assert.ThrowsAsync<TimeoutException>(() => work);
+        }
+        finally
+        {
+            release.Set();
+            await dispatcher.DisposeAsync();
+        }
     }
 
     [Fact]

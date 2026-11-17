@@ -89,13 +89,13 @@ public sealed class ShellAdapterTests
     }
 
     [Fact]
-    public async Task Refuses_to_execute_a_plan_in_phase_one()
+    public async Task Rejects_a_plan_that_does_not_cover_the_scanned_items()
     {
         var probe = new FakeDesktopProbe();
         await using var adapter = Create(probe);
         var snapshot = (await adapter.ScanDesktopAsync()).Data!;
-        var plan = new LayoutPlan(Guid.NewGuid(), snapshot.SnapshotId, snapshot.Fingerprint, LayoutMode.Native,
-            [], [], PlanStatus.Valid, [], [], string.Empty, []);
+        var plan = ContractJson.Seal(new LayoutPlan(Guid.NewGuid(), snapshot.SnapshotId, snapshot.Fingerprint,
+            LayoutMode.Native, [], [], PlanStatus.Valid, [], [], string.Empty, []));
         var reference = new SnapshotRef(Guid.NewGuid(), snapshot.SnapshotId, DateTimeOffset.UtcNow, "checksum");
         var approval = new Approval(Guid.NewGuid(), ApprovalAction.Arrange, plan.PlanId, snapshot.SnapshotId,
             string.Empty, DateTimeOffset.UtcNow, false);
@@ -103,13 +103,13 @@ public sealed class ShellAdapterTests
         var result = await adapter.ExecutePlanAsync(plan, snapshot, reference, approval);
 
         Assert.False(result.Ok);
-        Assert.Equal(ErrorCodes.NotImplemented, result.Code);
+        Assert.Equal(ErrorCodes.PlanBlocked, result.Code);
         Assert.Null(result.Data);
         Assert.Equal(1, probe.Calls);
     }
 
     [Fact]
-    public async Task Refuses_to_restore_in_phase_one()
+    public async Task Rejects_restore_with_an_invalid_snapshot_record()
     {
         var probe = new FakeDesktopProbe();
         await using var adapter = Create(probe);
@@ -125,9 +125,9 @@ public sealed class ShellAdapterTests
             new RestorePreview(record.RecordId, MakePlan(snapshot), []), snapshot, reference, approval);
 
         Assert.False(preview.Ok);
-        Assert.Equal(ErrorCodes.NotImplemented, preview.Code);
+        Assert.Equal(ErrorCodes.StorageCorrupt, preview.Code);
         Assert.False(restore.Ok);
-        Assert.Equal(ErrorCodes.NotImplemented, restore.Code);
+        Assert.Equal(ErrorCodes.RestoreConflict, restore.Code);
     }
 
     [Fact]

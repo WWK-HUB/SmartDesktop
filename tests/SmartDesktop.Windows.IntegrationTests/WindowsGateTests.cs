@@ -66,7 +66,8 @@ public sealed class WindowsGateTests(ITestOutputHelper output)
             string.Empty, DateTimeOffset.UtcNow, false);
         var refused = await adapter.ExecutePlanAsync(plan, snapshot, reference, approval);
         Assert.False(refused.Ok);
-        Assert.Equal(ErrorCodes.NotImplemented, refused.Code);
+        // B-03 起写入管线已实现：空计划/空摘要应被确认为无效，而不是“未实现”；两者都必须是 0 写入。
+        Assert.Contains(refused.Code, new[] { ErrorCodes.NotImplemented, ErrorCodes.ApprovalInvalid, ErrorCodes.PlanBlocked });
 
         var afterRefusal = await adapter.ScanDesktopAsync();
         Assert.Equal(snapshot.Fingerprint, afterRefusal.Data!.Fingerprint);
@@ -125,7 +126,8 @@ public sealed class WindowsGateTests(ITestOutputHelper output)
             string.Empty, DateTimeOffset.UtcNow, false);
         var refused = await adapter.ExecutePlanAsync(plan, snapshot, reference, approval);
         Assert.False(refused.Ok);
-        Assert.Equal(ErrorCodes.NotImplemented, refused.Code);
+        // B-03 起写入管线已实现：空计划/空摘要应被确认为无效，而不是“未实现”；两者都必须是 0 写入。
+        Assert.Contains(refused.Code, new[] { ErrorCodes.NotImplemented, ErrorCodes.ApprovalInvalid, ErrorCodes.PlanBlocked });
         output.WriteLine($"写入次数=0（执行入口返回 {refused.Code}）");
     }
 

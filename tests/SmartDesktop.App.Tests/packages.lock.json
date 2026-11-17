@@ -107,6 +107,18 @@
         "dependencies": {
           "SmartDesktop.Contracts": "[1.0.0, )"
         }
+      },
+      "smartdesktop.planning": {
+        "type": "Project",
+        "dependencies": {
+          "SmartDesktop.Contracts": "[1.0.0, )"
+        }
+      },
+      "smartdesktop.storage": {
+        "type": "Project",
+        "dependencies": {
+          "SmartDesktop.Contracts": "[1.0.0, )"
+        }
       }
     }
   }

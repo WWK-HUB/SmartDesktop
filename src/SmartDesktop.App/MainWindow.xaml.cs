@@ -13,26 +13,34 @@ namespace SmartDesktop.App;
 
 public partial class MainWindow : Window
 {
-    private readonly DemoSession _session = new();
+    private readonly IAppSession _session;
+    private readonly DemoSession? _mock;
     private readonly bool _smoke;
     private readonly bool _uiSelfTest;
     private Task _pendingOperation = Task.CompletedTask;
     private DesktopWorkspace Workspace => _session.Workspace;
     private bool _testApproval = true;
 
-    public MainWindow(bool smoke = false, bool uiSelfTest = false)
+    public MainWindow(IAppSession session, bool smoke = false, bool uiSelfTest = false)
     {
+        _session = session;
+        _mock = session as DemoSession;
         _smoke = smoke;
         _uiSelfTest = uiSelfTest;
         InitializeComponent();
         DataContext = Workspace;
         Workspace.PropertyChanged += WorkspaceChanged;
         if (smoke || uiSelfTest) { WindowStartupLocation = WindowStartupLocation.Manual; Left = -20000; Top = -20000; ShowInTaskbar = false; }
+        // Fault injection exists only for the Mock composition and is never a product surface.
+        DevPanel.Visibility = _mock is null ? Visibility.Collapsed : Visibility.Visible;
+        AdapterText.Text = $"适配器：{_session.AdapterSummary}";
+        AvailabilityText.Text = _session.AvailabilityNote;
+        InitializeAdapterChrome();
         Loaded += OnLoaded;
         Closed += async (_, _) =>
         {
             Workspace.PropertyChanged -= WorkspaceChanged;
-            await _session.Zones.DisposeAsync();
+            await _session.DisposeAsync();
         };
         UpdateChrome();
     }
@@ -101,18 +109,20 @@ public partial class MainWindow : Window
     private void Confirm_Click(object sender, RoutedEventArgs e)
     {
         if (!Workspace.CanConfirm) return;
-        var approved = _uiSelfTest ? _testApproval : MessageBox.Show(this, Workspace.ConfirmationText,
-            "确认Mock操作", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) == MessageBoxResult.OK;
-        if (approved && ScenarioPicker.SelectedIndex == 2) _session.Shell.SimulateExternalChange();
+        var approved = _uiSelfTest
+            ? _testApproval
+            : MessageBox.Show(this, Workspace.ConfirmationText, "确认本次操作",
+                MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) == MessageBoxResult.OK;
+        if (approved && ScenarioPicker.SelectedIndex == 2) _mock?.Shell.SimulateExternalChange();
         Start(() => Workspace.ConfirmAsync(approved));
     }
 
     private void Scenario_Changed(object sender, SelectionChangedEventArgs e)
     {
-        if (!IsLoaded) return;
-        _session.Store.FailSave = ScenarioPicker.SelectedIndex == 1;
-        _session.Zones.FailShow = ScenarioPicker.SelectedIndex == 5;
-        _session.Shell.NextExecutionStatus = ScenarioPicker.SelectedIndex switch
+        if (!IsLoaded || _mock is not { } mock) return;
+        mock.Store.FailSave = ScenarioPicker.SelectedIndex == 1;
+        mock.Zones.FailShow = ScenarioPicker.SelectedIndex == 5;
+        mock.Shell.NextExecutionStatus = ScenarioPicker.SelectedIndex switch
         {
             3 => ExecutionStatus.Partial, 4 => ExecutionStatus.Unknown,
             7 => ExecutionStatus.Failed, 8 => ExecutionStatus.Blocked, _ => ExecutionStatus.Ok
@@ -138,7 +148,13 @@ public partial class MainWindow : Window
         await Workspace.SaveRegionAsync();
     }
 
-    private void Start(Func<Task> action) => _pendingOperation = Perform(action);
+    /// <summary>Double clicks and keyboard repeats collapse into the same busy guard: no re-entry.</summary>
+    private void Start(Func<Task> action)
+    {
+        if (Workspace.IsBusy) return;
+        _pendingOperation = Perform(action);
+    }
+
     private async Task Perform(Func<Task> action)
     {
         await action();
@@ -154,19 +170,23 @@ public partial class MainWindow : Window
     private void UpdateChrome()
     {
         if (!IsInitialized) return;
-        WriteCountText.Text = $"模拟写入批次：{_session.Shell.WriteCalls}  ·  视觉：{_session.Coordinator.VisualState}";
+        WriteCountText.Text = _mock is { } mock
+            ? $"Mock 写入批次：{mock.Shell.WriteCalls}  ·  视觉：{_session.Coordinator.VisualState}  ·  状态：{_session.Coordinator.State}"
+            : $"真实适配器  ·  视觉：{_session.Coordinator.VisualState}  ·  状态：{_session.Coordinator.State}  ·  未确认的操作不会写入";
         var page = Workspace.Page;
         foreach (var (button, active) in new[]
         {
             (HomeNav, page == WorkspacePage.Scan), (ClassificationNav, page == WorkspacePage.Classification),
             (TemplateNav, page == WorkspacePage.Template), (PreviewNav, page == WorkspacePage.Preview),
-            (ResultNav, page == WorkspacePage.Result), (HistoryNav, page == WorkspacePage.History)
+            (ResultNav, page == WorkspacePage.Result), (HistoryNav, page == WorkspacePage.History),
+            (SettingsNav, page == WorkspacePage.Settings)
         })
         {
             button.Background = active ? new SolidColorBrush(Color.FromRgb(225, 235, 250)) : Brushes.Transparent;
             button.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
             button.Foreground = (Brush)FindResource(active ? "Accent" : "Ink");
         }
+        SyncScroll();
     }
 
     private async Task Capture(string path)

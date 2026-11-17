@@ -16,5 +16,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/SmartDesktop.Application/SmartDesktop.Application.csproj" />
     <ProjectReference Include="../../src/SmartDesktop.Mocks/SmartDesktop.Mocks.csproj" />
+    <ProjectReference Include="../../src/SmartDesktop.Planning/SmartDesktop.Planning.csproj" />
+    <ProjectReference Include="../../src/SmartDesktop.Storage/SmartDesktop.Storage.csproj" />
   </ItemGroup>
 </Project>

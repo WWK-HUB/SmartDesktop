@@ -3,11 +3,12 @@ using SmartDesktop.Contracts;
 
 namespace SmartDesktop.Application;
 
-public enum WorkspacePage { Scan, Classification, Template, Preview, Result, History, Error }
+public enum WorkspacePage { Scan, Classification, Template, Preview, Result, History, Settings, Error }
 
 public sealed record DesktopRow(string ItemId, string Name, string Category, string CategorySource,
     string Reason, string Current, string Target, string Change, string Constraint);
-public sealed record ExecutionRow(string ItemId, string Name, string Target, string Actual, string Status, string Error);
+public sealed record ExecutionRow(string ItemId, string Name, string Target, string Actual, string Status,
+    string Error, string Change);
 public sealed record HistoryRow(Guid RecordId, string SavedAt, string Kind, string Availability, bool Available);
 public sealed record RegionRow(string Category, string Label, string Rectangle, string Cells, string Conflict);
 public sealed record LockRow(string PersistentKey, string Name, bool Locked, string Movable)
@@ -19,12 +20,20 @@ public sealed record TemplateIssueRow(string Severity, string Message);
 public sealed record CategoryOption(string Id, string Label);
 public sealed record ModeOption(LayoutMode Mode, string Label, bool Enabled);
 
-/// <summary>UI-independent presentation of the phase-two workflow. Uses only the frozen interfaces.</summary>
-public sealed class DesktopWorkspace(AppCoordinator coordinator, ISnapshotStore store,
+/// <summary>UI-independent presentation of the phase-three workflow. Uses only the frozen interfaces.</summary>
+public sealed partial class DesktopWorkspace(AppCoordinator coordinator, ISnapshotStore store,
     ITemplateStore templates, LayoutTemplate[] demoTemplates,
     WorkspacePreferences? preferences = null, ZonesAvailability? zones = null) : INotifyPropertyChanged
 {
-    private static readonly ClassificationOptions OfflineOptions = new(false, []);
+    /// <summary>AI stays disabled; persisted user rules are layout inputs re-applied on every classify.</summary>
+    private ClassificationOptions CurrentOptions => new(false, UserRuleContracts);
+
+    /// <summary>Maps persisted user rules onto the planner's contract. Exact-name rules match as literals too.</summary>
+    private ClassificationRule[] UserRuleContracts => (preferences?.Rules.Rules ?? [])
+        .Where(r => r.Enabled)
+        .OrderByDescending(r => r.Priority)
+        .Select(r => new ClassificationRule(r.CategoryId, r.Pattern, r.MatchKind == RuleMatchKind.Extension))
+        .ToArray();
     public event PropertyChangedEventHandler? PropertyChanged;
     private bool _busy;
     private HistoryRow? _selectedHistory;
@@ -75,6 +84,7 @@ public sealed class DesktopWorkspace(AppCoordinator coordinator, ISnapshotStore 
         WorkspacePage.Preview => _restorePreview ? "恢复方案预览" : "整理方案预览",
         WorkspacePage.Result => "查看执行结果",
         WorkspacePage.History => "历史与布局恢复",
+        WorkspacePage.Settings => "设置、规则与人工修正",
         _ => "操作提示"
     };
     public string PageHint => Page switch
@@ -85,6 +95,7 @@ public sealed class DesktopWorkspace(AppCoordinator coordinator, ISnapshotStore 
         WorkspacePage.Preview => "比较当前位置与目标位置。预览和取消都不会写入坐标。",
         WorkspacePage.Result => "图标执行与分区视觉分别报告；部分成功或未知不能当作全部成功。",
         WorkspacePage.History => "仅列出当前Mock会话中的快照，退出后丢失。恢复需要再次确认。",
+        WorkspacePage.Settings => "设置、规则与人工修正是布局输入：保存后必须重新生成预览并确认；AI 默认关闭。",
         _ => "查看具体原因与下一步。未完成的写入不会被显示为取消成功。"
     };
     public string Message { get; private set; } = "就绪。先扫描，再查看分类与布局。";
@@ -92,6 +103,7 @@ public sealed class DesktopWorkspace(AppCoordinator coordinator, ISnapshotStore 
     public string TraceId { get; private set; } = "";
     public string Recovery { get; private set; } = "";
     public string ExecutionSummary { get; private set; } = "尚无执行结果";
+    public string MovedSummary { get; private set; } = "尚无逐项差异";
     public string VisualSummary => coordinator.VisualState switch
     {
         VisualState.Z => "Z · 分区显示（Mock 模拟，非真实能力）",
@@ -291,7 +303,7 @@ public sealed class DesktopWorkspace(AppCoordinator coordinator, ISnapshotStore 
         _restorePreview = false;
         var resolved = preferences?.ResolveAssignments(coordinator.Source!) ?? Result<CategoryAssignment[]>.Success([], "");
         if (preferences is not null && !Report(resolved)) return;
-        if (!Report(await coordinator.ClassifyAsync(resolved.Data ?? [], OfflineOptions))) return;
+        if (!Report(await coordinator.ClassifyAsync(resolved.Data ?? [], CurrentOptions))) return;
         RebuildItems();
         Page = WorkspacePage.Classification;
         Message = "分类来源：内置规则" + (preferences is null ? "；人工修正未启用。" : "；人工修正以 Manual 来源覆盖。");
@@ -310,7 +322,7 @@ public sealed class DesktopWorkspace(AppCoordinator coordinator, ISnapshotStore 
         if (!Report(invalidated)) return;
         var resolved = preferences.ResolveAssignments(coordinator.Source!);
         if (!Report(resolved)) return;
-        if (!Report(await coordinator.ClassifyAsync(resolved.Data!, OfflineOptions))) return;
+        if (!Report(await coordinator.ClassifyAsync(resolved.Data!, CurrentOptions))) return;
         DisplayPlan = null;
         RebuildItems();
         Page = WorkspacePage.Classification;
@@ -328,7 +340,7 @@ public sealed class DesktopWorkspace(AppCoordinator coordinator, ISnapshotStore 
         if (!Report(await coordinator.InvalidateInputsAsync(ZoneInvalidationReason.LayoutChanged))) return;
         var resolved = preferences.ResolveAssignments(coordinator.Source!);
         if (!Report(resolved)) return;
-        if (!Report(await coordinator.ClassifyAsync(resolved.Data!, OfflineOptions))) return;
+        if (!Report(await coordinator.ClassifyAsync(resolved.Data!, CurrentOptions))) return;
         DisplayPlan = null;
         RebuildItems();
         Page = WorkspacePage.Classification;
@@ -372,7 +384,7 @@ public sealed class DesktopWorkspace(AppCoordinator coordinator, ISnapshotStore 
         }
         var resolved = preferences?.ResolveAssignments(Snapshot) ?? Result<CategoryAssignment[]>.Success([], "");
         if (preferences is not null && !Report(resolved)) return;
-        var result = await coordinator.PreviewAsync(_draft.ToTemplate(), resolved.Data ?? [], OfflineOptions);
+        var result = await coordinator.PreviewAsync(_draft.ToTemplate(), resolved.Data ?? [], CurrentOptions);
         DisplayPlan = coordinator.LastAttemptedPlan;
         BuildPlanSummary();
         RebuildItems();
@@ -405,13 +417,22 @@ public sealed class DesktopWorkspace(AppCoordinator coordinator, ISnapshotStore 
             }
             return;
         }
+        var before = (Snapshot?.Items ?? []).ToDictionary(i => i.ItemId, i => i.CurrentCell);
         var result = await coordinator.ConfirmAsync(true);
         if (!Report(result)) return;
         var execution = result.Data!;
-        ExecutionSummary = $"{StatusLabel(execution.Status)} · {execution.ItemResults.Length} 项逐项报告";
-        ExecutionItems = execution.ItemResults.Select(i => new ExecutionRow(i.ItemId,
-            Snapshot?.Items.FirstOrDefault(s => s.ItemId == i.ItemId)?.DisplayName ?? i.ItemId,
-            Format(i.TargetCell), Format(i.ActualCell), StatusLabel(i.Status), i.ErrorCode ?? "—")).ToArray();
+        var rows = execution.ItemResults.Select(i =>
+        {
+            before.TryGetValue(i.ItemId, out var origin);
+            var name = Snapshot?.Items.FirstOrDefault(s => s.ItemId == i.ItemId)?.DisplayName ?? i.ItemId;
+            return new ExecutionRow(i.ItemId, name, Format(i.TargetCell), Format(i.ActualCell),
+                StatusLabel(i.Status), i.ErrorCode ?? "—", ChangeLabel(origin, i));
+        }).ToArray();
+        ExecutionItems = rows;
+        var moved = rows.Count(r => r.Change.StartsWith("移动", StringComparison.Ordinal));
+        var kept = rows.Count(r => r.Change == "未移动");
+        MovedSummary = $"实际移动 {moved} 项 · 保留原位 {kept} 项 · 未完成 {rows.Length - moved - kept} 项";
+        ExecutionSummary = $"{StatusLabel(execution.Status)} · {rows.Length} 项逐项报告 · {MovedSummary}";
         TraceId = execution.TraceId;
         Message = execution.Status switch
         {
@@ -731,9 +752,21 @@ public sealed class DesktopWorkspace(AppCoordinator coordinator, ISnapshotStore 
             ErrorCodes.ZonesUnavailable => "仅视觉功能失败，图标执行结果保持不变；可继续使用 Native。",
             ErrorCodes.Cancelled => "写入前操作已取消；需要重新预览和确认。",
             ExtensionErrors.InvalidData => "修正输入后重试；不会用无效输入生成预览或保存。",
+            ExtensionErrors.SettingsSaveFailed or ExtensionErrors.SettingsLoadFailed =>
+                "设置写入或读取失败：已保留原值并显示原因；修正后可重试，临时修改不会被当作已保存。",
+            ExtensionErrors.RulesSaveFailed or ExtensionErrors.RulesLoadFailed =>
+                "规则或人工分类写入失败：内存中保留旧值，重启后仍读取已持久化的版本。",
             _ => "操作没有获得成功结果。查看错误码，返回历史或重新扫描。"
         };
         Page = WorkspacePage.Error;
+    }
+
+    /// <summary>Per-item diff between the recorded origin cell and the shell's reported actual cell.</summary>
+    private static string ChangeLabel(Cell? origin, ItemExecutionResult result)
+    {
+        if (result.Status != ExecutionStatus.Ok) return $"未完成（{StatusLabel(result.Status)}）";
+        if (origin is null || result.ActualCell is null) return "位置未知";
+        return origin == result.ActualCell ? "未移动" : $"移动 {Format(origin)} → {Format(result.ActualCell)}";
     }
 
     private void RebuildItems()

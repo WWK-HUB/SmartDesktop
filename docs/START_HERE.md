@@ -4,14 +4,14 @@
 
 组长向全组发布任务时使用[开发流程表](team/LEADER_WORKFLOW.md)：逐阶段列出ABCD的Issue、审查人和进入下一阶段的条件，当前只安排第1～4阶段33张开发卡；后续测试与交付暂缓。
 
-当前第二阶段。ABCD已经分好，个人任务按实施顺序连续编号，先读[第二阶段任务单](phases/PHASE_02.md)。
+当前第三阶段。前两阶段已合并并通过阶段闸门；个人任务按实施顺序连续编号，先读[第三阶段任务单](phases/PHASE_03.md)。
 
 | 角色 | 按顺序完成 | 数量 |
 |---|---|---|
-| A | [A-04](https://github.com/WWK-HUB/SmartDesktop/issues/5) → [A-05](https://github.com/WWK-HUB/SmartDesktop/issues/21) → [A-06](https://github.com/WWK-HUB/SmartDesktop/issues/23) | 3 |
-| B | [B-03](https://github.com/WWK-HUB/SmartDesktop/issues/8) → [B-04](https://github.com/WWK-HUB/SmartDesktop/issues/9) → [B-05](https://github.com/WWK-HUB/SmartDesktop/issues/27) → [B-06](https://github.com/WWK-HUB/SmartDesktop/issues/29) | 4 |
-| C | [C-05](https://github.com/WWK-HUB/SmartDesktop/issues/30) → [C-06](https://github.com/WWK-HUB/SmartDesktop/issues/32) | 2 |
-| D | [D-04](https://github.com/WWK-HUB/SmartDesktop/issues/33) → [D-05](https://github.com/WWK-HUB/SmartDesktop/issues/34) → [D-06](https://github.com/WWK-HUB/SmartDesktop/issues/35) → [D-07](https://github.com/WWK-HUB/SmartDesktop/issues/36) → [D-08](https://github.com/WWK-HUB/SmartDesktop/issues/37) | 5 |
+| A | [A-07](https://github.com/WWK-HUB/SmartDesktop/issues/22) → [A-08](https://github.com/WWK-HUB/SmartDesktop/issues/24) → [A-09](https://github.com/WWK-HUB/SmartDesktop/issues/16) | 3 |
+| B | [B-07](https://github.com/WWK-HUB/SmartDesktop/issues/28) | 1 |
+| C | 无新增开发卡（审查 A-07、A-08） | 0 |
+| D | 无新增开发卡（审查 A-09、B-07） | 0 |
 
 1. 接受仓库邀请，按ENVIRONMENT安装Git和指定.NET SDK并clone。
 2. 读根/模块AGENTS、CONTRACTS、自己的docs/members说明与对应Issue；运行doctor -Member 本角色 -Verify并记录真实结果。

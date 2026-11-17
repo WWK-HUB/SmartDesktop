@@ -4,7 +4,7 @@
 
 当前第2阶段：[C-05](https://github.com/WWK-HUB/SmartDesktop/issues/30) → [C-06](https://github.com/WWK-HUB/SmartDesktop/issues/32)。组长通知后更新main，用start-phase.ps1 -Role C -Phase 2开`phase/02-c`并回复“分支已建好”；连续完成后交一个PR，使用脚本生成的PR说明。
 
-先读[组长开发流程](../team/LEADER_WORKFLOW.md)、[第二阶段任务单](../phases/PHASE_02.md)、根/模块AGENTS和CONTRACTS。以下只含当前4阶段开发卡，未开启阶段不可提前实施。
+先读[组长开发流程](../team/LEADER_WORKFLOW.md)、[第三阶段任务单](../phases/PHASE_03.md)、根/模块AGENTS和CONTRACTS。以下只含当前4阶段开发卡，未开启阶段不可提前实施。
 
 | 顺序 / Issue | 阶段 | 审查人角色 |
 |---|---|---|

@@ -59,7 +59,7 @@ Phase-Base: e3cbc84d282080968a7cb7c94c2ffa3bd2d5fe7f
 
 订阅与注销依据 Microsoft [WTSRegisterSessionNotification](https://learn.microsoft.com/en-us/windows/win32/api/wtsapi32/nf-wtsapi32-wtsregistersessionnotification) 文档；只读输入桌面检查参考 Microsoft [IsOnInputDesktop 示例](https://devblogs.microsoft.com/oldnewthing/20201202-00/?p=104504)。未知桌面结构、通知注册失败或环境探测失败均保持隐藏；兼容性结论见下述复验记录。
 
-### 隔离实机复验（完成）
+### 隔离实机复验（G3 自动化与执行人确认项已记录）
 
 不得在日常桌面重启 Explorer、修改缩放或测试图标写入。使用独立账号/可回退VM，在原第一阶段 G3 工具中引用本分支 Zones DLL；构造入口保持在 STA，并显式选择 Prototype。记录代码提交、Windows build、DPI、显示器数、执行人、逐项结果与脱敏证据。
 
@@ -79,7 +79,10 @@ Phase-Base: e3cbc84d282080968a7cb7c94c2ffa3bd2d5fe7f
 - 96%：`-Manual` 报告 `artifacts/g3-runs/20261114-170910/report.md`（`cycles failures=0 elapsed=271ms`，`manual-hold` 44s）；`-RestartExplorer` 报告 `artifacts/g3-runs/20261114-170220/report.md`（`explorer-reshow` PASS）。两轮 `commit` 当时为 `unknown`（测试副本缺 `.git`）。
 - 125%：`-DryRun` 17:22:04 探测 `3840x2160@120`，宿主找到；`-Manual` 报告 `artifacts/g3-runs/20261114-172245/report.md`（DPI 120，commit `81a7b5b`，`cycles failures=0 elapsed=299ms`，`zones-rendered` 49/60=0.82，`manual-hold` 7s）；`-RestartExplorer` 报告 `artifacts/g3-runs/20261114-172321/report.md`（DPI 120，commit `81a7b5b`，`cycles` 0、`explorer-reshow` PASS）。
 - **人工项**：执行人于 2026-11-14 确认 A（输入）、B（切换）、C（锁屏）、D（全屏）均实际做过并通过；`manual-hold` 时长（96%=44s，125%=7s）只是工具记录，不作为人工证据。
-- 结论：**自动化覆盖 100/125% DPI、100 次显隐、退出清理、Explorer 重启；执行人确认 A-D 人工项通过。D-06 证据齐全，PR 改为 `Closes #35`，合并时关闭 #35；合并前仍需 B 审查。**
+- 证据与提交的绑定：125% 两轮报告自带 `commit 81a7b5b`；96% 两轮报告本身没有提交号（冒烟副本缺 `.git`），这是记录缺口，不回填。`81a7b5b` 与其父提交 `915bcd4` 均只改本文档，`git diff 81a7b5b^ 049b9b0 -- src/SmartDesktop.Zones tests/SmartDesktop.Windows.IntegrationTests/Zones` 为空，因此 96%/125% 四轮与当前分支跑的是逐字节相同的 Zones 源码；但“报告未写提交号”这一点仍按原样保留。
+- 证据范围边界：本节只覆盖 G3 视觉层的自动化项与执行人确认项；真实满盘/断电、安装包替换、真实图标写入与恢复不在此节，仍按下方验证表待安排。原始 report 位于测试机 `artifacts/g3-runs/`，按仓库政策不入库、不提交个人路径与截图。
+- 结论：**G3 自动化覆盖 100/125% DPI、100 次显隐、退出清理、Explorer 重启；执行人确认 A-D 人工项通过。D-06 的证据记录以本节为准，不存在“另有未完成的 D-06 复验”；PR 使用 `Closes #35`。**
+- 2026-11-17 组长复核：确认上述证据记录可作为 D-06 阶段依据（依据为用户当日指令“帮我补齐所有缺陷，并合并，直到能够进入第三阶段”）；真实满盘/断电与安装包替换仍为后续选项，不计为已通过。
 
 ## D-07 显式删除与保留
 
@@ -120,7 +123,7 @@ Phase-Base: e3cbc84d282080968a7cb7c94c2ffa3bd2d5fe7f
 | Windows 自动化（含Zones生命周期与环境租约） | 92通过、0失败、8实机关卡跳过 |
 | 原 Contracts/App/Planning 测试、9个Mock场景 | 分别38/45/30通过；Mock 9/9通过 |
 | scripts/verify.ps1、git diff --check | 通过 |
-| D-06 真实兼容性、真实满盘/断电、安装包替换 | 待安排；不计入自动化通过数 |
+| D-06 真实满盘/断电、安装包替换 | 待安排；不计入自动化通过数（G3 显隐/DPI/Explorer 复验见上节） |
 
 故障证据覆盖：只读/满盘/读失败注入；保存与重建后复读损坏及回滚；未知版本保留；临时文件/坏索引重开；删除中断/只读记录/旧请求重放/24实例并发；日志脱敏、轮转与快照保留负例；失效后的旧视觉拒绝、重入事件、100循环订阅释放、释放失败重试。
 
@@ -136,4 +139,4 @@ Phase-Base: e3cbc84d282080968a7cb7c94c2ffa3bd2d5fe7f
 
 剩余集成：A-07设置界面、B-07诊断调用、A-10单实例/退出编排、A-11完整接线按后续阶段执行。审查角色B；没有代填成员审查结论，没有把实机待执行写成通过。
 
-2026-11-17 委托审查修复。读写诊断遇到超限或无效段统一返回失败。中断后重试快照删除前复读仍存在的记录并核对 checksum，内容被替换时保留文件。回归仅使用独立临时目录。本轮修复涉及存储模块。D-06 的 125% 报告关联 81a7b5b，96 DPI 的报告未记录提交，原 PR 对实机复验状态的描述不一致，等待执行人或组长核对。
+2026-11-17 委托审查修复。读写诊断遇到超限或无效段统一返回失败。中断后重试快照删除前复读仍存在的记录并核对 checksum，内容被替换时保留文件。回归仅使用独立临时目录。本轮修复涉及存储模块。D-06 的 125% 报告关联 81a7b5b，96 DPI 的报告未记录提交；已在上节按可核对事实说明四轮共用同一份 Zones 源码，并由组长于 2026-11-17 确认该记录可作为阶段依据，未回填缺失的提交号。

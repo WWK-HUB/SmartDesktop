@@ -1,13 +1,20 @@
 ﻿# Explicit, opt-in review evidence. Default phase checks still require other-person approval.
 function Assert-DelegatedReviewRecord($Record,[int]$Phase,[string]$Repository){
-    if($null -eq $Record -or $Record.schemaVersion -ne 1 -or $Record.phase -ne 1 -or $Phase -ne 1 -or
-        $Record.repository -ne $Repository -or $Record.authorization.kind -ne 'explicit-user-delegation' -or
-        $Record.authorization.scope -ne 'phase-one-existing-pr-review-and-fix' -or
-        $Record.authorization.date -ne '2026-11-10' -or $Record.authorization.quote -ne '全部交给你审查和修复' -or
-        $Record.authorization.reviewer -ne 'Codex Agent' -or $Record.authorization.humanSignoff -isnot [bool] -or
-        $Record.authorization.humanSignoff){throw 'Invalid or out-of-scope delegated Agent review record.'}
+    $authorizationByPhase = @{
+        1 = @{ Scope = 'phase-one-existing-pr-review-and-fix'; Date = '2026-11-10'; Quote = '全部交给你审查和修复' }
+        2 = @{ Scope = 'phase-two-existing-pr-review-and-fix'; Date = '2026-11-17'; Quote = '现在给你最高权限，由你全权负责。审查四个PR，修复存在的问题，然后合并' }
+    }
+    $expected = $authorizationByPhase[$Phase]
+    if($null -eq $expected -or $null -eq $Record -or $Record.schemaVersion -ne 1 -or $Record.phase -ne $Phase -or
+        $Repository -cne 'WWK-HUB/SmartDesktop' -or $Record.repository -cne $Repository -or
+        $Record.authorization.kind -cne 'explicit-user-delegation' -or
+        $Record.authorization.scope -cne $expected.Scope -or $Record.authorization.date -cne $expected.Date -or
+        $Record.authorization.quote -cne $expected.Quote -or $Record.authorization.reviewer -cne 'Codex Agent' -or
+        $Record.authorization.humanSignoff -isnot [bool] -or $Record.authorization.humanSignoff){
+        throw 'Invalid or out-of-scope delegated Agent review record.'
+    }
     $entries=@($Record.entries)
-    if($entries.Count -ne 4 -or @($entries.role|Select-Object -Unique).Count -ne 4){throw 'Expected four unique phase-one roles.'}
+    if($entries.Count -ne 4 -or @($entries.role|Select-Object -Unique).Count -ne 4){throw 'Expected four unique phase roles.'}
     foreach($entry in $entries){
         if($entry.role -cnotin @('A','B','C','D') -or $entry.prNumber -le 0 -or
             $entry.headSha -cnotmatch '^[a-f0-9]{40}$' -or $entry.reviewId -le 0 -or

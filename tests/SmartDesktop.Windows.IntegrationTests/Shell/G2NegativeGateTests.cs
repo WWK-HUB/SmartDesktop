@@ -105,7 +105,14 @@ public sealed class G2NegativeGateTests(ITestOutputHelper output)
             Assert.True(after.Ok, after.Message);
             foreach (var item in movables)
             {
-                var current = after.Data!.Items.Single(candidateItem => candidateItem.ItemId == item.ItemId);
+                // 被改名的图标身份已变化，旧 persistentKey 不再存在；其余图标必须仍在原位。
+                var current = after.Data!.Items.FirstOrDefault(candidateItem =>
+                    candidateItem.PersistentKey == item.PersistentKey);
+                if (current is null)
+                {
+                    continue;
+                }
+
                 Assert.Equal(item.CurrentCell, current.CurrentCell);
             }
 

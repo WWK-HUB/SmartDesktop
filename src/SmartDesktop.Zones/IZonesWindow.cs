@@ -15,3 +15,9 @@ public interface IZonesWindowFactory
 {
     IZonesWindow Create();
 }
+
+/// <summary>Optional D-owned surface capability; callbacks run on the window's dispatcher.</summary>
+public interface IZonesEnvironmentWindow : IZonesWindow
+{
+    event Action? EnvironmentInvalidated;
+}

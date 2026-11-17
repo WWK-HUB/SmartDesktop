@@ -18,11 +18,14 @@ public sealed partial class JsonStore
         {
             if (_fs.GetFileLength(_paths.Index) > _options.MaxIndexBytes) return null;
             var bytes = await _fs.ReadAllBytesAsync(_paths.Index, _options.MaxIndexBytes, cancellationToken);
+            CheckJson(bytes);
+            RequireKnownIndexVersion(bytes);
             var document = JsonSerializer.Deserialize<SnapshotIndexDocument>(bytes, StorageJson);
             return document is { IndexSchemaVersion: IndexSchemaVersion, Records: not null } &&
                 document.Records.All(r => r is not null) &&
                 document.Records.Select(r => r.RecordId).Distinct().Count() == document.Records.Length ? document : null;
         }
+        catch (StoreDataException) { throw; }
         catch (Exception ex) when (ex is JsonException || IsStorageFailure(ex))
         {
             return null;
@@ -36,6 +39,7 @@ public sealed partial class JsonStore
         foreach (var file in _fs.EnumerateFiles(_paths.Snapshots, SnapshotPattern))
         {
             if (!TryParseSnapshotFileName(Path.GetFileName(file), out var recordId)) continue;
+            if (IsDeleted(recordId)) continue;
             var inspected = await InspectSnapshotFileAsync(file, recordId, cancellationToken);
             if (inspected.Record is not { } record) continue;
             long length;
@@ -60,11 +64,8 @@ public sealed partial class JsonStore
         if (bytes.Length > _options.MaxIndexBytes)
             throw new InvalidDataException("索引超过允许的大小上限。");
         if (_fs.FileExists(_paths.Index))
-        {
-            var previous = await _fs.ReadAllBytesAsync(_paths.Index, _options.MaxIndexBytes, cancellationToken);
-            await _fs.WriteAtomicAsync(_paths.IndexBackup, previous, cancellationToken);
-        }
-        await _fs.WriteAtomicAsync(_paths.Index, bytes, cancellationToken);
+            RequireKnownIndexVersion(await _fs.ReadAllBytesAsync(_paths.Index, _options.MaxIndexBytes, cancellationToken));
+        await CommitVerifiedAsync(_paths.Index, bytes, _options.MaxIndexBytes, cancellationToken);
     }
 
     /// <summary>
@@ -94,9 +95,10 @@ public sealed partial class JsonStore
         SnapshotRecord? record;
         try
         {
+            CheckJson(bytes);
             record = JsonSerializer.Deserialize<SnapshotRecord>(bytes, StorageJson);
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or InvalidDataException)
         {
             return (null, "快照 JSON 损坏");
         }

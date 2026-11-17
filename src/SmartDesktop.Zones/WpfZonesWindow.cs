@@ -11,18 +11,20 @@ namespace SmartDesktop.Zones;
 /// D: B1 prototype, non-activating visual layer (design candidate 2). A transparent, click-through,
 /// non-activating window kept at the bottom of the top-level z-order: above the desktop and below every
 /// application, so it never covers a window and never takes focus. It never moves icons and never writes
-/// to the Shell. G3 has not been recorded yet, so the overlay itself stays disabled by default.
+/// to the Shell. Phase-one G3 is recorded; production opt-in and new lifecycle validation remain separate.
 /// </summary>
 internal sealed class WpfZonesWindowFactory : IZonesWindowFactory
 {
     public IZonesWindow Create() => new WpfZonesWindow();
 }
 
-internal sealed class WpfZonesWindow : IZonesWindow
+internal sealed class WpfZonesWindow : IZonesEnvironmentWindow
 {
     private Window? _window;
     private Canvas? _canvas;
     private bool _disposed;
+    private ZoneEnvironmentMonitor? _monitor;
+    public event Action? EnvironmentInvalidated;
 
     public bool IsVisible => _window?.IsVisible == true;
 
@@ -33,6 +35,10 @@ internal sealed class WpfZonesWindow : IZonesWindow
             throw new InvalidOperationException("视觉层必须在 STA UI 线程创建。");
 
         EnsureWindow();
+        var handle = new WindowInteropHelper(_window!).EnsureHandle();
+        ApplyNonActivatingStyles(handle);
+        _monitor ??= new ZoneEnvironmentMonitor(handle, () => EnvironmentInvalidated?.Invoke());
+        _monitor.ValidateAndStart(grid.Display);
         Render(zones, grid);
         if (!_window!.IsVisible)
         {
@@ -40,7 +46,6 @@ internal sealed class WpfZonesWindow : IZonesWindow
             // would be a G3-02 defect.
             _window.Opacity = 0;
             _window.Show();
-            var handle = new WindowInteropHelper(_window).Handle;
             if (handle == IntPtr.Zero) throw new InvalidOperationException("视觉层窗口句柄不可用。");
             ApplyNonActivatingStyles(handle);
             if (!SetWindowPos(handle, HwndBottom, 0, 0, 0, 0,
@@ -59,19 +64,16 @@ internal sealed class WpfZonesWindow : IZonesWindow
     public void Dispose()
     {
         if (_disposed) return;
-        _disposed = true;
         var window = _window;
+        _monitor?.Dispose();
+        _monitor = null;
+        EnvironmentInvalidated = null;
+        if (window is null) { _disposed = true; return; }
+        window.Hide();
+        window.Close();
+        _disposed = true;
         _window = null;
         _canvas = null;
-        if (window is null) return;
-        try
-        {
-            window.Hide();
-            window.Close();
-        }
-        catch (InvalidOperationException)
-        {
-        }
     }
 
     private void EnsureWindow()
@@ -102,17 +104,19 @@ internal sealed class WpfZonesWindow : IZonesWindow
     {
         if (_canvas is null || _window is null) return;
         _canvas.Children.Clear();
-        var scale = VisualTreeHelper.GetDpi(_window).DpiScaleX;
-        if (scale <= 0) scale = 1;
+        var dpi = VisualTreeHelper.GetDpi(_window);
+        var scale = dpi.DpiScaleX;
+        var scaleY = dpi.DpiScaleY;
+        if (scale <= 0 || scaleY <= 0) throw new InvalidOperationException("窗口DPI无效。");
         var originX = grid.Origin?.X ?? 0;
         var originY = grid.Origin?.Y ?? 0;
 
         foreach (var zone in zones.Where(zone => zone.VisualEnabled))
         {
             var left = (originX + zone.Col * grid.SpacingX) / scale;
-            var top = (originY + zone.Row * grid.SpacingY) / scale;
+            var top = (originY + zone.Row * grid.SpacingY) / scaleY;
             var width = zone.Width * grid.SpacingX / scale;
-            var height = zone.Height * grid.SpacingY / scale;
+            var height = zone.Height * grid.SpacingY / scaleY;
             var border = new Border
             {
                 Width = Math.Max(0, width),
@@ -140,7 +144,10 @@ internal sealed class WpfZonesWindow : IZonesWindow
         var style = GetWindowLongPtr(handle, GwlExStyle).ToInt64();
         style |= WsExNoActivate | WsExTransparent | WsExToolWindow;
         style &= ~WsExAppWindow;
-        SetWindowLongPtr(handle, GwlExStyle, new IntPtr(style));
+        Marshal.SetLastPInvokeError(0);
+        var previous = SetWindowLongPtr(handle, GwlExStyle, new IntPtr(style));
+        if (previous == IntPtr.Zero && Marshal.GetLastPInvokeError() != 0)
+            throw new InvalidOperationException("设置非激活样式失败。");
     }
 
     private const int GwlExStyle = -20;

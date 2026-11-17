@@ -32,6 +32,48 @@ public sealed class RuleBasedPlanner : IPlanner
         return Task.FromResult(Result<CategoryAssignment[]>.Success([.. assignments]));
     }
 
+    /// <summary>Classifies persisted preferences against a verified snapshot and reports rejected identities.</summary>
+    public Task<Result<OverrideResolution>> ClassifyWithPreferencesAsync(DesktopSnapshot snapshot,
+        ManualOverrideSet overrides, UserRuleSet rules, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var validRules = PreferenceGuard.Validate(rules);
+        if (!validRules.Ok)
+            return Task.FromResult(Result<OverrideResolution>.Failure(validRules.Code, validRules.Message));
+
+        var resolved = PreferenceGuard.Resolve(overrides, snapshot);
+        if (!resolved.Ok)
+            return Task.FromResult(resolved);
+
+        var resolution = resolved.Data!;
+        var manual = resolution.Assignments.ToDictionary(a => a.ItemId, StringComparer.Ordinal);
+        var enabled = rules.Rules.Where(r => r.Enabled).OrderBy(r => r.Priority)
+            .ThenBy(r => r.RuleId.ToString("N"), StringComparer.Ordinal).ToArray();
+        var assignments = new List<CategoryAssignment>(snapshot.Items.Length);
+        foreach (var item in snapshot.Items.OrderBy(i => i.ItemId, StringComparer.Ordinal))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (manual.TryGetValue(item.ItemId, out var assignment))
+            {
+                assignments.Add(assignment);
+                continue;
+            }
+
+            var rule = item.Kind == ItemKind.Unsupported ? null : enabled.FirstOrDefault(r => r.MatchKind switch
+            {
+                RuleMatchKind.ExactName => string.Equals(item.DisplayName, r.Pattern, StringComparison.OrdinalIgnoreCase),
+                RuleMatchKind.Keyword => item.DisplayName.Contains(r.Pattern, StringComparison.OrdinalIgnoreCase),
+                RuleMatchKind.Extension => string.Equals(item.Metadata?.Extension, r.Pattern, StringComparison.OrdinalIgnoreCase),
+                _ => false
+            });
+            assignments.Add(rule is null
+                ? _classifier.Classify(item, new ClassificationOptions(false, []))
+                : new CategoryAssignment(item.ItemId, rule.CategoryId, AssignmentSource.UserRule,
+                    $"匹配用户规则 {rule.RuleId:N}（优先级 {rule.Priority}）：{rule.Pattern}", false));
+        }
+        return Task.FromResult(Result<OverrideResolution>.Success(resolution with { Assignments = [.. assignments] }));
+    }
+
     public Task<Result<LayoutPlan>> CreatePlanAsync(DesktopSnapshot snapshot, CategoryAssignment[] assignments,
         LayoutTemplate template, CancellationToken cancellationToken = default)
     {
@@ -130,9 +172,15 @@ public sealed class RuleBasedPlanner : IPlanner
             if (template.Mode == LayoutMode.Zones)
                 zones.Add(new Zone($"Z{zones.Count + 1}", category, category, region.Col, region.Row, region.Width, region.Height, true));
         }
-        var result = Finish(null, targets.OrderBy(t => t.ItemId, StringComparer.Ordinal), zones);
+        var orderedTargets = targets.OrderBy(t => t.ItemId, StringComparer.Ordinal).ToArray();
+        var result = Finish(null, orderedTargets, zones);
         var valid = PlanGuard.Validate(snapshot, result.Data!);
-        return valid.Ok ? result : Finish(valid.Message);
+        if (!valid.Ok) return Finish(valid.Message);
+
+        var currentCells = snapshot.Items.ToDictionary(i => i.ItemId, i => i.CurrentCell, StringComparer.Ordinal);
+        var moved = orderedTargets.Count(target => currentCells[target.ItemId] != target.Cell);
+        warnings.Add($"拟移动 {moved} 项 / 共 {orderedTargets.Length} 项");
+        return Finish(null, orderedTargets, zones);
     }
 
     private static Region? PickRectangle(string category, DesktopItem[] moving, DesktopItem[] fixedItems,

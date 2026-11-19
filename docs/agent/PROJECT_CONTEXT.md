@@ -26,4 +26,4 @@ SmartDesktop 是四人大学软件工程课程项目，按需求分析→设计�
 Planning 不依赖 Shell，Storage 不依赖 UI，Zones 不调用 Shell 写入。
 不在同一个 PR 重写全部模块或擅自替换 .NET/WPF 技术路线。
 
-当前阶段约束：先读docs/phases/PHASE_02.md与phase-plan.json。只做第2阶段本人任务，在phase/02-角色分支连续完成后交一个PR；统一使用已合并A-03契约，不等同阶段他人未合并实现。全部审查合并且main CI成功后再换阶段；共享fixture/工程/依赖仍只读。
+当前阶段约束：先读 docs/phases/PHASE_04.md 与 phase-plan.json。A 在 phase/04-a 依次接通 A-10～A-12，其他角色审查。不把实机缺口写成已通过，不自动开启暂缓卡。

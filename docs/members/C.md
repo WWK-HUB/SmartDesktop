@@ -2,9 +2,9 @@
 
 成员与Agent开工先看[各阶段各成员Issue完成安排](../phases/MEMBER_ISSUE_SCHEDULE.md)：包含4阶段顺序、每卡GitHub编号/审查人、分支和完成规则。只做已开启阶段本人任务，资料冲突先由组长核对。
 
-当前第2阶段：[C-05](https://github.com/WWK-HUB/SmartDesktop/issues/30) → [C-06](https://github.com/WWK-HUB/SmartDesktop/issues/32)。组长通知后更新main，用start-phase.ps1 -Role C -Phase 2开`phase/02-c`并回复“分支已建好”；连续完成后交一个PR，使用脚本生成的PR说明。
+第四阶段无新增开发卡，按阶段任务单审查与协作。
 
-先读[组长开发流程](../team/LEADER_WORKFLOW.md)、[第三阶段任务单](../phases/PHASE_03.md)、根/模块AGENTS和CONTRACTS。以下只含当前4阶段开发卡，未开启阶段不可提前实施。
+先读[组长开发流程](../team/LEADER_WORKFLOW.md)、[第四阶段任务单](../phases/PHASE_04.md)、根/模块AGENTS和CONTRACTS。以下只含当前4阶段开发卡，未开启阶段不可提前实施。
 
 | 顺序 / Issue | 阶段 | 审查人角色 |
 |---|---|---|

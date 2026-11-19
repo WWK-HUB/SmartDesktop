@@ -10,14 +10,16 @@ namespace SmartDesktop.App;
 /// A-09: headless proof of the P0 chain — scan → classify → preview → confirm → restore — plus the
 /// three zero-write refusals (no confirmation, failed save, stale plan). It runs through the same
 /// DesktopWorkspace/AppCoordinator surfaces the UI uses, so the recorded numbers are product numbers.
-/// Real writes stay gated behind SMARTDESKTOP_A09_ALLOW_REAL_WRITE=1 and --native.
+/// Real writes stay gated behind SMARTDESKTOP_A09_ALLOW_REAL_WRITE=1 in an isolated session.
 /// </summary>
 public static class NativeChain
 {
     public const string RealWriteGate = "SMARTDESKTOP_A09_ALLOW_REAL_WRITE";
 
-    public static async Task<int> RunAsync(IAppSession session, string reportPath, TextWriter log)
+    public static async Task<int> RunAsync(IAppSession session, string reportPath, TextWriter log,
+        Func<bool>? confirmManualDesktopChange = null)
     {
+        if (session.Mode == AdapterMode.Native && Environment.GetEnvironmentVariable(RealWriteGate) != "1") return 3;
         var steps = new List<ChainStep>();
         var report = new ChainReport
         {
@@ -32,7 +34,7 @@ public static class NativeChain
         var ws = session.Workspace;
         var coordinator = session.Coordinator;
 
-        async Task<bool> StepAsync(string name, Func<Task> action, Func<string?>? detail = null)
+        async Task<bool> StepAsync(string name, Func<Task> action, Func<string?>? detail = null, Func<bool>? passed = null)
         {
             var before = Writes(session);
             try
@@ -45,15 +47,15 @@ public static class NativeChain
                 return false;
             }
             var code = ws.ErrorCode;
-            var ok = string.IsNullOrEmpty(code) && ws.Page != WorkspacePage.Error;
+            var ok = string.IsNullOrEmpty(code) && ws.Page != WorkspacePage.Error && (passed?.Invoke() ?? true);
             steps.Add(new ChainStep(name, ok, code, detail?.Invoke() ?? ws.Message, before, Writes(session)));
             log.WriteLine($"{name}: {(ok ? "ok" : "FAIL " + code)}");
             return ok;
         }
 
         var ok = await StepAsync("scan", ws.ScanAsync);
-        if (ok) await StepAsync("classify", ws.ShowClassificationAsync);
-        if (ok) await StepAsync("templates", ws.ShowTemplatesAsync);
+        if (ok) ok = await StepAsync("classify", ws.ShowClassificationAsync);
+        if (ok) ok = await StepAsync("templates", ws.ShowTemplatesAsync);
         if (ok && ws.Templates.Length == 0)
         {
             steps.Add(new ChainStep("template", false, "NO_TEMPLATE", "没有可用模板。", Writes(session), Writes(session)));
@@ -80,24 +82,26 @@ public static class NativeChain
 
         if (ok)
         {
-            ok = await StepAsync("confirm-arrange", () => ws.ConfirmAsync(true), () => ws.ExecutionSummary);
+            ok = await StepAsync("confirm-arrange", () => ws.ConfirmAsync(true), () => ws.ExecutionSummary,
+                () => coordinator.LastExecution?.Status == ExecutionStatus.Ok);
             report.Arrange = Report(session);
         }
 
         if (ok)
         {
-            await StepAsync("history", ws.ShowHistoryAsync);
-            var target = ws.History.FirstOrDefault(h => h.Available && h.Kind.Contains("PreArrange", StringComparison.OrdinalIgnoreCase))
-                         ?? ws.History.FirstOrDefault(h => h.Available);
+            var listed = await StepAsync("history", ws.ShowHistoryAsync);
+            var target = listed ? ws.History.FirstOrDefault(h => h.Available && h.RecordId == coordinator.LastBackupId) : null;
             if (target is null)
             {
                 steps.Add(new ChainStep("restore-preview", false, "NO_RECORD", "历史中没有可恢复的整理前快照。", Writes(session), Writes(session)));
+                ok = false;
             }
             else
             {
                 ws.SelectedHistory = target;
-                if (await StepAsync("restore-preview", ws.PreviewRestoreAsync, () => ws.PlanSummary))
-                    ok = await StepAsync("confirm-restore", () => ws.ConfirmAsync(true), () => ws.ExecutionSummary);
+                ok = await StepAsync("restore-preview", ws.PreviewRestoreAsync, () => ws.PlanSummary);
+                if (ok) ok = await StepAsync("confirm-restore", () => ws.ConfirmAsync(true), () => ws.ExecutionSummary,
+                    () => coordinator.LastExecution?.Status == ExecutionStatus.Ok);
                 report.Restore = Report(session);
             }
         }
@@ -110,13 +114,15 @@ public static class NativeChain
             if (await StepAsync("preview-before-stale", ws.PreviewAsync))
             {
                 var before = Writes(session);
-                session.EnvironmentChange?.Invoke();
-                var stale = new ChainStep("refuse-stale-plan", false, null, "未注入环境变化，无法验证过期拒绝。", before, Writes(session));
-                if (session.EnvironmentChange is not null)
+                var change = session.EnvironmentChange;
+                var changed = change is not null || confirmManualDesktopChange?.Invoke() == true;
+                change?.Invoke();
+                var stale = new ChainStep("refuse-stale-plan", false, "NOT_RUN", "未观察到测试环境变化，无法验证过期拒绝。", before, Writes(session));
+                if (changed)
                 {
                     await ws.ConfirmAsync(true);
                     var writes = Writes(session);
-                    var refused = writes == before && ws.ErrorCode is not null;
+                    var refused = before >= 0 && writes == before && ws.ErrorCode == ErrorCodes.PlanStale;
                     stale = new ChainStep("refuse-stale-plan", refused, ws.ErrorCode,
                         $"环境变化后确认：{ws.ErrorCode ?? "（无错误码）"}，写入批次 {before}→{writes}。", before, writes);
                 }
@@ -137,8 +143,12 @@ public static class NativeChain
         return report.Passed ? 0 : 1;
     }
 
-    private static long Writes(IAppSession session) =>
-        session is DemoSession demo ? demo.Shell.WriteCalls : -1;
+    private static long Writes(IAppSession session) => session switch
+    {
+        DemoSession demo => demo.Shell.WriteCalls,
+        NativeSession native => native.DispatchedWriteBatches,
+        _ => -1
+    };
 
     private static object? Report(IAppSession session) => session.Coordinator.LastExecution is { } execution
         ? new

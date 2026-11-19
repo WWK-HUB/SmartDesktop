@@ -13,8 +13,8 @@ docs/decisions/ADR-0001-contract-details.md 补齐代码层细节。
 - Contracts 是公共边界。修改 DTO、枚举、摘要、接口时更新 ADR、样例、测试，并请受影响成员评审。
 - App/Application 属于 A；Shell.Windows 属于 B；Planning 属于 C；Storage/Zones 属于 D。
 - Mocks、fixtures、CI、公共脚本由集成负责人协调，避免成员各复制一套 DTO。
-- 当前默认运行 Mock；它不会读写真实桌面，也不持久化个人文件。
-- 真实 Shell/Zones 适配器当前明确返回不可用，不允许用 Mock 成功冒充真实能力。
+- 开发验证显式运行 Mock（`scripts/start-demo.ps1` 或 `--mock`）；它不会读写真实桌面，也不持久化个人文件。生产入口默认 Native。
+- 真实 Shell/Zones 按支持条件运行，条件不满足或证据未取得时如实记录，不允许用 Mock 成功冒充真实能力。
 - 本任务基线不执行真实桌面移动、删除/移动文件、切换系统设置、重启 Explorer。
 - B 的真实写入和 D 的真实 Zones 验证先在独立测试账号/VM 按 G1/G2/G3 记录证据。
 - 首版规则离线可用，AI 默认关闭；禁止上传真实桌面文件名/路径到模型。

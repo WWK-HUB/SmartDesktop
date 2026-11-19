@@ -254,9 +254,8 @@ public sealed partial class DesktopWorkspace
         DisplayPlan = null;
         RebuildSettings();
         if (coordinator.Source is null) { RebuildItems(); return; }
-        var resolved = preferences?.ResolveAssignments(coordinator.Source);
-        if (resolved is { Ok: false }) { _settingsFeedback = $"{_settingsFeedback} 人工分类复核失败：{resolved.Message}"; }
-        await coordinator.ClassifyAsync(resolved?.Data ?? [], CurrentOptions);
+        var classified = await coordinator.ClassifyPreferencesAsync(preferences);
+        if (!classified.Ok) _settingsFeedback = $"{_settingsFeedback} 分类复核失败：{classified.Message}";
         RebuildItems();
     }
 

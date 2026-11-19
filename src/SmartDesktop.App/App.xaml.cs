@@ -1,67 +1,99 @@
+using System.Runtime.InteropServices;
 using System.Windows;
 
 namespace SmartDesktop.App;
 
-/// <summary>
-/// Interaction logic for App.xaml
-/// </summary>
 public partial class App : System.Windows.Application
 {
-    protected override void OnStartup(System.Windows.StartupEventArgs e)
+    private NativeInstanceLease? _nativeInstance;
+
+    protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        var chainReport = AppSessionFactory.Option(e.Args, "--native-chain");
-        if (chainReport is not null)
-        {
-            ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            _ = RunNativeChainAsync(chainReport, AppSessionFactory.Option(e.Args, "--settings"));
-            return;
-        }
-        var native = e.Args.Contains("--native", StringComparer.OrdinalIgnoreCase);
-        if (e.Args.Contains("--real", StringComparer.OrdinalIgnoreCase) && !native)
-        {
-            Console.Error.WriteLine("真实适配器请使用 --native；旧的 --real 开关不会再静默回退 Mock。");
-            Shutdown(2);
-            return;
-        }
-        var session = AppSessionFactory.Create(e.Args);
-        var window = new MainWindow(session,
-            e.Args.Contains("--smoke", StringComparer.OrdinalIgnoreCase),
-            e.Args.Contains("--ui-self-test", StringComparer.OrdinalIgnoreCase));
-        MainWindow = window;
-        window.Show();
-    }
-
-    private async Task RunNativeChainAsync(string reportPath, string? settingsRoot)
-    {
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
         IAppSession? session = null;
-        int code = 1;
         try
         {
-            var args = settingsRoot is null
-                ? new[] { "--native" }
-                : new[] { "--native", $"--settings={settingsRoot}" };
-            session = AppSessionFactory.Create(args);
-            var gate = Environment.GetEnvironmentVariable(NativeChain.RealWriteGate) == "1";
-            if (session.Mode == AdapterMode.Native && !gate)
+            var options = StartupOptions.Parse(e.Args);
+            if (!options.Mock)
             {
-                Console.Error.WriteLine($"{NativeChain.RealWriteGate}=1 未设置；拒绝在真实桌面上执行整理链路。");
-                code = 3;
+                if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) ||
+                    RuntimeInformation.OSArchitecture != Architecture.X64)
+                    throw new InvalidOperationException("真实桌面模式要求 Windows 11 x64。");
+                if (options.ChainReport is not null &&
+                    Environment.GetEnvironmentVariable(NativeChain.RealWriteGate) != "1")
+                {
+                    Console.Error.WriteLine($"隔离实机链未授权，请在测试环境明确设置 {NativeChain.RealWriteGate}=1。");
+                    Shutdown(3);
+                    return;
+                }
+                _nativeInstance = NativeInstanceLease.TryAcquire();
+                if (_nativeInstance is null)
+                {
+                    ShowStartupError("真实桌面模式已在当前 Windows 用户下运行。请返回已有窗口。",
+                        options.ChainReport is not null || options.ReadOnlyCheck);
+                    Shutdown(4);
+                    return;
+                }
             }
-            else
+            session = AppSessionFactory.Create(options);
+            if (options.ReadOnlyCheck)
             {
-                code = await NativeChain.RunAsync(session, reportPath, Console.Out);
+                var native = (NativeSession)session;
+                int code;
+                await using (native)
+                {
+                    await native.Workspace.ScanAsync();
+                    var workspace = native.Workspace;
+                    var ready = workspace.Page != SmartDesktop.Application.WorkspacePage.Error && workspace.Snapshot is not null;
+                    Console.WriteLine($"mode=Native status={(ready ? "OK" : workspace.ErrorCode)} " +
+                        $"canWrite={workspace.Snapshot?.CanWrite == true && !workspace.HasUnknownWrite} " +
+                        $"dispatchedWriteBatches={native.DispatchedWriteBatches}");
+                    code = ready && native.DispatchedWriteBatches == 0 ? 0 : 1;
+                }
+                session = null;
+                Shutdown(code);
+                return;
             }
+            if (options.ChainReport is { } report)
+            {
+                int code;
+                await using (session)
+                    code = await NativeChain.RunAsync(session, report, Console.Out, options.Mock ? null : () =>
+                        MessageBox.Show("请在隔离桌面上手动拖动一个合成测试图标到空格，再确认已完成。测试结束后请把该图标拖回原位。",
+                            "隔离实机 · 验证过期预览", MessageBoxButton.OKCancel,
+                            MessageBoxImage.Information, MessageBoxResult.Cancel) == MessageBoxResult.OK);
+                session = null;
+                Shutdown(code);
+                return;
+            }
+            var window = new MainWindow(session, options.Smoke, options.UiSelfTest);
+            MainWindow = window;
+            window.Show();
         }
-        catch (Exception ex)
+        catch (Exception problem)
         {
-            Console.Error.WriteLine(ex.ToString());
-            code = 1;
+            if (session is not null)
+            {
+                try { await session.DisposeAsync(); }
+                catch (Exception cleanup) { Console.Error.WriteLine(cleanup.GetType().Name); }
+            }
+            ShowStartupError(problem.Message, e.Args.Any(arg => arg.StartsWith("--native-chain", StringComparison.OrdinalIgnoreCase)
+                || arg is "--smoke" or "--ui-self-test" or "--startup-check"));
+            Shutdown(2);
         }
-        finally
-        {
-            if (session is not null) await session.DisposeAsync();
-        }
-        Shutdown(code);
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        _nativeInstance?.Dispose();
+        base.OnExit(e);
+    }
+
+    private static void ShowStartupError(string message, bool consoleOnly)
+    {
+        Console.Error.WriteLine(message);
+        if (!consoleOnly)
+            MessageBox.Show(message, "SmartDesktop 无法启动", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 }

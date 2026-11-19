@@ -53,7 +53,8 @@
                             <ComboBoxItem Content="部分成功"/><ComboBoxItem Content="执行结果未知"/><ComboBoxItem Content="分区显示失败"/>
                             <ComboBoxItem Content="计划被阻断"/><ComboBoxItem Content="执行失败"/><ComboBoxItem Content="执行被阻断"/>
                         </ComboBox>
-                        <Button x:Name="HideButton" Content="隐藏模拟分区" Click="Hide_Click" Margin="0,14,0,10" IsEnabled="{Binding CanBrowse}" ToolTip="只隐藏视觉状态，不调用坐标写入。"/>
+                        <Button x:Name="HideButton" Content="隐藏分区" Click="Hide_Click" Margin="0,14,0,10" IsEnabled="{Binding CanBrowse}" ToolTip="只隐藏视觉状态，不调用坐标写入。"/>
+                        <Button Content="解除写入锁" Click="RecoverWrite_Click" IsEnabled="{Binding CanRecoverWrite}" Visibility="{Binding CanRecoverWrite, Converter={StaticResource BoolVisibility}}"/>
                         <TextBlock Text="AI关闭 · 无真实文件持久化" Style="{StaticResource Body}" FontSize="12"/>
                     </StackPanel>
                     <StackPanel>
@@ -83,7 +84,7 @@
                     <Grid>
                         <StackPanel Visibility="{Binding Page, Converter={StaticResource PageVisibility}, ConverterParameter=Scan}">
                             <TextBlock Text="先了解桌面，再决定如何整理" FontSize="20" FontWeight="SemiBold" Margin="0,16,0,10"/>
-                            <TextBlock Text="扫描读取8个合成图标的位置。你可以查看分类与锁定项，比较方案，最后自行确认。" Style="{StaticResource Body}"/>
+                            <TextBlock Text="扫描位置后可查看分类和锁定项。比较方案并确认后才会整理。" Style="{StaticResource Body}"/>
                             <TextBlock Text="{Binding ScanSummary}" Margin="0,22,0,14" FontWeight="SemiBold"/>
                             <WrapPanel>
                                 <Button x:Name="ScanButton" Content="扫描演示桌面(_S)" Style="{StaticResource Primary}" Click="Scan_Click" IsEnabled="{Binding CanScan}" ToolTip="{Binding DisabledReason}"/>
@@ -111,7 +112,7 @@
                             <ComboBox x:Name="TemplatePicker" ItemsSource="{Binding Templates}" SelectedItem="{Binding SelectedTemplate, Mode=OneWay}" SelectionChanged="Template_Changed" IsEnabled="{Binding CanBrowse}" AutomationProperties.Name="演示模板与模式">
                                 <ComboBox.ItemTemplate><DataTemplate><TextBlock><Run Text="{Binding Mode, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding Name, Mode=OneWay}"/></TextBlock></DataTemplate></ComboBox.ItemTemplate>
                             </ComboBox>
-                            <TextBlock Text="Native：模拟原生图标排列。Zones：同一演示布局加模拟视觉分区；不会创建真实桌面窗口。" Style="{StaticResource Body}" Margin="0,14,0,0"/>
+                            <TextBlock Text="Native 整理图标位置；Zones 可以在核验布局后额外显示分区。" Style="{StaticResource Body}" Margin="0,14,0,0"/>
                             <TextBlock Text="{Binding ZonesDetail}" Style="{StaticResource Body}" FontSize="12" Margin="0,6,0,0"/>
                             <WrapPanel Margin="0,10,0,0">
                                 <ComboBox x:Name="ModePicker" Width="240" ItemsSource="{Binding ModeOptions}" SelectedItem="{Binding SelectedMode, Mode=OneWay}" DisplayMemberPath="Label" SelectionChanged="Mode_Changed" IsEnabled="{Binding CanEditTemplate}" AutomationProperties.Name="布局模式">
@@ -169,7 +170,7 @@
                         </StackPanel>
                         <StackPanel Visibility="{Binding Page, Converter={StaticResource PageVisibility}, ConverterParameter=Preview}">
                             <TextBlock Text="{Binding PlanSummary}" FontSize="18" FontWeight="SemiBold" Margin="0,10,0,12"/>
-                            <local:DesktopPreview Snapshot="{Binding Snapshot}" Plan="{Binding DisplayPlan}" Height="220" Margin="0,0,0,14" AutomationProperties.Name="合成桌面目标格点示意图"/>
+                            <local:DesktopPreview Snapshot="{Binding Snapshot}" Plan="{Binding DisplayPlan}" Height="220" Margin="0,0,0,14" AutomationProperties.Name="桌面目标格点示意图"/>
                             <ContentControl Content="{Binding}" ContentTemplate="{StaticResource ItemTable}"/>
                             <TextBlock Text="{Binding Warnings}" Style="{StaticResource Body}" Margin="0,12,0,10"/>
                             <TextBlock Text="{Binding ZonesDetail}" Style="{StaticResource Body}" FontSize="12"/>
@@ -201,7 +202,7 @@
                         </StackPanel>
                         <StackPanel Visibility="{Binding Page, Converter={StaticResource PageVisibility}, ConverterParameter=History}">
                             <TextBlock Text="{Binding HistorySummary}" Style="{StaticResource Body}" Margin="0,10,0,14"/>
-                            <DataGrid x:Name="HistoryGrid" ItemsSource="{Binding History}" SelectedItem="{Binding SelectedHistory}" Height="280" AutomationProperties.Name="本会话快照历史">
+                            <DataGrid x:Name="HistoryGrid" ItemsSource="{Binding History}" SelectedItem="{Binding SelectedHistory}" Height="280" AutomationProperties.Name="快照历史">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="保存时间（本地）" Binding="{Binding SavedAt}" Width="225"/>
                                     <DataGridTextColumn Header="类型" Binding="{Binding Kind}" Width="120"/>
@@ -213,8 +214,9 @@
                             <WrapPanel>
                                 <Button x:Name="RestoreButton" Content="预览所选恢复(_R)" Style="{StaticResource Primary}" Click="Restore_Click" IsEnabled="{Binding CanRestore}" ToolTip="{Binding RestoreReason}"/>
                                 <Button Content="刷新历史" Click="History_Click" IsEnabled="{Binding CanBrowse}"/>
+                                <Button Content="删除所选快照" Click="DeleteHistory_Click" IsEnabled="{Binding CanDeleteHistory}" Visibility="{Binding CanDeleteHistory, Converter={StaticResource BoolVisibility}}"/>
                             </WrapPanel>
-                            <TextBlock Text="删除历史与跨会话持久化属于后续任务。本阶段不会删除记录或操作磁盘文件。" Style="{StaticResource Body}"/>
+                            <TextBlock Text="恢复布局和删除快照是两个操作。删除快照会失去通过该记录恢复的机会。" Style="{StaticResource Body}"/>
                         </StackPanel>
                         <StackPanel Visibility="{Binding Page, Converter={StaticResource PageVisibility}, ConverterParameter=Settings}">
                             <TextBlock Text="保存位置与回退" Style="{StaticResource Section}"/>
@@ -240,7 +242,7 @@
                             <WrapPanel Margin="0,8,0,0">
                                 <ComboBox x:Name="RuleCategoryPicker" Width="130" ItemsSource="{Binding CategoryOptions}" SelectedValuePath="Id" SelectedValue="{Binding RuleCategoryId, Mode=TwoWay}" DisplayMemberPath="Label" IsEnabled="{Binding CanEditSettings}" AutomationProperties.Name="规则类别"/>
                                 <ComboBox x:Name="RuleMatchPicker" Width="130" ItemsSource="{Binding RuleMatchOptions}" SelectedValuePath="Kind" SelectedValue="{Binding SelectedRuleMatchKind, Mode=TwoWay}" DisplayMemberPath="Label" IsEnabled="{Binding CanEditSettings}" AutomationProperties.Name="规则匹配方式"/>
-                                <TextBox x:Name="RulePatternBox" Width="200" Text="{Binding RulePattern, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" MinHeight="36" AutomationProperties.Name="规则匹配内容" ToolTip="精确名称/关键字：填写名称片段；扩展名：填写 .exe 之类的扩展名。"/>
+                                <TextBox x:Name="RulePatternBox" Width="200" Text="{Binding RulePattern, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" MinHeight="36" AutomationProperties.Name="规则匹配内容" ToolTip="精确名称填完整显示名；关键字填名称片段；扩展名填 .exe 之类的扩展名。"/>
                                 <TextBox x:Name="RulePriorityBox" Width="70" Text="{Binding RulePriority, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" MinHeight="36" AutomationProperties.Name="规则优先级"/>
                                 <CheckBox x:Name="RuleEnabledBox" Content="启用" IsChecked="{Binding RuleEnabled, Mode=TwoWay}" VerticalAlignment="Center" IsEnabled="{Binding CanEditSettings}"/>
                             </WrapPanel>

@@ -23,14 +23,17 @@ internal sealed class WriteAttempt
     private bool _abandoned;
     private volatile bool _started;
     private volatile bool _finished;
+    private readonly Action? _onDispatch;
 
-    internal WriteAttempt(string operation, string traceId, DateTimeOffset startedUtc, Guid sourceSnapshotId)
+    internal WriteAttempt(string operation, string traceId, DateTimeOffset startedUtc, Guid sourceSnapshotId,
+        Action? onDispatch = null)
     {
         CallId = Interlocked.Increment(ref _nextId);
         Operation = operation;
         TraceId = traceId;
         StartedUtc = startedUtc;
         SourceSnapshotId = sourceSnapshotId;
+        _onDispatch = onDispatch;
     }
 
     internal long CallId { get; }
@@ -71,6 +74,7 @@ internal sealed class WriteAttempt
             }
 
             _sent = true;
+            _onDispatch?.Invoke();
         }
     }
 }

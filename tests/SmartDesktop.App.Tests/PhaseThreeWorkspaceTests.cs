@@ -26,7 +26,7 @@ public sealed class PhaseThreeWorkspaceTests
             Preferences = preferences ?? new MockPreferences();
             Shell = new MockShellAdapter(Store);
             Prefs = new WorkspacePreferences(Preferences, Preferences);
-            Coordinator = new AppCoordinator(Shell, Planner, Store, Zones, Zones);
+            Coordinator = new AppCoordinator(Shell, Planner, Store, Zones, Zones, Planner.ClassifyWithPreferencesAsync);
             Workspace = new DesktopWorkspace(Coordinator, Store, Store,
                 [DemoFixture.Template(), DemoFixture.Template(LayoutMode.Zones)], Prefs,
                 ZonesAvailability.MockOverlay());

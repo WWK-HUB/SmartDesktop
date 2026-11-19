@@ -49,9 +49,17 @@ internal sealed class FakeShellWriter : IShellWriter
 
     internal int Calls { get; private set; }
 
-    public ShellWriteOutcome Write(LayoutPlan plan, DesktopSnapshot source)
+    /// <summary>模拟「COM 调用已发出」；设为 false 可测试写前失败。</summary>
+    internal bool MarkSent { get; set; } = true;
+
+    public ShellWriteOutcome Write(LayoutPlan plan, DesktopSnapshot source, WriteAttempt attempt)
     {
         Calls++;
+        if (MarkSent)
+        {
+            attempt.MarkSent();
+        }
+
         if (Failure is not null)
         {
             throw Failure;
@@ -65,6 +73,21 @@ internal sealed class FakeShellWriter : IShellWriter
         return Outcome ?? new ShellWriteOutcome(false, ExecutionStatus.Failed, [],
             ErrorCodes.ShellWriteFailed, "测试未配置结果。");
     }
+}
+
+internal sealed class FakeDiagnosticLog : IDiagnosticLog
+{
+    internal List<DiagnosticEvent> Events { get; } = [];
+
+    public Task<Result<Unit>> WriteAsync(DiagnosticEvent entry, CancellationToken cancellationToken = default)
+    {
+        Events.Add(entry);
+        return Task.FromResult(Result<Unit>.Success(new Unit()));
+    }
+
+    public Task<Result<DiagnosticEvent[]>> ReadTraceAsync(string traceId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result<DiagnosticEvent[]>.Success(
+            Events.Where(entry => entry.TraceId == traceId).ToArray()));
 }
 
 internal static class ExecutionSamples

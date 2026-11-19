@@ -26,7 +26,7 @@ internal sealed record ShellWriteOutcome(
 /// <summary>受控写入：只做「批量 API + 逐项回读」，不负责审批/快照/环境校验。</summary>
 internal interface IShellWriter
 {
-    ShellWriteOutcome Write(LayoutPlan plan, DesktopSnapshot source);
+    ShellWriteOutcome Write(LayoutPlan plan, DesktopSnapshot source, WriteAttempt attempt);
 }
 
 /// <summary>
@@ -38,7 +38,7 @@ internal sealed class ComShellWriter : IShellWriter
     private const int SOk = 0;
     private const uint SvsiPositionItem = 0x00000080; // SVSI_POSITIONITEM
 
-    public ShellWriteOutcome Write(LayoutPlan plan, DesktopSnapshot source)
+    public ShellWriteOutcome Write(LayoutPlan plan, DesktopSnapshot source, WriteAttempt attempt)
     {
         IFolderView? view = null;
         IShellFolder? folder = null;
@@ -49,7 +49,7 @@ internal sealed class ComShellWriter : IShellWriter
             view = OpenDesktopView();
             (folder, desktopPidl) = OpenFolder(view);
             pidls = EnumerateChildPidls(folder, desktopPidl);
-            return WriteCore(view, source, plan, pidls);
+            return WriteCore(view, source, plan, pidls, attempt);
         }
         finally
         {
@@ -72,7 +72,7 @@ internal sealed class ComShellWriter : IShellWriter
     }
 
     private static ShellWriteOutcome WriteCore(IFolderView view, DesktopSnapshot source, LayoutPlan plan,
-        Dictionary<string, IntPtr> pidls)
+        Dictionary<string, IntPtr> pidls, WriteAttempt attempt)
     {
         var grid = source.Grid;
         var writePlan = ShellWritePlan.Create(plan, source, pidls);
@@ -114,6 +114,8 @@ internal sealed class ComShellWriter : IShellWriter
                     Marshal.StructureToPtr(point, pointArray + index * pointSize, false);
                 }
 
+                // 从这一行起写入调用就算「已发出」：之后失败只能按结果未知处理。
+                attempt.MarkSent();
                 var hr = view.SelectAndPositionItems((uint)batch.Length, pidlArray, pointArray, SvsiPositionItem);
                 foreach (var item in batch)
                 {

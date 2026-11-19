@@ -35,7 +35,8 @@ internal sealed class StaDispatcher : IAsyncDisposable
 
     internal bool IsShutdown => _shutdown;
 
-    internal Task<T> InvokeAsync<T>(Func<T> work, TimeSpan timeout, CancellationToken cancellationToken = default)
+    internal Task<T> InvokeAsync<T>(Func<T> work, TimeSpan timeout, CancellationToken cancellationToken = default,
+        Action? onStarted = null)
     {
         var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         if (_shutdown)
@@ -51,6 +52,7 @@ internal sealed class StaDispatcher : IAsyncDisposable
             {
                 if (_shutdown) { completion.TrySetException(new ObjectDisposedException(nameof(StaDispatcher))); return; }
                 if (completion.Task.IsCompleted) return; // Timed-out/cancelled queued work must not start later.
+                onStarted?.Invoke();
                 completion.TrySetResult(work());
             }
             catch (Exception exception)

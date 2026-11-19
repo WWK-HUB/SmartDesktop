@@ -36,39 +36,55 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
     private readonly Timer _debounceTimer;
     private readonly HashSet<Guid> _usedApprovals = [];
     private readonly HashSet<Guid> _executedPlans = [];
+    private readonly WriteDiagnostics _diagnostics;
+    private readonly object _writeStateGate = new();
     private MessageWindow? _messageWindow;
     private DesktopSnapshot? _current;
     private volatile bool _stateInvalid;
     private volatile bool _writeBlocked;
     private volatile bool _disposed;
+    private ShellWriteState _writeState = ShellWriteState.Idle;
+    private WriteAttempt? _currentAttempt;
+    private Guid? _blockedSnapshotId;
+    private string? _blockedTraceId;
+    private string? _lastWriteCode;
+    private bool _writeInFlight;
 
     public WindowsShellAdapter()
         : this(new ComDesktopProbe(), new ComShellWriter(), null, DefaultScanTimeout, DefaultWriteTimeout,
-            DefaultDebounce, () => DateTimeOffset.UtcNow, true)
+            DefaultDebounce, () => DateTimeOffset.UtcNow, true, null)
     {
     }
 
     /// <summary>B-03：写入前要用持久快照核验本次执行，没有存储时拒绝写入（失败关闭）。</summary>
     public WindowsShellAdapter(ISnapshotStore? snapshotStore)
-        : this(new ComDesktopProbe(), new ComShellWriter(), snapshotStore, DefaultScanTimeout, DefaultWriteTimeout,
-            DefaultDebounce, () => DateTimeOffset.UtcNow, true)
+        : this(new ComDesktopProbe(), new ComShellWriter(), snapshotStore, DefaultScanTimeout,
+            DefaultWriteTimeout, DefaultDebounce, () => DateTimeOffset.UtcNow, true, null)
+    {
+    }
+
+    /// <summary>B-07：可注入 D-05 诊断日志，记录写入生命周期（写前取消/已发出/超时/结束）。</summary>
+    public WindowsShellAdapter(ISnapshotStore? snapshotStore, IDiagnosticLog? diagnostics)
+        : this(new ComDesktopProbe(), new ComShellWriter(), snapshotStore, DefaultScanTimeout,
+            DefaultWriteTimeout, DefaultDebounce, () => DateTimeOffset.UtcNow, true, diagnostics)
     {
     }
 
     internal WindowsShellAdapter(IDesktopProbe probe, TimeSpan scanTimeout, TimeSpan debounce,
         Func<DateTimeOffset> clock, bool enableEnvironmentWatch)
         : this(probe, new ComShellWriter(), null, scanTimeout, DefaultWriteTimeout, debounce, clock,
-            enableEnvironmentWatch)
+            enableEnvironmentWatch, null)
     {
     }
 
     internal WindowsShellAdapter(IDesktopProbe probe, IShellWriter writer, ISnapshotStore? snapshotStore,
         TimeSpan scanTimeout, TimeSpan writeTimeout, TimeSpan debounce, Func<DateTimeOffset> clock,
-        bool enableEnvironmentWatch)
+        bool enableEnvironmentWatch, IDiagnosticLog? diagnostics = null)
     {
         _probe = probe;
         _writer = writer;
         _snapshotStore = snapshotStore;
+        _diagnostics = new WriteDiagnostics(diagnostics);
         _scanTimeout = scanTimeout;
         _writeTimeout = writeTimeout;
         _debounce = debounce;
@@ -192,7 +208,7 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
         snapshot = snapshot with { SnapshotId = _versions.Resolve(snapshot.Fingerprint) };
         _current = ContractJson.Clone(snapshot);
         _stateInvalid = false;
-        _writeBlocked = false;
+        // B-07：扫描本身不解锁——未知写入的锁只能由 TryUnlockAsync（人工确认 + 新快照）解除。
         _monitor.Clear();
         LastScanRecalibrated = built.Data.Recalibrated;
 
@@ -425,42 +441,70 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
         _usedApprovals.Add(approval.ApprovalId);
         _executedPlans.Add(plan.PlanId);
 
+        var attempt = new WriteAttempt(action == ApprovalAction.Restore ? "RestoreSnapshot" : "ExecutePlan",
+            Guid.NewGuid().ToString("N"), DateTimeOffset.UtcNow, source.SnapshotId);
+        await BeginAttemptAsync(attempt, plan.TargetCells.Length).ConfigureAwait(false);
+
         ShellWriteOutcome outcome;
         try
         {
             outcome = await _dispatcher
-                .InvokeAsync(() => _writer.Write(plan, source), _writeTimeout, cancellationToken)
+                .InvokeAsync(() => _writer.Write(plan, source, attempt), _writeTimeout, cancellationToken,
+                    attempt.MarkStarted)
                 .ConfigureAwait(false);
         }
         catch (TimeoutException exception)
         {
-            _writeBlocked = true;
+            _writeInFlight = false;
+            if (!attempt.Sent)
+            {
+                await CompleteAttemptAsync(attempt, ErrorCodes.ShellWriteFailed, ShellWriteState.Idle)
+                    .ConfigureAwait(false);
+                return Result<ExecutionResult>.Failure(ErrorCodes.ShellWriteFailed,
+                    "写入调用在发出前超时，桌面未被修改；请重新确认后再试。");
+            }
+
+            await BlockAttemptAsync(attempt, ErrorCodes.ExecutionUnknown).ConfigureAwait(false);
             return Result<ExecutionResult>.Success(BuildUnknown(plan, source, exception.Message), "写入结果未知。");
         }
         catch (ProbeUnavailableException exception)
         {
-            // 视图都拿不到，写入没有发出；确认已消费，要求重新确认。
+            _writeInFlight = false;
+            await CompleteAttemptAsync(attempt, ErrorCodes.PlanStale, ShellWriteState.Idle).ConfigureAwait(false);
             return Result<ExecutionResult>.Failure(ErrorCodes.PlanStale, exception.Message);
         }
         catch (Exception exception)
         {
-            _writeBlocked = true;
+            _writeInFlight = false;
+            if (!attempt.Sent)
+            {
+                await CompleteAttemptAsync(attempt, ErrorCodes.ShellWriteFailed, ShellWriteState.Idle)
+                    .ConfigureAwait(false);
+                return Result<ExecutionResult>.Failure(ErrorCodes.ShellWriteFailed,
+                    $"{exception.GetType().Name}: {exception.Message}");
+            }
+
+            await BlockAttemptAsync(attempt, ErrorCodes.ExecutionUnknown).ConfigureAwait(false);
             return Result<ExecutionResult>.Success(
                 BuildUnknown(plan, source, $"{exception.GetType().Name}: {exception.Message}"), "写入结果未知。");
         }
 
+        _writeInFlight = false;
         if (!outcome.Sent)
         {
             if (outcome.Status == ExecutionStatus.Ok)
             {
+                await CompleteAttemptAsync(attempt, ErrorCodes.Ok, ShellWriteState.Idle).ConfigureAwait(false);
                 // 计划里全部图标已经在目标格点：没有写入，但这是一次成功的执行报告。
                 var noop = new ExecutionResult(plan.PlanId, ExecutionStatus.Ok,
                     outcome.Items.Select(item => new ItemExecutionResult(item.ItemId, item.TargetCell,
                         item.ActualCell, item.Status, item.ErrorCode)).ToArray(),
-                    Guid.NewGuid().ToString("N"), source.Fingerprint);
+                    attempt.TraceId, source.Fingerprint);
                 return Result<ExecutionResult>.Success(noop, outcome.FailureMessage ?? "没有需要移动的图标。");
             }
 
+            await CompleteAttemptAsync(attempt, outcome.FailureCode ?? ErrorCodes.ShellWriteFailed,
+                ShellWriteState.Idle).ConfigureAwait(false);
             return Result<ExecutionResult>.Failure(outcome.FailureCode ?? ErrorCodes.ShellWriteFailed,
                 outcome.FailureMessage ?? "没有发出写入调用。");
         }
@@ -468,16 +512,140 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
         var actualFingerprint = await RefreshAfterWriteAsync(cancellationToken).ConfigureAwait(false);
         if (outcome.Status == ExecutionStatus.Unknown)
         {
-            _writeBlocked = true;
+            await BlockAttemptAsync(attempt, ErrorCodes.ExecutionUnknown).ConfigureAwait(false);
+        }
+        else
+        {
+            await CompleteAttemptAsync(attempt, outcome.FailureCode ?? ErrorCodes.Ok, ShellWriteState.Idle)
+                .ConfigureAwait(false);
         }
 
         var items = outcome.Items
             .Select(item => new ItemExecutionResult(item.ItemId, item.TargetCell, item.ActualCell, item.Status,
                 item.ErrorCode))
             .ToArray();
-        var result = new ExecutionResult(plan.PlanId, outcome.Status, items, Guid.NewGuid().ToString("N"),
-            actualFingerprint);
+        var result = new ExecutionResult(plan.PlanId, outcome.Status, items, attempt.TraceId, actualFingerprint);
         return Result<ExecutionResult>.Success(result, outcome.FailureMessage ?? string.Empty);
+    }
+
+    /// <summary>写入生命周期状态（B-07）：供测试与后续界面读取当前是否被锁、以及人工处理指引。</summary>
+    internal ShellWriteStatus WriteStatus
+    {
+        get
+        {
+            lock (_writeStateGate)
+            {
+                return new ShellWriteStatus(_writeState, _currentAttempt?.CallId,
+                    _currentAttempt?.TraceId ?? _blockedTraceId, _currentAttempt?.StartedUtc,
+                    _currentAttempt?.Sent ?? false, _lastWriteCode, GuidanceFor(_writeState));
+            }
+        }
+    }
+
+    private static string GuidanceFor(ShellWriteState state) => state switch
+    {
+        ShellWriteState.Blocked =>
+            "上一次写入结果未知：请确认前次 Shell 调用已结束（资源管理器可正常操作桌面），重新扫描，再用最新快照显式解锁；重启程序不算解锁。",
+        ShellWriteState.Sending or ShellWriteState.InFlight =>
+            "写入正在执行，请等待结果；此时不接受新的写入。",
+        _ => "空闲，可以开始新的扫描与写入。"
+    };
+
+    /// <summary>
+    /// B-07 解锁：只有「人工确认前次调用已终止 + 一次新的扫描（快照版本已变化）」同时满足才解开；
+    /// 单纯重启程序或再次确认旧计划都不算解锁。
+    /// </summary>
+    internal async Task<Result<Unit>> TryUnlockAsync(DesktopSnapshot freshSnapshot,
+        bool confirmedPreviousCallTerminated, CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_writeStateGate)
+        {
+            if (_writeState != ShellWriteState.Blocked)
+            {
+                return Result<Unit>.Failure(ErrorCodes.PlanBlocked, "当前没有待解锁的未知写入。");
+            }
+
+            if (_writeInFlight)
+            {
+                return Result<Unit>.Failure(ErrorCodes.Busy, "上一次写入仍在执行中，不能解锁。");
+            }
+
+            if (!confirmedPreviousCallTerminated)
+            {
+                return Result<Unit>.Failure(ErrorCodes.PlanBlocked,
+                    "必须先人工确认前次 Shell 调用已终止，才能解锁。");
+            }
+
+            if (_blockedSnapshotId is not null && freshSnapshot.SnapshotId == _blockedSnapshotId)
+            {
+                return Result<Unit>.Failure(ErrorCodes.PlanStale,
+                    "当前快照仍是阻塞前的那一版：请重新扫描，用新版本快照解锁。");
+            }
+
+            if (_current is null || _current.SnapshotId != freshSnapshot.SnapshotId)
+            {
+                return Result<Unit>.Failure(ErrorCodes.PlanStale, "请先重新扫描，再用最新快照解锁。");
+            }
+
+            _writeBlocked = false;
+            _writeState = ShellWriteState.Idle;
+            _currentAttempt = null;
+            _blockedSnapshotId = null;
+            _blockedTraceId = null;
+            _lastWriteCode = "WRITE_UNLOCKED";
+        }
+
+        await _diagnostics.WriteAsync(freshSnapshot.SnapshotId.ToString("N"), DiagnosticLevel.Warning,
+            "UnlockWrite", "WRITE_UNLOCKED", freshSnapshot.Items.Length, cancellationToken).ConfigureAwait(false);
+        return Result<Unit>.Success(new Unit(), "已解锁：请重新扫描、重新确认后再写入。");
+    }
+
+    private async Task BeginAttemptAsync(WriteAttempt attempt, int itemCount)
+    {
+        lock (_writeStateGate)
+        {
+            _currentAttempt = attempt;
+            _writeState = ShellWriteState.Sending;
+            _writeInFlight = true;
+            _lastWriteCode = null;
+        }
+
+        await _diagnostics.WriteAsync(attempt.TraceId, DiagnosticLevel.Information, attempt.Operation,
+            "WRITE_QUEUED", itemCount).ConfigureAwait(false);
+    }
+
+    private async Task CompleteAttemptAsync(WriteAttempt attempt, string code, ShellWriteState state)
+    {
+        lock (_writeStateGate)
+        {
+            _writeState = state;
+            _lastWriteCode = code;
+            if (state == ShellWriteState.Idle)
+            {
+                _currentAttempt = null;
+            }
+        }
+
+        await _diagnostics.WriteAsync(attempt.TraceId,
+            code == ErrorCodes.Ok ? DiagnosticLevel.Information : DiagnosticLevel.Error, attempt.Operation,
+            code == ErrorCodes.Ok ? "WRITE_COMPLETED" : $"WRITE_COMPLETED:{code}", null).ConfigureAwait(false);
+    }
+
+    private async Task BlockAttemptAsync(WriteAttempt attempt, string code)
+    {
+        lock (_writeStateGate)
+        {
+            _writeBlocked = true;
+            _writeState = ShellWriteState.Blocked;
+            _blockedSnapshotId = attempt.SourceSnapshotId;
+            _blockedTraceId = attempt.TraceId;
+            _lastWriteCode = code;
+        }
+
+        await _diagnostics.WriteAsync(attempt.TraceId, DiagnosticLevel.Error, attempt.Operation,
+            "WRITE_UNKNOWN_BLOCKED", null).ConfigureAwait(false);
     }
 
     private string? ValidateApproval(LayoutPlan plan, DesktopSnapshot source, Approval approval, ApprovalAction action)

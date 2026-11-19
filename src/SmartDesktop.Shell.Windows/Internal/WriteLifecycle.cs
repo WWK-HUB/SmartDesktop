@@ -18,6 +18,11 @@ internal enum ShellWriteState
 internal sealed class WriteAttempt
 {
     private static long _nextId;
+    private readonly object _gate = new();
+    private bool _sent;
+    private bool _abandoned;
+    private volatile bool _started;
+    private volatile bool _finished;
 
     internal WriteAttempt(string operation, string traceId, DateTimeOffset startedUtc, Guid sourceSnapshotId)
     {
@@ -39,14 +44,35 @@ internal sealed class WriteAttempt
     internal Guid SourceSnapshotId { get; }
 
     /// <summary>STA 线程已经取到这个任务并开始执行。</summary>
-    internal bool Started { get; private set; }
+    internal bool Started => _started;
+
+    internal bool InFlight => _started && !_finished;
 
     /// <summary>写调用（SelectAndPositionItems）已经发出；此后失败都属于结果未知。</summary>
-    internal bool Sent { get; private set; }
+    internal bool Sent { get { lock (_gate) { return _sent; } } }
 
-    internal void MarkStarted() => Started = true;
+    internal void MarkStarted() => _started = true;
 
-    internal void MarkSent() => Sent = true;
+    internal void MarkFinished() => _finished = true;
+
+    internal void Abandon()
+    {
+        lock (_gate) { _abandoned = true; }
+    }
+
+    // A timed-out preparation must never send the first or any subsequent batch.
+    internal void MarkSent()
+    {
+        lock (_gate)
+        {
+            if (_abandoned)
+            {
+                throw new OperationCanceledException("写入等待已结束，不再发送后续调用。");
+            }
+
+            _sent = true;
+        }
+    }
 }
 
 /// <summary>供调用方（阶段 3 先给测试与诊断用）读取的写入状态。</summary>

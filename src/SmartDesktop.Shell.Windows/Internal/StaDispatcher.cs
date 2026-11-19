@@ -36,9 +36,10 @@ internal sealed class StaDispatcher : IAsyncDisposable
     internal bool IsShutdown => _shutdown;
 
     internal Task<T> InvokeAsync<T>(Func<T> work, TimeSpan timeout, CancellationToken cancellationToken = default,
-        Action? onStarted = null)
+        Action? onStarted = null, Action? onAbandoned = null)
     {
         var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var completionGate = new object();
         if (_shutdown)
         {
             completion.TrySetException(new ObjectDisposedException(nameof(StaDispatcher),
@@ -46,35 +47,55 @@ internal sealed class StaDispatcher : IAsyncDisposable
             return completion.Task;
         }
 
-        _queue.Enqueue(() =>
-        {
-            try
-            {
-                if (_shutdown) { completion.TrySetException(new ObjectDisposedException(nameof(StaDispatcher))); return; }
-                if (completion.Task.IsCompleted) return; // Timed-out/cancelled queued work must not start later.
-                onStarted?.Invoke();
-                completion.TrySetResult(work());
-            }
-            catch (Exception exception)
-            {
-                completion.TrySetException(exception);
-            }
-        });
-        PostDrain();
-
         if (timeout > TimeSpan.Zero && timeout != Timeout.InfiniteTimeSpan)
         {
-            var timer = new Timer(_ => completion.TrySetException(
-                new TimeoutException($"Shell 调用超过 {timeout.TotalSeconds:0.###} 秒未完成。")), null, timeout,
-                Timeout.InfiniteTimeSpan);
-            completion.Task.ContinueWith(_ => timer.Dispose(), TaskScheduler.Default);
+            var timer = new Timer(_ =>
+            {
+                lock (completionGate)
+                {
+                    if (completion.Task.IsCompleted) return;
+                    onAbandoned?.Invoke();
+                    completion.TrySetException(
+                        new TimeoutException($"Shell 调用超过 {timeout.TotalSeconds:0.###} 秒未完成。"));
+                }
+            }, null, timeout, Timeout.InfiniteTimeSpan);
+            _ = completion.Task.ContinueWith(_ => timer.Dispose(), TaskScheduler.Default);
         }
 
         if (cancellationToken.CanBeCanceled)
         {
-            var registration = cancellationToken.Register(() => completion.TrySetCanceled(cancellationToken));
+            var registration = cancellationToken.Register(() =>
+            {
+                lock (completionGate)
+                {
+                    if (completion.Task.IsCompleted) return;
+                    onAbandoned?.Invoke();
+                    completion.TrySetCanceled(cancellationToken);
+                }
+            });
             _ = completion.Task.ContinueWith(_ => registration.Dispose(), TaskScheduler.Default);
         }
+
+        _queue.Enqueue(() =>
+        {
+            try
+            {
+                lock (completionGate)
+                {
+                    if (_shutdown) { completion.TrySetException(new ObjectDisposedException(nameof(StaDispatcher))); return; }
+                    if (completion.Task.IsCompleted) return;
+                    onStarted?.Invoke();
+                }
+
+                var result = work();
+                lock (completionGate) { completion.TrySetResult(result); }
+            }
+            catch (Exception exception)
+            {
+                lock (completionGate) { completion.TrySetException(exception); }
+            }
+        });
+        PostDrain();
 
         return completion.Task;
     }

@@ -47,7 +47,11 @@ internal sealed class FakeShellWriter : IShellWriter
 
     internal Func<LayoutPlan, DesktopSnapshot, ShellWriteOutcome>? Handler { get; set; }
 
+    internal Action? BeforeSend { get; set; }
+
     internal int Calls { get; private set; }
+
+    internal int WritesSent { get; private set; }
 
     /// <summary>模拟「COM 调用已发出」；设为 false 可测试写前失败。</summary>
     internal bool MarkSent { get; set; } = true;
@@ -55,9 +59,11 @@ internal sealed class FakeShellWriter : IShellWriter
     public ShellWriteOutcome Write(LayoutPlan plan, DesktopSnapshot source, WriteAttempt attempt)
     {
         Calls++;
-        if (MarkSent)
+        BeforeSend?.Invoke();
+        if (MarkSent && Outcome?.Sent != false)
         {
             attempt.MarkSent();
+            WritesSent++;
         }
 
         if (Failure is not null)
@@ -81,6 +87,8 @@ internal sealed class FakeDiagnosticLog : IDiagnosticLog
 
     public Task<Result<Unit>> WriteAsync(DiagnosticEvent entry, CancellationToken cancellationToken = default)
     {
+        var validation = PreferenceGuard.Validate(entry);
+        if (!validation.Ok) return Task.FromResult(validation);
         Events.Add(entry);
         return Task.FromResult(Result<Unit>.Success(new Unit()));
     }

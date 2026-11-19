@@ -23,4 +23,4 @@ AGENTS 是工作约定，不能覆盖用户已经明确授权的任务或要求�
 
 不需要同时开启多个 agent。需要多 agent 时由成员明确安排文件归属，避免共享目录互相覆盖。
 
-当前阶段约束：先读docs/phases/PHASE_02.md与phase-plan.json。只做第2阶段本人任务，在phase/02-角色分支连续完成后交一个PR；统一使用已合并A-03契约，不等同阶段他人未合并实现。全部审查合并且main CI成功后再换阶段；共享fixture/工程/依赖仍只读。
+当前阶段约束：先读 docs/phases/PHASE_04.md 与 phase-plan.json。A 在 phase/04-a 依次接通 A-10～A-12，其他角色审查。不把实机缺口写成已通过，不自动开启暂缓卡。

@@ -23,17 +23,9 @@ public sealed record ModeOption(LayoutMode Mode, string Label, bool Enabled);
 /// <summary>UI-independent presentation of the phase-three workflow. Uses only the frozen interfaces.</summary>
 public sealed partial class DesktopWorkspace(AppCoordinator coordinator, ISnapshotStore store,
     ITemplateStore templates, LayoutTemplate[] demoTemplates,
-    WorkspacePreferences? preferences = null, ZonesAvailability? zones = null) : INotifyPropertyChanged
+    WorkspacePreferences? preferences = null, ZonesAvailability? zones = null, bool mock = true,
+    ISnapshotHistoryMaintenance? historyMaintenance = null) : INotifyPropertyChanged
 {
-    /// <summary>AI stays disabled; persisted user rules are layout inputs re-applied on every classify.</summary>
-    private ClassificationOptions CurrentOptions => new(false, UserRuleContracts);
-
-    /// <summary>Maps persisted user rules onto the planner's contract. Exact-name rules match as literals too.</summary>
-    private ClassificationRule[] UserRuleContracts => (preferences?.Rules.Rules ?? [])
-        .Where(r => r.Enabled)
-        .OrderByDescending(r => r.Priority)
-        .Select(r => new ClassificationRule(r.CategoryId, r.Pattern, r.MatchKind == RuleMatchKind.Extension))
-        .ToArray();
     public event PropertyChangedEventHandler? PropertyChanged;
     private bool _busy;
     private HistoryRow? _selectedHistory;
@@ -44,6 +36,7 @@ public sealed partial class DesktopWorkspace(AppCoordinator coordinator, ISnapsh
     private TemplateDraft _draft = TemplateDraft.FromTemplate(demoTemplates[0]);
     private bool _restorePreview;
     private bool _preferencesLoaded;
+    private bool _initialTemplateSelected;
     private string? _preferenceWarning;
     private string _selectedCategoryId = "dev";
     private string _regionCol = "0";
@@ -55,22 +48,27 @@ public sealed partial class DesktopWorkspace(AppCoordinator coordinator, ISnapsh
     public bool IsBusy => _busy;
     public string BusyText { get; private set; } = "";
     public bool HasUnknownWrite => coordinator.HasUnknownWrite;
-    public bool CanScan => !IsBusy && !HasUnknownWrite;
-    public bool CanClassify => CanScan && coordinator.Source is not null;
+    public bool CanScan => !IsBusy && (!HasUnknownWrite || coordinator.SupportsWriteRecovery);
+    public bool CanClassify => CanScan && !HasUnknownWrite && coordinator.Source is not null;
     public bool CanPreview => CanClassify && Page == WorkspacePage.Template;
     public bool CanConfirm => !IsBusy && !HasUnknownWrite && coordinator.Plan is { Status: PlanStatus.Valid } &&
         coordinator.State is AppState.Preview or AppState.Restoring;
     public bool CanCancel => !IsBusy && coordinator.Plan is not null && !HasUnknownWrite;
     public bool CanBrowse => !IsBusy;
     public bool CanViewResult => !IsBusy && ExecutionItems.Length > 0;
-    public bool CanRestore => CanScan && SelectedHistory is { Available: true };
+    public bool CanRestore => !IsBusy && !HasUnknownWrite && SelectedHistory is { Available: true };
+    public bool CanDeleteHistory => !IsBusy && !HasUnknownWrite && historyMaintenance is not null && SelectedHistory is { Available: true };
+    public bool CanRecoverWrite => !IsBusy && HasUnknownWrite && coordinator.SupportsWriteRecovery;
     public bool CanShowZones => !IsBusy && coordinator.CanShowZones;
     public bool CanApplyCategory => CanClassify && SelectedItem is not null;
     public bool CanEditTemplate => !IsBusy;
     public bool CanSaveTemplate => !IsBusy && DraftIssues.All(i => !i.IsError);
+    private string UnknownWriteGuidance => coordinator.SupportsWriteRecovery
+        ? "执行结果未知。请先确认前次 Shell 调用已结束，再重新扫描并解除写入锁。"
+        : "执行结果待确认：本会话已阻断扫描、预览与新写入。仍可查看历史和隐藏分区。";
     public string DisabledReason => IsBusy ? BusyText : HasUnknownWrite
-        ? "执行结果待确认：本会话已阻断扫描、预览与新写入。仍可查看历史和隐藏分区；本阶段没有解锁入口。"
-        : coordinator.Source is null ? "请先扫描演示桌面。"
+        ? UnknownWriteGuidance
+        : coordinator.Source is null ? "请先扫描桌面。"
         : coordinator.Plan is null ? "先生成有效预览，再确认；每份预览仅可执行一次。"
         : "确认后将重新扫描，并保存、复读当前快照；任一步失败都停止写入。";
     public string RestoreReason => SelectedHistory is null ? "先选择一条历史记录。" : !SelectedHistory.Available
@@ -78,7 +76,7 @@ public sealed partial class DesktopWorkspace(AppCoordinator coordinator, ISnapsh
         ? DisabledReason : "先核验身份并预览；确认恢复前会另存当前布局。";
     public string Title => Page switch
     {
-        WorkspacePage.Scan => "扫描演示桌面",
+        WorkspacePage.Scan => mock ? "扫描演示桌面" : "扫描 Windows 桌面",
         WorkspacePage.Classification => "分类与人工修正",
         WorkspacePage.Template => "模板、区域与锁定",
         WorkspacePage.Preview => _restorePreview ? "恢复方案预览" : "整理方案预览",
@@ -89,12 +87,12 @@ public sealed partial class DesktopWorkspace(AppCoordinator coordinator, ISnapsh
     };
     public string PageHint => Page switch
     {
-        WorkspacePage.Scan => "从8个合成图标开始。扫描不会读取真实桌面。",
+        WorkspacePage.Scan => mock ? "扫描合成图标，不读取真实桌面。" : "只读扫描图标与网格。整理前需预览并明确确认。",
         WorkspacePage.Classification => "人工分类会以 Manual 来源传给规划器；未知项保持原位。",
         WorkspacePage.Template => "预设或自定义模板；先保存，再生成预览并逐次确认。",
         WorkspacePage.Preview => "比较当前位置与目标位置。预览和取消都不会写入坐标。",
         WorkspacePage.Result => "图标执行与分区视觉分别报告；部分成功或未知不能当作全部成功。",
-        WorkspacePage.History => "仅列出当前Mock会话中的快照，退出后丢失。恢复需要再次确认。",
+        WorkspacePage.History => mock ? "仅列出当前 Mock 会话的快照，退出后丢失。" : "快照保存在本机。恢复与删除快照分别需要确认。",
         WorkspacePage.Settings => "设置、规则与人工修正是布局输入：保存后必须重新生成预览并确认；AI 默认关闭。",
         _ => "查看具体原因与下一步。未完成的写入不会被显示为取消成功。"
     };
@@ -106,8 +104,8 @@ public sealed partial class DesktopWorkspace(AppCoordinator coordinator, ISnapsh
     public string MovedSummary { get; private set; } = "尚无逐项差异";
     public string VisualSummary => coordinator.VisualState switch
     {
-        VisualState.Z => "Z · 分区显示（Mock 模拟，非真实能力）",
-        VisualState.P => "P · 分区准备中（Mock 模拟）",
+        VisualState.Z => mock ? "Z · 分区显示（Mock 模拟）" : "Z · 真实分区已显示",
+        VisualState.P => "P · 分区准备中",
         VisualState.F => $"F · 视觉失败，已请求隐藏；{coordinator.VisualError ?? ErrorCodes.ZonesUnavailable}",
         _ => "N · 分区隐藏"
     };
@@ -116,9 +114,9 @@ public sealed partial class DesktopWorkspace(AppCoordinator coordinator, ISnapsh
     public DesktopRow[] Items { get; private set; } = [];
     public ExecutionRow[] ExecutionItems { get; private set; } = [];
     public HistoryRow[] History { get; private set; } = [];
-    public string HistorySummary => History.Length == 0 ? "还没有快照。确认执行前会自动保存；取消不会产生历史。" : $"本会话共 {History.Length} 条快照";
+    public string HistorySummary => History.Length == 0 ? "还没有快照。确认执行前会自动保存；取消不会产生历史。" : $"共 {History.Length} 条快照";
     public string PlanSummary { get; private set; } = "尚未生成方案";
-    public string ScanSummary => Snapshot is null ? "尚未扫描" : $"{Snapshot.Items.Length} 个合成图标 · {Snapshot.Grid.Columns} × {Snapshot.Grid.Rows} 格点 · {(Snapshot.CanWrite ? "可模拟规划" : "仅只读")} ";
+    public string ScanSummary => Snapshot is null ? "尚未扫描" : $"{Snapshot.Items.Length} 个{(mock ? "合成" : "桌面")}图标 · {Snapshot.Grid.Columns} × {Snapshot.Grid.Rows} 格点 · {(Snapshot.CanWrite && !HasUnknownWrite ? "可规划" : "仅只读")}";
     public string Warnings => string.Join(Environment.NewLine, new[] { _preferenceWarning ?? "" }
         .Concat(Snapshot?.Warnings ?? []).Concat(DisplayPlan?.BlockingIssues ?? []).Concat(DisplayPlan?.Warnings ?? [])
         .Where(w => !string.IsNullOrWhiteSpace(w)));
@@ -128,7 +126,7 @@ public sealed partial class DesktopWorkspace(AppCoordinator coordinator, ISnapsh
     public Task SelectTemplateAsync(LayoutTemplate value) => Run("正在切换模板…", async () =>
     {
         if (ReferenceEquals(value, _selectedTemplate)) return;
-        if (value.Mode == LayoutMode.Zones && !(zones?.Available ?? false))
+        if (value.Mode == LayoutMode.Zones && !CanUseZones)
         {
             Fail(ErrorCodes.ZonesUnavailable, ZonesInfo, "");
             return;
@@ -145,8 +143,9 @@ public sealed partial class DesktopWorkspace(AppCoordinator coordinator, ISnapsh
         get => _selectedHistory;
         set { _selectedHistory = value; Changed(); }
     }
-    public string ConfirmLabel => _restorePreview ? "确认恢复（仅模拟）" : "确认整理（仅模拟）";
-    public string ConfirmationText => $"{ConfirmLabel}？\n\n{PlanSummary}\n将重新扫描并保存、复读{(_restorePreview ? "恢复前" : "整理前")}快照。\n仅改变内存合成数据，不操作真实桌面。";
+    public string ConfirmLabel => (_restorePreview ? "确认恢复" : "确认整理") + (mock ? "（仅模拟）" : "");
+    public string ConfirmationText => $"{ConfirmLabel}？\n\n{PlanSummary}\n将重新扫描并保存、复读{(_restorePreview ? "恢复前" : "整理前")}快照。\n" +
+        (mock ? "仅改变内存合成数据，不操作真实桌面。" : "确认后将按预览移动真实桌面上的图标；不会移动磁盘文件。");
 
     // ---- A-04: manual classification ----
     public DesktopRow? SelectedItem
@@ -212,13 +211,25 @@ public sealed partial class DesktopWorkspace(AppCoordinator coordinator, ISnapsh
     public string TemplateIdText => $"模板标识：{_draft.TemplateId}";
     public string DraftSummary =>
         $"{_draft.Mode} · {_draft.CategoryOrder.Count} 个类别 · {_draft.Regions.Count} 个区域 · {_draft.LockedPersistentKeys.Count} 个锁定项";
-    public ModeOption[] ModeOptions { get; } =
+    private readonly ModeOption[] _availableModes =
     [
         new(LayoutMode.Native, "Native · 整理图标位置", true),
-        new(LayoutMode.Zones, zones?.ModeLabel ?? "Zones（不可用）", zones?.Available ?? false)
+        new(LayoutMode.Zones, zones?.ModeLabel ?? "Zones", true)
     ];
+    private readonly ModeOption[] _unavailableModes =
+    [
+        new(LayoutMode.Native, "Native · 整理图标位置", true),
+        new(LayoutMode.Zones, "Zones（不可用）", false)
+    ];
+    public ModeOption[] ModeOptions => CanUseZones ? _availableModes : _unavailableModes;
     public ModeOption? SelectedMode => ModeOptions.FirstOrDefault(m => m.Mode == _draft.Mode);
-    public string ZonesInfo => zones?.Detail ?? "未配置分区可用性检测；建议保持 Native。";
+    private bool CanUseZones => (zones?.Available ?? false) &&
+        (mock || Snapshot?.Grid.Display is not { } display || SupportsZones(display));
+    private static bool SupportsZones(DisplayInfo display) =>
+        display.MonitorCount == 1 && display.DpiX is 96 or 120 && display.DpiX == display.DpiY;
+    public string ZonesInfo => !CanUseZones && zones?.Available == true
+        ? "当前显示器配置不支持分区，请使用 Native。分区要求单显示器、100% 或 125% 缩放。"
+        : zones?.Detail ?? "未配置分区可用性检测；建议保持 Native。";
     public string ZonesDetail => $"{zones?.ModeLabel ?? "Zones（不可用）"} · 当前视觉 {VisualSummary} · {ZonesInfo}";
     public string RegionsSummary => string.Join(Environment.NewLine,
         _draft.CategoryOrder.Select(c => _draft.RegionFor(c) is { } r
@@ -282,7 +293,7 @@ public sealed partial class DesktopWorkspace(AppCoordinator coordinator, ISnapsh
         if (ExecutionItems.Length > 0) Page = WorkspacePage.Result;
     });
 
-    public Task ScanAsync() => Run("正在扫描合成桌面…", async () =>
+    public Task ScanAsync() => Run("正在扫描桌面…", async () =>
     {
         await EnsurePreferencesLoadedAsync();
         DisplayPlan = null;
@@ -290,8 +301,18 @@ public sealed partial class DesktopWorkspace(AppCoordinator coordinator, ISnapsh
         var scan = await coordinator.ScanAsync();
         RebuildItems();
         if (!Report(scan)) return;
+        if (!mock && !_initialTemplateSelected)
+        {
+            var found = await templates.ListTemplatesAsync();
+            if (!Report(found)) return;
+            EdgeTemplates(found.Data!);
+            ApplyPreferredTemplate();
+            _initialTemplateSelected = true;
+        }
         Page = WorkspacePage.Scan;
-        Message = "扫描完成。下一步查看分类并可按需人工修正。";
+        Message = HasUnknownWrite ? UnknownWriteGuidance : Snapshot?.CanWrite == false
+            ? "已完成只读扫描。当前桌面条件不允许位置写入，请查看提示。"
+            : "扫描完成。下一步查看分类并可按需人工修正。";
         RebuildTemplate();
         RebuildItems();
     });
@@ -301,9 +322,7 @@ public sealed partial class DesktopWorkspace(AppCoordinator coordinator, ISnapsh
         await EnsurePreferencesLoadedAsync();
         DisplayPlan = null;
         _restorePreview = false;
-        var resolved = preferences?.ResolveAssignments(coordinator.Source!) ?? Result<CategoryAssignment[]>.Success([], "");
-        if (preferences is not null && !Report(resolved)) return;
-        if (!Report(await coordinator.ClassifyAsync(resolved.Data ?? [], CurrentOptions))) return;
+        if (!Report(await coordinator.ClassifyPreferencesAsync(preferences))) return;
         RebuildItems();
         Page = WorkspacePage.Classification;
         Message = "分类来源：内置规则" + (preferences is null ? "；人工修正未启用。" : "；人工修正以 Manual 来源覆盖。");
@@ -320,9 +339,7 @@ public sealed partial class DesktopWorkspace(AppCoordinator coordinator, ISnapsh
         if (!Report(saved)) return;
         var invalidated = await coordinator.InvalidateInputsAsync(ZoneInvalidationReason.LayoutChanged);
         if (!Report(invalidated)) return;
-        var resolved = preferences.ResolveAssignments(coordinator.Source!);
-        if (!Report(resolved)) return;
-        if (!Report(await coordinator.ClassifyAsync(resolved.Data!, CurrentOptions))) return;
+        if (!Report(await coordinator.ClassifyPreferencesAsync(preferences))) return;
         DisplayPlan = null;
         RebuildItems();
         Page = WorkspacePage.Classification;
@@ -338,9 +355,7 @@ public sealed partial class DesktopWorkspace(AppCoordinator coordinator, ISnapsh
         var cleared = await preferences.ClearOverrideAsync(key);
         if (!Report(cleared)) return;
         if (!Report(await coordinator.InvalidateInputsAsync(ZoneInvalidationReason.LayoutChanged))) return;
-        var resolved = preferences.ResolveAssignments(coordinator.Source!);
-        if (!Report(resolved)) return;
-        if (!Report(await coordinator.ClassifyAsync(resolved.Data!, CurrentOptions))) return;
+        if (!Report(await coordinator.ClassifyPreferencesAsync(preferences))) return;
         DisplayPlan = null;
         RebuildItems();
         Page = WorkspacePage.Classification;
@@ -370,7 +385,7 @@ public sealed partial class DesktopWorkspace(AppCoordinator coordinator, ISnapsh
         _restorePreview = false;
         if (Snapshot is null) { Fail(ErrorCodes.ScanUnavailable, "请先扫描。", ""); return; }
         await EnsurePreferencesLoadedAsync();
-        if (!(zones?.Available ?? false) && _draft.Mode == LayoutMode.Zones)
+        if (!CanUseZones && _draft.Mode == LayoutMode.Zones)
         { Fail(ErrorCodes.ZonesUnavailable, ZonesInfo, ""); return; }
         var issues = DraftIssues.Where(i => i.IsError).ToArray();
         RebuildTemplate();
@@ -382,9 +397,7 @@ public sealed partial class DesktopWorkspace(AppCoordinator coordinator, ISnapsh
             Changed();
             return;
         }
-        var resolved = preferences?.ResolveAssignments(Snapshot) ?? Result<CategoryAssignment[]>.Success([], "");
-        if (preferences is not null && !Report(resolved)) return;
-        var result = await coordinator.PreviewAsync(_draft.ToTemplate(), resolved.Data ?? [], CurrentOptions);
+        var result = await coordinator.PreviewPreferencesAsync(_draft.ToTemplate(), preferences);
         DisplayPlan = coordinator.LastAttemptedPlan;
         BuildPlanSummary();
         RebuildItems();
@@ -436,11 +449,11 @@ public sealed partial class DesktopWorkspace(AppCoordinator coordinator, ISnapsh
         TraceId = execution.TraceId;
         Message = execution.Status switch
         {
-            ExecutionStatus.Ok => "图标模拟执行成功。请分别查看逐项坐标与视觉状态。",
+            ExecutionStatus.Ok => mock ? "图标模拟执行成功。" : "图标执行成功。请分别查看回读坐标与视觉状态。",
             ExecutionStatus.Partial => "仅部分图标完成。请查看逐项报告，可从历史预览恢复。",
             ExecutionStatus.Failed => "图标执行失败。不会自动重复写入，可查看历史。",
             ExecutionStatus.Blocked => "本次执行被阻断，请重新扫描后预览。",
-            _ => DisabledReason
+            _ => UnknownWriteGuidance
         };
         Page = WorkspacePage.Result;
         // A history read failure must not overwrite a completed execution report.
@@ -453,12 +466,37 @@ public sealed partial class DesktopWorkspace(AppCoordinator coordinator, ISnapsh
         }
     });
 
-    public Task ShowHistoryAsync() => Run("正在读取本会话快照…", async () =>
+    public Task ShowHistoryAsync() => Run("正在读取快照历史…", async () =>
     {
         if (coordinator.Plan is not null && !Report(await coordinator.CancelPreviewAsync())) return;
         DisplayPlan = null;
         _restorePreview = false;
         if (await ReadHistory()) Page = WorkspacePage.History;
+    });
+
+    public Task DeleteSelectedHistoryAsync(Func<HistoryRow, bool> confirm) =>
+        Run("正在核验待删除快照…", async () =>
+        {
+            if (HasUnknownWrite || historyMaintenance is null || SelectedHistory is not { Available: true } selected)
+                return;
+            var record = await store.LoadSnapshotAsync(selected.RecordId);
+            if (!Report(record)) return;
+            if (!confirm(selected)) { Message = "已取消删除快照。"; return; }
+            var deleted = await historyMaintenance.DeleteSnapshotAsync(new SnapshotDeletionRequest(
+                Guid.NewGuid(), selected.RecordId, record.Data!.Checksum, true));
+            if (!Report(deleted)) return;
+            if (await ReadHistory()) Message = "已删除所选快照。";
+        });
+
+    public Task RecoverWriteAsync(bool confirmedTerminated) => Run("正在复核并解除写入锁…", async () =>
+    {
+        var unlocked = await coordinator.RecoverWriteAsync(confirmedTerminated);
+        if (!Report(unlocked)) return;
+        DisplayPlan = null;
+        _restorePreview = false;
+        RebuildItems();
+        Page = WorkspacePage.Scan;
+        Message = unlocked.Message;
     });
 
     public Task PreviewRestoreAsync() => Run("正在核验快照身份并生成恢复预览…", async () =>
@@ -482,14 +520,26 @@ public sealed partial class DesktopWorkspace(AppCoordinator coordinator, ISnapsh
         if (Report(result)) Message = "分区已重新显示（仅视觉，未写入图标坐标）。";
     });
 
-    public Task HideZonesAsync() => Run("正在隐藏模拟分区…", async () =>
+    public Task HideZonesAsync() => Run("正在隐藏分区…", async () =>
     {
         var result = await coordinator.HideZonesAsync();
-        if (Report(result)) Message = "仅隐藏模拟分区，未调用图标位置写入。";
+        if (Report(result)) Message = "分区已隐藏，未调用图标位置写入。";
     });
 
     /// <summary>Input edits (template/category/lock/mode) invalidate the old plan and cached zones.</summary>
     public Task InvalidateInputsAsync() => Run("正在作废旧预览与分区…", async () => await InvalidateInputsCoreAsync());
+
+    public Task InvalidateObservationAsync() => Run("正在清除过期预览…", async () =>
+    {
+        var invalidated = await coordinator.InvalidateObservationAsync();
+        if (!Report(invalidated)) return;
+        DisplayPlan = null;
+        _restorePreview = false;
+        SelectedItem = null;
+        RebuildItems();
+        Page = WorkspacePage.Scan;
+        Message = HasUnknownWrite ? UnknownWriteGuidance : invalidated.Message;
+    });
 
     private async Task<bool> InvalidateInputsCoreAsync()
     {
@@ -597,11 +647,11 @@ public sealed partial class DesktopWorkspace(AppCoordinator coordinator, ISnapsh
             Changed();
             return;
         }
-        if (mode == LayoutMode.Zones && !(zones?.Available ?? false))
+        if (mode == LayoutMode.Zones && !CanUseZones)
         {
             ErrorCode = ErrorCodes.ZonesUnavailable;
-            Message = "Zones 模式不可用：真实分区能力尚未通过 G3 验收。";
-            Recovery = zones?.Detail ?? "保持 Native；待真实能力验收后再启用。";
+            Message = ZonesInfo;
+            Recovery = "当前可选择 Native 模式。";
             Changed();
             return;
         }
@@ -639,6 +689,17 @@ public sealed partial class DesktopWorkspace(AppCoordinator coordinator, ISnapsh
         Changed();
     }
 
+    private void ApplyPreferredTemplate()
+    {
+        var saved = preferences?.Settings ?? AppSettings.Default();
+        var mode = saved.PreferredMode == LayoutMode.Zones && !CanUseZones ? LayoutMode.Native : saved.PreferredMode;
+        if (mode != saved.PreferredMode)
+            _preferenceWarning = string.Join(" ", new[] { _preferenceWarning, ZonesInfo }.Where(text => !string.IsNullOrWhiteSpace(text)));
+        _selectedTemplate = Templates.FirstOrDefault(t => t.Mode == mode && t.TemplateId == saved.PreferredTemplateId)
+            ?? Templates.First(t => t.Mode == mode);
+        _draft = TemplateDraft.FromTemplate(_selectedTemplate);
+    }
+
     private void EdgeTemplates(LayoutTemplate[] stored)
     {
         var merged = new List<LayoutTemplate>(stored.Select(ContractJson.Clone));
@@ -662,7 +723,7 @@ public sealed partial class DesktopWorkspace(AppCoordinator coordinator, ISnapsh
 
         LockRows = Snapshot?.Items.Select(item => new LockRow(item.PersistentKey ?? "",
             item.DisplayName, item.PersistentKey is not null && _draft.IsLocked(item.PersistentKey),
-            item.Movable ? "可模拟移动" : "不可移动")).ToArray() ?? [];
+            item.Movable ? "可移动" : "不可移动")).ToArray() ?? [];
 
         CapacityRows = _draft.CategoryOrder.Select(category =>
         {
@@ -747,7 +808,7 @@ public sealed partial class DesktopWorkspace(AppCoordinator coordinator, ISnapsh
             ErrorCodes.SnapshotSaveFailed => "备份保存或复读未通过，未发起新的坐标写入。可返回历史或重新扫描。",
             ErrorCodes.PlanBlocked => "方案不满足约束，不能确认。查看下方阻断原因，返回模板或重新扫描。",
             ErrorCodes.RestoreIdentityMismatch or ErrorCodes.RestoreConflict => "历史身份或显示环境不兼容，未发起恢复。请重新扫描并创建新布局。",
-            ErrorCodes.ExecutionUnknown => DisabledReason,
+            ErrorCodes.ExecutionUnknown => UnknownWriteGuidance,
             ErrorCodes.StorageCorrupt => "记录或模板不可用。不会用空数据恢复；可返回历史选择其他记录。",
             ErrorCodes.ZonesUnavailable => "仅视觉功能失败，图标执行结果保持不变；可继续使用 Native。",
             ErrorCodes.Cancelled => "写入前操作已取消；需要重新预览和确认。",
@@ -780,7 +841,7 @@ public sealed partial class DesktopWorkspace(AppCoordinator coordinator, ISnapsh
                 assignment?.Source.ToString() ?? "尚未分类", assignment?.Reason ?? "查看分类后显示来源与理由。",
                 Format(item.CurrentCell), target is null ? "—" : Format(target),
                 target is null ? "待预览" : target == item.CurrentCell ? "保留原位" : "拟移动",
-                locked ? "锁定" : !item.Movable ? "不可移动" : "可模拟移动");
+                locked ? "锁定" : !item.Movable ? "不可移动" : "可移动");
         }).ToArray() ?? [];
     }
 

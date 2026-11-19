@@ -232,6 +232,41 @@ public partial class MainWindow
                 var code = await NativeChain.RunAsync(chain, "artifacts/phase-03-a-ui/chain-mock.json", TextWriter.Null);
                 Check(code == 0, "mock P0 chain scan→classify→preview→confirm→restore→refusals passes");
             }
+            Check(!StartupOptions.Parse([]).Mock, "launch without arguments selects production");
+            Check(StartupOptions.Parse(["--mock"]).Mock && StartupOptions.Parse(["--ui-self-test"]).Mock,
+                "development entry points explicitly select synthetic adapters");
+            var leaseName = $"Local\\SmartDesktop.SelfTest.{Guid.NewGuid():N}";
+            using (var first = NativeInstanceLease.TryAcquire(leaseName))
+            {
+                Check(first is not null, "first instance owns the Windows mutex");
+                Check(await Task.Run(() =>
+                {
+                    using var contender = NativeInstanceLease.TryAcquire(leaseName);
+                    return contender is null;
+                }), "concurrent instance cannot acquire the same mutex");
+            }
+            using (var reopened = NativeInstanceLease.TryAcquire(leaseName))
+                Check(reopened is not null, "normal exit allows a new instance to acquire the mutex");
+
+            var releaseWrite = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var windowClosed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var closingSession = new DemoSession();
+            var closingWindow = new MainWindow(closingSession)
+            {
+                WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000, ShowInTaskbar = false
+            };
+            closingWindow.Closed += (_, _) => windowClosed.TrySetResult();
+            closingWindow.Show();
+            closingWindow.Start(() => releaseWrite.Task);
+            closingWindow.Close();
+            try
+            {
+                Check(closingWindow._closing && !closingWindow._released && !windowClosed.Task.IsCompleted,
+                    "close waits while a tracked operation is incomplete");
+            }
+            finally { releaseWrite.TrySetResult(); }
+            await windowClosed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Check(closingWindow._released && closingSession.Shell.WriteCalls == 0, "close releases session without scheduling writes");
             Check(bindingErrors.Messages.Count == 0, "no WPF binding errors");
             File.WriteAllText($"{folder}/report.json", JsonSerializer.Serialize(new
             {

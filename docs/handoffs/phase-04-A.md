@@ -1,0 +1,36 @@
+# 第四阶段 A 角色交接
+
+- 分支 `phase/04-a`，共同基线 `8a8e7d6ed886350b4a269176df3853d61847eeee`。
+- 实施 A-10 #25、A-11 #38、A-12 #39。审查记录与最终提交以 PR 为准，本文不代填 C/B/D 的真人意见。
+
+## A-10 应用生命周期
+
+生产入口使用按 Windows 用户区分、跨交互会话的互斥锁。第二条进程启动路径在构造适配器前拒绝；未知写入仍以 B-07 的持久锁判断。关闭窗口后停止受理新操作，等待已接收的操作返回，再解除订阅和释放 Zones、Shell 资源。等待超时的真实 COM 状态以 B-07 报告为准，关闭或重启不自动执行恢复。
+
+真实 Windows 只读入口测试：外部进程持锁时 SmartDesktop 返回退出码 4；释放后返回 0。外部测试进程持锁直接退出后也能重新启动，零坐标写入，无新增数据目录。离屏 WPF 验证覆盖有进行中任务时关闭等待及资源释放；使用受控任务模拟正在提交。
+
+## A-11 完整应用接线
+
+- 生产组合使用 WindowsShellAdapter、RuleBasedPlanner、JsonStore、LocalDiagnosticLog 和 WindowsZonesOverlay。显式人工确认、备份复读、计划再核验及未知阻断仍由既有模块保障。
+- 已保存规则走 C-05 严格精确名、关键字、扩展名、优先级与持久身份校验。首次扫描读取偏好和模板，支持首选模式、模板、锁定和确认后的分区显隐。
+- 受支持分区环境为单显示器 100% 或 125% 缩放。自动显示遵从设置；也可复核状态后手动显隐，零坐标调用。显示变化会清除旧预览，未知写入需要明确确认前次调用结束并重扫解锁。
+- 用户可核验选中历史记录并明确确认删除；存储层绑定对应 checksum。恢复与删除独立，应用不重命名或移动桌面文件。
+
+自动化覆盖真实规划器、临时目录的真实 JSON 存储、受控桌面及视觉的组合。真实写入/恢复、长期 Zones 原生输入与隔离环境重开待验证，G2-04 继续由 #28 跟踪。A-11 实机与角色审查尚未完成，#38 保持开放。
+
+隔离环境可显式设置 `SMARTDESKTOP_A09_ALLOW_REAL_WRITE=1`，在合成测试桌面调用 `--native-chain <报告路径>` 做整理、恢复及过期计划拒写。负例由执行人手动移动合成图标并复位。报告以真实提交批次数和返回状态核对，跳过的实机步骤不计入通过。
+
+## A-12 生产入口
+
+无参数启动默认 Native；`--mock`、`scripts/start-demo.ps1`、`--smoke`、`--ui-self-test` 使用合成数据。无静默回退，启动只读检查 Windows 11 x64、本机数据目录和扫描，AI 保持关闭。当前主机实测 `--startup-check --settings <未创建的测试目录>` 输出 `mode=Native status=OK canWrite=True dispatchedWriteBatches=0`，未创建该目录；此检查未运行真实移动和实机 Zones。
+
+## 验证命令
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify.ps1 -WpfSmoke
+dotnet run --project src/SmartDesktop.App -c Release --no-build -- --ui-self-test
+```
+
+全仓 372 项测试、9 个 Mock 场景和 WPF 冒烟通过，13 项实机手动用例跳过。离屏 WPF 152 项检查通过，绑定错误 0。另实测冲突参数、普通文件作为数据目录和未授权实机链均明确拒绝。
+
+后续先补隔离 G2/G3、实际整理与恢复、启动和关闭流程联验，再安排专项回归、无 SDK 候选包及 A-14。未开启暂缓任务。

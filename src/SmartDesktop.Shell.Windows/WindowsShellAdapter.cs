@@ -49,6 +49,7 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
     private string? _blockedTraceId;
     private string? _lastWriteCode;
     private string? _scannedPendingTraceId;
+    private long _dispatchedWriteBatches;
 
     public WindowsShellAdapter()
         : this(new ComDesktopProbe(), new ComShellWriter(), null, DefaultScanTimeout, DefaultWriteTimeout,
@@ -102,6 +103,9 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
 
     /// <summary>B-02：检测到显示环境或 Explorer 会话变化时触发，只作废旧版本，不触发写入。仅模块内可见。</summary>
     internal event EventHandler<ShellStateInvalidatedEventArgs>? StateInvalidated;
+
+    /// <summary>Signals that the application should discard its observed layout and preview.</summary>
+    public event EventHandler? ObservationInvalidated;
 
     /// <summary>当前是否存在已失效的桌面版本（需要重新扫描）。仅模块内可见。</summary>
     internal bool IsStateInvalid => _stateInvalid;
@@ -170,6 +174,7 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
         _calibration.Invalidate();
         _stateInvalid = true;
         StateInvalidated?.Invoke(this, new ShellStateInvalidatedEventArgs(0, "显示环境或 Explorer 会话可能已变化"));
+        ObservationInvalidated?.Invoke(this, EventArgs.Empty);
     }
 
     public Task<Result<DesktopSnapshot>> ScanDesktopAsync(CancellationToken cancellationToken = default) =>
@@ -439,7 +444,8 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
         _executedPlans.Add(plan.PlanId);
 
         var attempt = new WriteAttempt(action == ApprovalAction.Restore ? "restore" : "execute",
-            Guid.NewGuid().ToString("N"), DateTimeOffset.UtcNow, source.SnapshotId);
+            Guid.NewGuid().ToString("N"), DateTimeOffset.UtcNow, source.SnapshotId,
+            () => Interlocked.Increment(ref _dispatchedWriteBatches));
         await BeginAttemptAsync(attempt, plan.TargetCells.Length).ConfigureAwait(false);
 
         ShellWriteOutcome outcome;
@@ -539,6 +545,10 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
         }
     }
 
+    /// <summary>Reports whether the last scan or write found a pending operation requiring recovery.</summary>
+    public bool HasPendingWrite => WriteStatus.State == ShellWriteState.Blocked;
+    public long DispatchedWriteBatches => Interlocked.Read(ref _dispatchedWriteBatches);
+
     private static string GuidanceFor(ShellWriteState state) => state switch
     {
         ShellWriteState.Blocked =>
@@ -548,7 +558,7 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
         _ => "空闲，可以开始新的扫描与写入。"
     };
 
-    internal Task<Result<Unit>> TryUnlockAsync(DesktopSnapshot freshSnapshot,
+    public Task<Result<Unit>> TryUnlockAsync(DesktopSnapshot freshSnapshot,
         bool confirmedPreviousCallTerminated, CancellationToken cancellationToken = default)
     {
         return SerializeScan(async () =>

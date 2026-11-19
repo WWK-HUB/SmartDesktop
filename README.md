@@ -3,7 +3,7 @@
 成员与Agent开工先看[各阶段各成员Issue完成安排](docs/phases/MEMBER_ISSUE_SCHEDULE.md)：包含4阶段顺序、每卡GitHub编号/审查人、分支和完成规则。只做已开启阶段本人任务，资料冲突先由组长核对。
 
 Windows 桌面图标整理课程项目。当前开启第四阶段，A 依次完成 A-10～A-12。第三阶段代码已合入；#28 的隔离实机和角色审查仍待补齐。
-只读Shell扫描、生产分类/布局、JSON快照存储、模板编辑、人工分类与Zones原型已合并；真实写入/恢复、长期生命周期与完整应用接线继续按阶段开发。
+生产入口使用只读 Shell 扫描、离线分类与布局、JSON 持久存储、受控写入/恢复及真实 Zones。实机整链仍需隔离环境验收。
 
 按[第四阶段任务单](docs/phases/PHASE_04.md)连续实施，A 交一个阶段 PR。专项测试、打包与交付另行安排。
 
@@ -15,7 +15,7 @@ Windows 桌面图标整理课程项目。当前开启第四阶段，A 依次完�
 A-09 只是基础闭环；全部必需工作汇入 A-14 后，才进入课程交付和演示。
 具体范围与责任见[完整开发计划](docs/PLAN.md)和[需求覆盖表](docs/tasks/COVERAGE.md)。
 
-## 快速启动
+## 启动与开发自检
 
 在 Windows 11 x64 安装 Git 和 `global.json` 指定的 .NET SDK，然后在仓库根目录运行：
 
@@ -24,9 +24,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\doctor.ps1 -Member
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start-demo.ps1
 ```
 
-将 `A` 换成自己的角色。`-ExecutionPolicy Bypass` 仅作用于这个 PowerShell 进程，不修改系统永久策略。
-程序中的扫描、整理、恢复和分区状态都是 Mock；快照仅存在内存。退出后不保留。
-这里的 UI 是可运行的集成脚手架，正式七页面、人工分类等任务仍由 A 实现。
+将 `A` 换成自己的角色。上面的演示脚本显式传入 `--mock`，只使用合成数据；快照仅在本次演示会话内。
+正常启动 SmartDesktop.App 不需要开关，默认使用 Native。启动只读探测；整理和恢复需要逐次确认。本机数据默认保存在 `%LOCALAPPDATA%\SmartDesktop`，不支持的显示环境会提示原因。分区支持单显示器 100%/125% 缩放。
+`--startup-check` 可只读检查启动，输出能力与写入调用计数，不输出桌面文件名或路径。
 
 ## 常用入口
 
@@ -50,9 +50,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start-demo.ps1
 
 - `src/SmartDesktop.Contracts`：共同 DTO、接口、枚举、JSON、摘要和校验。
 - `src/SmartDesktop.App`、`Application`：A 的 WPF 和编排边界。
-- `src/SmartDesktop.Shell.Windows`：B 的真实适配器入口，当前明确拒绝操作。
-- `src/SmartDesktop.Planning`：C 的生产分类/布局入口，当前返回未实现。
-- `src/SmartDesktop.Storage`、`Zones`：D 的生产入口，当前未实现。
+- `src/SmartDesktop.Shell.Windows`：B 的只读扫描、受控写入、恢复与调用追踪。
+- `src/SmartDesktop.Planning`：C 的离线分类和确定性布局。
+- `src/SmartDesktop.Storage`、`Zones`：D 的持久存储与分区视觉适配器。
 - `src/SmartDesktop.Mocks`：内存桌面、存储、固定夹具和视觉状态。
 - `tests`：公共边界、Mock 流程测试及明确跳过的实机关卡。
 - `tools/SmartDesktop.DevHarness`：无需 UI 的九场景演示验证。

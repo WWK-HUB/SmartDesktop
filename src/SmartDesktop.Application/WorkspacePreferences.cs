@@ -11,6 +11,8 @@ public sealed record ZonesAvailability(bool Available, bool MockVisualization, s
 
     /// <summary>Real adapters merged but G3 not passed: the Zones entry stays disabled with a reason.</summary>
     public static ZonesAvailability RealUnavailable(string detail) => new(false, false, detail);
+    public static ZonesAvailability RealOverlay() => new(true, false,
+        "真实分区支持单显示器的 100% 或 125% 缩放。只有核验成功的布局才可显示。");
 
     public string ModeLabel => Available ? $"Zones（{(MockVisualization ? "Mock 模拟" : "真实")}）" : "Zones（不可用）";
 }
@@ -31,6 +33,7 @@ public sealed class WorkspacePreferences(IUserRuleStore rules, ISettingsStore se
     public UserRuleSet Rules { get; private set; } = new(ExtensionVersion.Schema, []);
     public ManualOverrideSet Overrides { get; private set; } = new(ExtensionVersion.Schema, []);
     public OverrideRejection[] LastRejected { get; private set; } = [];
+    internal void SetRejected(OverrideRejection[] rejected) => LastRejected = rejected;
     public string? LoadWarning { get; private set; }
 
     /// <summary>True once a real (non-mock) preferences store answered a save in this session.</summary>
@@ -41,15 +44,27 @@ public sealed class WorkspacePreferences(IUserRuleStore rules, ISettingsStore se
         LoadWarning = null;
         var loaded = await settings.LoadSettingsAsync(cancellationToken);
         if (loaded.Ok && loaded.Data is not null) { Settings = loaded.Data.Settings; PendingSettings = Settings; }
-        else LoadWarning = $"设置读取失败（{loaded.Code}），本次使用安全默认值且不覆盖原数据。";
+        else
+        {
+            PendingSettings = Settings = AppSettings.Default();
+            LoadWarning = $"设置读取失败（{loaded.Code}），本次使用安全默认值且不覆盖原数据。";
+        }
 
         var loadedRules = await rules.LoadRulesAsync(cancellationToken);
         if (loadedRules.Ok && loadedRules.Data is not null) Rules = loadedRules.Data;
-        else LoadWarning = $"{LoadWarning} 分类规则读取失败（{loadedRules.Code}），本次从空规则集开始且不覆盖原数据。".Trim();
+        else
+        {
+            Rules = new(ExtensionVersion.Schema, []);
+            LoadWarning = $"{LoadWarning} 分类规则读取失败（{loadedRules.Code}），本次从空规则集开始且不覆盖原数据。".Trim();
+        }
 
         var overrides = await rules.LoadOverridesAsync(cancellationToken);
         if (overrides.Ok && overrides.Data is not null) Overrides = overrides.Data;
-        else LoadWarning = $"{LoadWarning} 人工分类读取失败（{overrides.Code}），本次从空集合开始且不覆盖原数据。".Trim();
+        else
+        {
+            Overrides = new(ExtensionVersion.Schema, []);
+            LoadWarning = $"{LoadWarning} 人工分类读取失败（{overrides.Code}），本次从空集合开始且不覆盖原数据。".Trim();
+        }
         return Result<Unit>.Success(new Unit(), LoadWarning ?? "偏好、规则与人工分类已读取。");
     }
 

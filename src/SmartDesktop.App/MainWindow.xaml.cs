@@ -18,6 +18,11 @@ public partial class MainWindow : Window
     private readonly bool _smoke;
     private readonly bool _uiSelfTest;
     private Task _pendingOperation = Task.CompletedTask;
+    private Task _startupOperation = Task.CompletedTask;
+    private bool _closing;
+    private bool _released;
+    private int _exitCode;
+    private bool _observationInvalidationQueued;
     private DesktopWorkspace Workspace => _session.Workspace;
     private bool _testApproval = true;
 
@@ -30,6 +35,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         DataContext = Workspace;
         Workspace.PropertyChanged += WorkspaceChanged;
+        if (_session is NativeSession native) native.ObservationInvalidated += ObservationInvalidated;
         if (smoke || uiSelfTest) { WindowStartupLocation = WindowStartupLocation.Manual; Left = -20000; Top = -20000; ShowInTaskbar = false; }
         // Fault injection exists only for the Mock composition and is never a product surface.
         DevPanel.Visibility = _mock is null ? Visibility.Collapsed : Visibility.Visible;
@@ -37,18 +43,24 @@ public partial class MainWindow : Window
         AvailabilityText.Text = _session.AvailabilityNote;
         InitializeAdapterChrome();
         Loaded += OnLoaded;
-        Closed += async (_, _) =>
-        {
-            Workspace.PropertyChanged -= WorkspaceChanged;
-            await _session.DisposeAsync();
-        };
         UpdateChrome();
     }
 
-    private async void OnLoaded(object sender, RoutedEventArgs e)
+    private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        Loaded -= OnLoaded;
         ScanButton.Focus();
-        if (!_smoke && !_uiSelfTest) return;
+        if (_smoke || _uiSelfTest || _session.Mode == AdapterMode.Native)
+            _startupOperation = InitializeAsync();
+    }
+
+    private async Task InitializeAsync()
+    {
+        if (!_smoke && !_uiSelfTest)
+        {
+            await Workspace.ScanAsync();
+            return;
+        }
         try
         {
             if (_uiSelfTest) await RunUiSelfTest();
@@ -60,15 +72,53 @@ public partial class MainWindow : Window
                 await Workspace.PreviewAsync();
                 await Capture("artifacts/wpf-smoke.png");
             }
-            System.Windows.Application.Current.Shutdown(0);
         }
         catch (Exception ex)
         {
             Directory.CreateDirectory("artifacts");
             File.WriteAllText("artifacts/wpf-smoke-error.txt", ex.ToString());
-            System.Windows.Application.Current.Shutdown(1);
+            _exitCode = 1;
         }
+        _ = Dispatcher.BeginInvoke(Close);
     }
+
+    protected override async void OnClosing(CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (_released || e.Cancel) return;
+        e.Cancel = true;
+        if (_closing) return;
+        _closing = true;
+        IsEnabled = false;
+        Title = "SmartDesktop · 正在等待当前操作并释放资源";
+        try { await Task.WhenAll(_startupOperation, _pendingOperation); }
+        catch (Exception ex) { Console.Error.WriteLine(ex.GetType().Name); _exitCode = 1; }
+        Workspace.PropertyChanged -= WorkspaceChanged;
+        if (_session is NativeSession native) native.ObservationInvalidated -= ObservationInvalidated;
+        try { await _session.DisposeAsync(); }
+        catch (Exception ex) { Console.Error.WriteLine(ex.GetType().Name); _exitCode = 1; }
+        _released = true;
+        _ = Dispatcher.BeginInvoke(() =>
+        {
+            var app = System.Windows.Application.Current;
+            if (ReferenceEquals(app.MainWindow, this)) app.Shutdown(_exitCode);
+            else Close();
+        });
+    }
+
+    private void ObservationInvalidated(object? sender, EventArgs e) =>
+        _ = Dispatcher.InvokeAsync(async () =>
+        {
+            if (_closing || _observationInvalidationQueued) return;
+            _observationInvalidationQueued = true;
+            try
+            {
+                while (!_closing && !_pendingOperation.IsCompleted) await _pendingOperation;
+                if (!_closing) Start(Workspace.InvalidateObservationAsync);
+            }
+            catch (Exception problem) { Console.Error.WriteLine(problem.GetType().Name); }
+            finally { _observationInvalidationQueued = false; }
+        });
 
     private void Scan_Click(object sender, RoutedEventArgs e) => Start(Workspace.ScanAsync);
     private void Home_Click(object sender, RoutedEventArgs e) => Start(Workspace.ShowHomeAsync);
@@ -77,6 +127,19 @@ public partial class MainWindow : Window
     private void Cancel_Click(object sender, RoutedEventArgs e) => Start(Workspace.CancelAsync);
     private void History_Click(object sender, RoutedEventArgs e) => Start(Workspace.ShowHistoryAsync);
     private void Restore_Click(object sender, RoutedEventArgs e) => Start(Workspace.PreviewRestoreAsync);
+    private void DeleteHistory_Click(object sender, RoutedEventArgs e) =>
+        Start(() => Workspace.DeleteSelectedHistoryAsync(selected =>
+            MessageBox.Show(this, $"删除 {selected.SavedAt} 的{selected.Kind}？删除后不能用此记录恢复布局。",
+                "确认删除快照", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes));
+
+    private void RecoverWrite_Click(object sender, RoutedEventArgs e)
+    {
+        if (!Workspace.CanRecoverWrite) return;
+        var confirmed = MessageBox.Show(this,
+            "请先确认前一次 Explorer 写入调用已经结束。仅重开 SmartDesktop 不足以确认。若无法确认，请选择否。\n\n确认后会只读重扫并解除写入锁。",
+            "确认前次调用已结束", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+        if (confirmed) Start(() => Workspace.RecoverWriteAsync(true));
+    }
     private void Result_Click(object sender, RoutedEventArgs e) => Start(Workspace.ShowResultAsync);
     private void Hide_Click(object sender, RoutedEventArgs e) => Start(Workspace.HideZonesAsync);
     private void ShowZones_Click(object sender, RoutedEventArgs e) => Start(Workspace.ShowZonesAsync);
@@ -151,7 +214,7 @@ public partial class MainWindow : Window
     /// <summary>Double clicks and keyboard repeats collapse into the same busy guard: no re-entry.</summary>
     private void Start(Func<Task> action)
     {
-        if (Workspace.IsBusy) return;
+        if (_closing || Workspace.IsBusy || !_pendingOperation.IsCompleted) return;
         _pendingOperation = Perform(action);
     }
 

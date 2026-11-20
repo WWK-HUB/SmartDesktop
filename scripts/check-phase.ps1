@@ -95,5 +95,8 @@ $runs=@(Read-GitHub @('run','list','--repo',$Repository,'--branch','main','--lim
 $successful=@($runs|Where-Object {$_.headSha -eq $main.sha -and $_.workflowName -eq 'Baseline CI' -and $_.status -eq 'completed' -and $_.conclusion -eq 'success'})
 if($successful.Count -eq 0){$problems+='Latest merged main has no successful Baseline CI.'}
 if($problems.Count){$problems|ForEach-Object {Write-Host "WAIT: $_"};throw 'Phase gate not passed. Do not advance currentPhase.'}
-$modeNote=if($null -ne $maintainerRecord){' Single-maintainer mode: unavailable peer review and the listed task-link deviations are disclosed in the ledger, not waived silently; no self-review was signed.'}else{''}
-Write-Host "PASS: phase $Phase role PRs reviewed/merged, task links closed and merged main CI green. Review basis may be explicit delegation, never a substitute for real Windows gates. Leader must still verify actual evidence before advancing the plan.$modeNote"
+if($null -ne $maintainerRecord){
+    Write-Host "PASS: phase $Phase GitHub gates in single-maintainer mode. Role PRs merged, task links resolved, issues closed and latest main CI green. Review and task-link deviations are listed above. Windows gate evidence requires a separate check."
+}else{
+    Write-Host "PASS: phase $Phase role PRs reviewed/merged, task links closed and merged main CI green. Review basis may be explicit delegation, never a substitute for real Windows gates. Leader must still verify actual evidence before advancing the plan."
+}

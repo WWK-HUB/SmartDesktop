@@ -18,6 +18,7 @@ public partial class MainWindow
     private void InitializeAdapterChrome()
     {
         AdapterBadge.Text = _mock is null ? "Native · 真实适配器" : "Mock · 合成数据";
+        ScanButton.Content = _session.Mode == AdapterMode.Native ? "扫描 Windows 桌面(_S)" : "扫描演示桌面(_S)";
         FooterNote.Text = _mock is null
             ? "真实适配器：写入必须逐次确认 · 快照保存在本机数据目录"
             : "未读取或修改真实桌面 · 快照仅在内存";

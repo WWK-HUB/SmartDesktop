@@ -15,7 +15,7 @@
 2. 读根/模块AGENTS、CONTRACTS、自己的docs/members说明与对应Issue；运行doctor -Member 本角色 -Verify并记录真实结果。
 3. 组长通知开工后，更新main，用start-phase.ps1（只填角色/阶段）开本人阶段分支并回复“分支已建好”；全员建好前不合并PR。
 4. 在该分支连续完成本阶段所有卡，跑verify，写个人handoff，提交一个阶段PR。
-5. A↔C、B↔D审查，公共契约另需B/C/D确认。全部审查合并、main CI成功后才统一进入下一阶段。
+5. A↔C、B↔D审查，公共契约另需B/C/D确认。全部审查合并、main CI成功后才统一进入下一阶段。成员因不可抗力退出后按[单维护者推进模式](GITHUB_WORKFLOW.md)（ADR-0004）处理：审查条件改记为已披露偏差，不代签。
 
 同一人下一张卡不用等上一张先合并。只做当前第4阶段；采用已合并A-03公共契约，不复制DTO。姓名/账号表暂空不影响既有角色分工，真人验机仍须本人完成。
 完整顺序见[阶段清单](phases/README.md)，Git操作见[简明协作说明](GITHUB_WORKFLOW.md)。正常启动使用 Native，开发演示显式使用 Mock。完整产品要通过 A-14 后再交付演示。

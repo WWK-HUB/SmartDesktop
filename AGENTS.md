@@ -21,5 +21,6 @@ docs/decisions/ADR-0001-contract-details.md 补齐代码层细节。
 - 工作清单以完整 P0+P1 工具为目标，按 docs/PLAN.md 与 task-cards.json 执行。A-09 仅为中间闭环；完成全功能、质量和候选包并通过 A-14 后，再做 REL 交付/演示。P2 AI 有独立任务，不阻塞必需产品。
 - 提交前执行 scripts/verify.ps1；只有需要手动 Windows 环境的关卡可以明确 Skip，不能写空测试冒充通过。
 - 不伪造问卷、实机验收、成员签到、审查意见或课程要求。姓名/日期未知时保留待填写。
+- 单维护者推进模式（2026-11-20 起，见 ADR-0004 与 docs/GITHUB_WORKFLOW.md）：成员因不可抗力退出后，组长可显式传入 `-MaintainerModeRecord docs/deviations/phase-NN-maintainer-<日期>.json` 推进门禁。该模式**只**把「谁审查」与「谁写 Closes 行」改记为已披露偏差，`check-phase` 打印 `DEVIATION:` 而不是通过审查；不得生成任何 APPROVED、委托审查记录或真人签名。其余关卡（PR 已合并、CI 全绿、main 最新提交 CI 成功、Issue 已关闭、共同 Phase-Base、无未解决变更请求、G1/G2/G3 与 A-14 验收）一条都不放宽。
 - 不在仓库保存令牌、真实桌面数据、个人截图；记录放 artifacts/，提交前脱敏。
 - 需要依赖或接口改变时先解释原因；不添加本任务以外的框架或产品功能。

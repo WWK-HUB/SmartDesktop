@@ -62,7 +62,10 @@ public partial class App : System.Windows.Application
                     code = await NativeChain.RunAsync(session, report, Console.Out, options.Mock ? null : () =>
                         MessageBox.Show("请在隔离桌面上手动拖动一个合成测试图标到空格，再确认已完成。测试结束后请把该图标拖回原位。",
                             "隔离实机 · 验证过期预览", MessageBoxButton.OKCancel,
-                            MessageBoxImage.Information, MessageBoxResult.Cancel) == MessageBoxResult.OK);
+                            MessageBoxImage.Information, MessageBoxResult.Cancel) == MessageBoxResult.OK,
+                        options.Mock ? null : message => MessageBox.Show(message, "隔离实机 · 确认本次写入",
+                            MessageBoxButton.OKCancel, MessageBoxImage.Warning,
+                            MessageBoxResult.Cancel) == MessageBoxResult.OK);
                 session = null;
                 Shutdown(code);
                 return;

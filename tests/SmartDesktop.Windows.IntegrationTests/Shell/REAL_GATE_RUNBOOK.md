@@ -14,3 +14,21 @@
 8. 任一失败保留PR打开，修复后复测；全部真实完成后更新handoff/PR，再进行合并和第二阶段核对。
 
 G2/G3保留本分工外的Skip。合成探针测试与DevHarness不能替代以上记录。
+
+## B-07 / #28：G2-04 定时返回未知并恢复
+
+在可回退的 Windows 11 x64 隔离桌面执行。先记录提交、Windows build、分辨率、DPI 与显示器数，并保存桌面初始状态。关闭已运行的 SmartDesktop。只准备无个人数据的图标，并创建一枚名称以 `SD-G2-04-` 开头的测试快捷方式。写入目标按完整显示名唯一匹配。
+
+```powershell
+$env:SMARTDESKTOP_WINDOWS_GATE = '1'
+$env:SMARTDESKTOP_G2_ALLOW_REAL_WRITE = '1'
+$env:SMARTDESKTOP_G2_TEST_ICON = 'SD-G2-04-Example'
+try {
+    dotnet test tests/SmartDesktop.Windows.IntegrationTests -c Release --filter 'FullyQualifiedName~G2_04_dispatched_write_timeout' --logger trx --results-directory artifacts/g2-04
+    if ($LASTEXITCODE -ne 0) { throw 'G2-04 failed; preserve evidence and use the isolation rollback.' }
+} finally {
+    Remove-Item Env:SMARTDESKTOP_WINDOWS_GATE, Env:SMARTDESKTOP_G2_ALLOW_REAL_WRITE, Env:SMARTDESKTOP_G2_TEST_ICON -ErrorAction SilentlyContinue
+}
+```
+
+关卡将一枚真实测试图标移至空格，使用真实 COM 写入和回读，以测试适配层延迟结果返回，复现调用方超时。应出现 `Unknown`，后续写入拒绝且批次数保持 1；STA 返回后重扫仍锁定，重建适配器沿用原 traceId，明确确认并重扫解锁后才能恢复。恢复后要求初始指纹一致。该关卡不制造 Explorer 自身挂起，也不代替实际 Explorer 停滞、进程重开或显示变化证据；这些场景分别记录。失败时先保留 TRX 和现场，使用隔离回退手段复原，避免在状态未知时重复写入。

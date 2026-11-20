@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using SmartDesktop.Application;
@@ -7,8 +6,7 @@ using SmartDesktop.Contracts;
 namespace SmartDesktop.App;
 
 /// <summary>
-/// A-09: headless proof of the P0 chain — scan → classify → preview → confirm → restore — plus the
-/// three zero-write refusals (no confirmation, failed save, stale plan). It runs through the same
+/// Exercises scan, classify, arrange, restore and the cancelled/stale preview checks through the same
 /// DesktopWorkspace/AppCoordinator surfaces the UI uses, so the recorded numbers are product numbers.
 /// Real writes stay gated behind SMARTDESKTOP_A09_ALLOW_REAL_WRITE=1 in an isolated session.
 /// </summary>
@@ -17,19 +15,17 @@ public static class NativeChain
     public const string RealWriteGate = "SMARTDESKTOP_A09_ALLOW_REAL_WRITE";
 
     public static async Task<int> RunAsync(IAppSession session, string reportPath, TextWriter log,
-        Func<bool>? confirmManualDesktopChange = null)
+        Func<bool>? confirmManualDesktopChange = null, Func<string, bool>? confirmWrite = null)
     {
-        if (session.Mode == AdapterMode.Native && Environment.GetEnvironmentVariable(RealWriteGate) != "1") return 3;
+        var real = session.Mode == AdapterMode.Native;
+        if (real && (Environment.GetEnvironmentVariable(RealWriteGate) != "1" || confirmWrite is null)) return 3;
         var steps = new List<ChainStep>();
         var report = new ChainReport
         {
             StartedAt = DateTimeOffset.Now,
             Mode = session.Mode.ToString(),
-            AdapterSummary = session.AdapterSummary,
-            Machine = Environment.MachineName,
+            AdapterSummary = real ? "Windows Shell / JSON / real Zones" : session.AdapterSummary,
             Os = Environment.OSVersion.VersionString,
-            ProcessId = Environment.ProcessId,
-            Gate = Environment.GetEnvironmentVariable(RealWriteGate) ?? ""
         };
         var ws = session.Workspace;
         var coordinator = session.Coordinator;
@@ -43,17 +39,20 @@ public static class NativeChain
             }
             catch (Exception ex)
             {
-                steps.Add(new ChainStep(name, false, "EXCEPTION", $"{ex.GetType().Name}: {ex.Message}", before, Writes(session)));
+                steps.Add(new ChainStep(name, false, "EXCEPTION", ex.GetType().Name, before, Writes(session)));
                 return false;
             }
             var code = ws.ErrorCode;
             var ok = string.IsNullOrEmpty(code) && ws.Page != WorkspacePage.Error && (passed?.Invoke() ?? true);
-            steps.Add(new ChainStep(name, ok, code, detail?.Invoke() ?? ws.Message, before, Writes(session)));
+            steps.Add(new ChainStep(name, ok, code, detail?.Invoke() ?? (real ? "" : ws.Message), before, Writes(session)));
             log.WriteLine($"{name}: {(ok ? "ok" : "FAIL " + code)}");
             return ok;
         }
 
         var ok = await StepAsync("scan", ws.ScanAsync);
+        var originalFingerprint = ws.Snapshot?.Fingerprint;
+        if (ws.Snapshot?.Grid.Display is { } display)
+            report.Display = new(display.WidthPixels, display.HeightPixels, display.DpiX, display.DpiY, display.MonitorCount);
         if (ok) ok = await StepAsync("classify", ws.ShowClassificationAsync);
         if (ok) ok = await StepAsync("templates", ws.ShowTemplatesAsync);
         if (ok && ws.Templates.Length == 0)
@@ -82,8 +81,7 @@ public static class NativeChain
 
         if (ok)
         {
-            ok = await StepAsync("confirm-arrange", () => ws.ConfirmAsync(true), () => ws.ExecutionSummary,
-                () => coordinator.LastExecution?.Status == ExecutionStatus.Ok);
+            ok = await ConfirmAndVerifyAsync("confirm-arrange");
             report.Arrange = Report(session);
         }
 
@@ -100,8 +98,7 @@ public static class NativeChain
             {
                 ws.SelectedHistory = target;
                 ok = await StepAsync("restore-preview", ws.PreviewRestoreAsync, () => ws.PlanSummary);
-                if (ok) ok = await StepAsync("confirm-restore", () => ws.ConfirmAsync(true), () => ws.ExecutionSummary,
-                    () => coordinator.LastExecution?.Status == ExecutionStatus.Ok);
+                if (ok) ok = await ConfirmAndVerifyAsync("confirm-restore");
                 report.Restore = Report(session);
             }
         }
@@ -109,22 +106,30 @@ public static class NativeChain
         // Refusal 2: a stale plan is rejected after the desktop changes underneath it.
         if (ok)
         {
-            await ws.ScanAsync();
-            await ws.SelectTemplateAsync(template ?? ws.SelectedTemplate);
-            if (await StepAsync("preview-before-stale", ws.PreviewAsync))
+            ok = await StepAsync("verify-restored-layout", ws.ScanAsync,
+                passed: () => ws.Snapshot?.Fingerprint == originalFingerprint);
+            if (ok) await ws.SelectTemplateAsync(template ?? ws.SelectedTemplate);
+            if (ok) ok = await StepAsync("preview-before-stale", ws.PreviewAsync);
+            if (ok)
             {
                 var before = Writes(session);
+                var previewFingerprint = ws.Snapshot?.Fingerprint;
                 var change = session.EnvironmentChange;
                 var changed = change is not null || confirmManualDesktopChange?.Invoke() == true;
                 change?.Invoke();
                 var stale = new ChainStep("refuse-stale-plan", false, "NOT_RUN", "未观察到测试环境变化，无法验证过期拒绝。", before, Writes(session));
                 if (changed)
                 {
-                    await ws.ConfirmAsync(true);
-                    var writes = Writes(session);
-                    var refused = before >= 0 && writes == before && ws.ErrorCode == ErrorCodes.PlanStale;
-                    stale = new ChainStep("refuse-stale-plan", refused, ws.ErrorCode,
-                        $"环境变化后确认：{ws.ErrorCode ?? "（无错误码）"}，写入批次 {before}→{writes}。", before, writes);
+                    var observed = await session.Shell.ScanDesktopAsync();
+                    if (observed.Ok && observed.Data is { } fresh && fresh.Fingerprint != previewFingerprint)
+                    {
+                        var approved = !real || confirmWrite!(ws.ConfirmationText);
+                        await ws.ConfirmAsync(approved);
+                        var writes = Writes(session);
+                        var refused = before >= 0 && writes == before && ws.ErrorCode == ErrorCodes.PlanStale;
+                        stale = new ChainStep("refuse-stale-plan", refused, ws.ErrorCode,
+                            $"环境变化后确认：{ws.ErrorCode}，写入批次 {before}→{writes}。", before, writes);
+                    }
                 }
                 steps.Add(stale);
                 ok = stale.Ok;
@@ -141,6 +146,27 @@ public static class NativeChain
         await File.WriteAllTextAsync(full, json);
         log.WriteLine($"{report.Conclusion}: {steps.Count(s => s.Ok)}/{steps.Count} steps, {Writes(session)} writes, report {full}");
         return report.Passed ? 0 : 1;
+
+        async Task<bool> ConfirmAndVerifyAsync(string name)
+        {
+            var before = Writes(session);
+            if (!ws.CanConfirm || ws.DisplayPlan is not { } plan || ws.Snapshot is not { } source ||
+                !plan.TargetCells.Any(target => source.Items.Any(item =>
+                    item.ItemId == target.ItemId && item.CurrentCell != target.Cell)))
+            {
+                steps.Add(new ChainStep(name, false, "NO_MOVE", "需准备至少一个与当前布局不同的目标格点。", before, before));
+                return false;
+            }
+            if (real && !confirmWrite!(ws.ConfirmationText))
+            {
+                steps.Add(new ChainStep(name, false, ErrorCodes.Cancelled, "测试者未确认，未派发写入。", before, before));
+                return false;
+            }
+            return await StepAsync(name, () => ws.ConfirmAsync(true), () => ws.ExecutionSummary, () =>
+                Writes(session) > before && coordinator.LastExecution is { Status: ExecutionStatus.Ok } execution &&
+                execution.ItemResults.Length > 0 &&
+                execution.ItemResults.All(item => item.Status == ExecutionStatus.Ok && item.ActualCell == item.TargetCell));
+        }
     }
 
     private static long Writes(IAppSession session) => session switch
@@ -156,11 +182,13 @@ public static class NativeChain
             status = execution.Status.ToString(),
             items = execution.ItemResults.Length,
             ok = execution.ItemResults.Count(i => i.Status == ExecutionStatus.Ok),
-            failures = execution.ItemResults.Where(i => i.Status != ExecutionStatus.Ok).Select(i => new { id = i.ItemId, status = i.Status.ToString(), error = i.ErrorCode }).ToArray()
+            traceId = execution.TraceId,
+            failures = execution.ItemResults.Where(i => i.Status != ExecutionStatus.Ok).Select(i => new { status = i.Status.ToString(), error = i.ErrorCode }).ToArray()
         }
         : null;
 
     public sealed record ChainStep(string Name, bool Ok, string? Code, string Detail, long WritesBefore, long WritesAfter);
+    public sealed record ChainDisplay(int Width, int Height, int DpiX, int DpiY, int Monitors);
 
     public sealed class ChainReport
     {
@@ -168,10 +196,8 @@ public static class NativeChain
         public DateTimeOffset FinishedAt { get; set; }
         public string Mode { get; set; } = "";
         public string AdapterSummary { get; set; } = "";
-        public string Machine { get; set; } = "";
         public string Os { get; set; } = "";
-        public int ProcessId { get; set; }
-        public string Gate { get; set; } = "";
+        public ChainDisplay? Display { get; set; }
         public ChainStep[] Steps { get; set; } = [];
         public object? Arrange { get; set; }
         public object? Restore { get; set; }

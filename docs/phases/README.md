@@ -2,7 +2,7 @@
 
 成员与Agent开工先看[各阶段各成员Issue完成安排](MEMBER_ISSUE_SCHEDULE.md)：包含4阶段顺序、每卡GitHub编号/审查人、分支和完成规则。只做已开启阶段本人任务，资料冲突先由组长核对。
 
-当前只安排4个阶段、33张功能开发/集成Issue；当前开启第4阶段。专项测试、打包、验收、展示交付和可选AI暂缓，详见[暂缓清单](../tasks/DEFERRED.md)。每项开发的必要自检、PR审查和G1/G2/G3仍须真实完成，不能用Mock成功替代真实能力。
+当前只安排4个阶段、33张功能开发/集成Issue；4个阶段均已合入 main 并记录开发基线（2026-11-20），`currentPhase` 保持 4，不再开启新阶段。专项测试、打包、验收、展示交付和可选AI暂缓，详见[暂缓清单](../tasks/DEFERRED.md)。每项开发的必要自检、PR审查和G1/G2/G3仍须真实完成，不能用Mock成功替代真实能力。
 
 通知和每阶段审查步骤见[组长开发流程](../team/LEADER_WORKFLOW.md)，起步见[第四阶段任务单](PHASE_04.md)。个人编号按实施顺序递增，GitHub数字和URL保持不变。
 
@@ -16,6 +16,6 @@
 
 每阶段组长通知后，各人更新main并用start-phase.ps1建分支；脚本自动记基线、生成PR说明。全体开发成员确认分支已建好后才开始合并PR。跨角色依赖必须在前阶段合并；本人同阶段依赖按顺序连续完成，一个角色阶段分支对应一个PR。A-03向后兼容新增，其他角色第1阶段用旧接口，第2阶段才用新接口。全部角色审查合并、最终main CI通过后才统一换阶段。
 
-`phase-plan.json`只包含当前4个阶段。`validate-phase-plan.ps1`检查33张卡的完整性、个人连续编号、跨角色依赖隔阶段、同角色顺序、最早可执行阶段，以及首阶段目录不重叠。`check-phase.ps1 -CheckRemote`检查真实PR/审查/CI记录，不能代签实机证据。
+`phase-plan.json`只包含当前4个阶段。`validate-phase-plan.ps1`检查33张卡的完整性、个人连续编号、跨角色依赖隔阶段、同角色顺序、最早可执行阶段，以及首阶段目录不重叠。`check-phase.ps1 -CheckRemote`检查真实PR/审查/CI记录，不能代签实机证据。成员退出后可用 `-MaintainerModeRecord docs/deviations/phase-NN-maintainer-<日期>.json` 把不可达的审查条件登记为已披露偏差，`check-phase` 输出 `DEVIATION:` 而非通过审查（见 ADR-0004）。
 
 暂缓卡phase=-1，无可开始阶段，不自动跟在第4阶段后。TEAM通用准备不计入开发卡。完整产品需求保留在task-cards.json，另用validate-backlog检查覆盖完整性。

@@ -54,3 +54,11 @@ dotnet run --project src/SmartDesktop.App -c Release --no-build -- --ui-self-tes
 全仓 372 项测试、9 个 Mock 场景和 WPF 冒烟通过，13 项实机手动用例跳过。离屏 WPF 152 项检查通过，绑定错误 0。另实测冲突参数、普通文件作为数据目录和未授权实机链均明确拒绝。
 
 后续先补隔离 G2/G3、实际整理与恢复、启动和关闭流程联验，再安排专项回归、无 SDK 候选包及 A-14。未开启暂缓任务。
+
+## 阶段收尾记录（2026-11-20）
+
+PR#84 合入 A-10/A-11/A-12 的实现，PR#85 补齐 G2-04 复跑入口与 Native 联测取证，PR#86 引入单维护者推进模式；main 上 Baseline CI 全绿，`check-phase.ps1 -Phase 4 -CheckRemote -MaintainerModeRecord docs/deviations/phase-04-maintainer-20261120.json` 通过（输出两条 `DEVIATION:`，不是审查通过）。
+
+隔离环境的实机证据见 [第四阶段隔离实测记录](../testing/phase-04-a-isolated-20261120.md)。A-11 的「真实他人审查」与「四人联调」两条条件由组长授权登记为永久未满足，`#38` 按 `not planned` 关闭，成员恢复后须按 ADR-0004 决定 7 复核。#28（B-07）继续开放：代码已合入、G2-04 已在隔离环境补测，但隔离重启复验与角色 D 审查未完成。
+
+本轮开发流程到此结束；专项测试、候选包、A-14 验收与交付仍按 `docs/tasks/DEFERRED.md` 另行安排，不能据此宣称产品可交付。

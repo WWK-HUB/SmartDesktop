@@ -53,6 +53,7 @@ public partial class MainWindow
         try
         {
             Check(!ConfirmButton.IsEnabled && !ClassifyButton.IsEnabled, "initial controls disabled without scan");
+            Check(Equals(ScanButton.Content, "扫描演示桌面(_S)"), "Mock scan action identifies the demo desktop");
             await Capture($"{folder}/01-home.png");
             await Click(ScanButton);
             Check(Workspace.Items.Length == 8, "scan renders eight synthetic icons");

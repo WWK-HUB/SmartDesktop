@@ -87,7 +87,7 @@
                             <TextBlock Text="扫描位置后可查看分类和锁定项。比较方案并确认后才会整理。" Style="{StaticResource Body}"/>
                             <TextBlock Text="{Binding ScanSummary}" Margin="0,22,0,14" FontWeight="SemiBold"/>
                             <WrapPanel>
-                                <Button x:Name="ScanButton" Content="扫描演示桌面(_S)" Style="{StaticResource Primary}" Click="Scan_Click" IsEnabled="{Binding CanScan}" ToolTip="{Binding DisabledReason}"/>
+                                <Button x:Name="ScanButton" Style="{StaticResource Primary}" Click="Scan_Click" IsEnabled="{Binding CanScan}" ToolTip="{Binding DisabledReason}"/>
                                 <Button x:Name="ClassifyButton" Content="下一步：查看分类(_C)" Click="Classify_Click" IsEnabled="{Binding CanClassify}" ToolTip="{Binding DisabledReason}"/>
                             </WrapPanel>
                             <ContentControl Content="{Binding}" ContentTemplate="{StaticResource ItemTable}" Margin="0,10,0,0"/>

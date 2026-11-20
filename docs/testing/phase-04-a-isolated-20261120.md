@@ -1,10 +1,10 @@
 # Windows 11 隔离实测记录（第 4 阶段 A / #28 / #38）
 
 - 测试 ID / Issue / 代码 Commit：G2-04、Native 整理与恢复、Zones 显示与隐藏 / #28（B-07）、#38（A-11）/ `93f3062ad423430f03b9b8c5b1e50797449635d5`（PR #85）
-- 测试人角色与日期：A 角色自动化关卡，2026-11-20 13:47–14:00（本地时间）；由组长复核并归档
+- 执行人与日期：Codex 在隔离 VM 中运行关卡并操作测试界面，2026-11-20 13:47–14:00（本地时间）
 - 证据类型：真实 Windows（隔离虚拟机 + 合成桌面快捷方式，非 Mock）
 - 环境：VirtualBox 中的 Windows 11 Enterprise LTSC Evaluation x64（NT 10.0.26100.0，映像 26100.1742）；离线本地测试账号；单显示器，两种分辨率分别验证（1024×768 / 96 DPI 用于链路，1280×900 / 96 DPI 用于视觉显隐）；桌面为合成快捷方式，无真实个人文件
-- 前置条件与恢复措施：虚拟机使用离线测试账号，桌面只放合成快捷方式（含 `SD-G2-04-Exam` 作为 G2-04 的目标图标）；链路脚本在 `finally` 中按快照恢复原布局；测试结束后注销账号，删除虚拟硬盘、快照磁盘、内存状态文件与安装镜像，VirtualBox 中已无该测试机与介质注册项
+- 前置条件与恢复措施：虚拟机使用离线测试账号，桌面只放合成快捷方式（含 `SD-G2-04-Exam` 作为 G2-04 的目标图标）。Native 链在过期方案负例之前执行已确认的快照恢复并核对原布局。测试结束后注销虚拟机，删除虚拟硬盘、快照磁盘、内存状态文件与安装镜像，VirtualBox 中已无该测试机与介质注册项。
 - 输入和操作步骤：
   1. 在隔离机内运行生产入口的启动自检：`dotnet run --project src/SmartDesktop.App -c Release -- --startup-check`
   2. G2-04：`dotnet test tests/SmartDesktop.Windows.IntegrationTests -c Release --no-build --filter 'FullyQualifiedName~G2_04_dispatched_write_timeout' --logger trx`
@@ -16,7 +16,7 @@
 | 项目 | 实测结果 | 写入批次 |
 |---|---|---|
 | Native 启动扫描 | `mode=Native status=OK canWrite=True` | 0 |
-| G2-04 派发后超时转未知与恢复 | 1/1 通过；进入 Unknown，`DispatchedWriteBatches==1`，第二次执行返回 `EXECUTION_UNKNOWN`；放行后重扫仍为待恢复，显式确认并解锁后恢复 | 1 → 0 |
+| G2-04 派发后超时转未知与恢复 | 1/1 通过；进入 Unknown，第二次执行返回 `EXECUTION_UNKNOWN`；放行后重扫仍为待恢复，重建适配器、显式确认并解锁后恢复 | 初始适配器派发 1 批；重建后确认恢复前 0 批，恢复后 1 批 |
 | Native 整理（9 项，1024×768 / 96 DPI） | `ok · 成功 · 9 项逐项报告 · 实际移动 2 项 · 保留原位 7 项 · 未完成 0 项`，traceId `47aa5bd0a8a24ef3a848d49e7ef13319` | 0 → 1 |
 | Native 恢复（9 项） | `ok · 成功 · 9 项逐项报告 · 实际移动 2 项 · 保留原位 7 项 · 未完成 0 项`，traceId `f787fedbce99445f8826204668b45a34` | 1 → 2 |
 | 取消预览 | 写入批次 0→0 | 0 增量 |
@@ -33,6 +33,8 @@
   - `startup.txt` SHA-256 `d34ba2025084ce3ee661c584087edf40c1633a6af9bc13dd6529176473599506`
   - `evidence-summary.md` SHA-256 `a316e9d233159af2a0cff75b3a0162268635079d4ed0eb444990dca26dc51e8c`、`vm-cleanup.json`（虚拟机与介质清理结果）、`binary-sha256.json`（被测二进制哈希）
 - 仍未覆盖的情况、关联缺陷与下一步：
+
+  - 本次未验证生产窗口退出后以相同数据目录重开并读回历史和偏好。A-10 的单实例、退出等待和资源释放验证见[阶段交接](../handoffs/phase-04-A.md)。
   - G2-04 的等待超时由测试适配器延迟交付真实 COM 结果触发（真实 COM 写入与回读本身已完成），不是由系统级卡死触发；真实 Explorer 卡死/重启仍未演练
   - 只在 100%（96 DPI）下验证；125% DPI 与多显示器场景未覆盖，`SupportsZones` 的 120 DPI 分支无实机证据
   - 完整 G3 验收未执行；#38 的「四人按共同接口联调」仍需各角色在合并基线上复验

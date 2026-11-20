@@ -212,6 +212,108 @@ public sealed class G2GateTests(ITestOutputHelper output)
         output.WriteLine($"恢复回读：({back.ActualCell!.Col},{back.ActualCell.Row}) 应为 ({originalCell.Col},{originalCell.Row})");
     }
 
+    [ManualWindowsWriteFact]
+    [Trait("Category", "ManualWindowsGate")]
+    public async Task G2_04_dispatched_write_timeout_requires_explicit_recovery()
+    {
+        // This only delays delivery of the result. The COM dispatch and readback below are real.
+        var testIcon = Environment.GetEnvironmentVariable("SMARTDESKTOP_G2_TEST_ICON");
+        Assert.True(testIcon?.StartsWith("SD-G2-04-", StringComparison.Ordinal) == true,
+            "请在隔离桌面创建 SD-G2-04- 开头的合成快捷方式，并设置 SMARTDESKTOP_G2_TEST_ICON 为其显示名。");
+        var evidenceDirectory = Directory.CreateTempSubdirectory("smartdesktop-g2-04-");
+        var marker = Path.Combine(evidenceDirectory.FullName, "pending");
+        var store = new TempFileSnapshotStore();
+        using var release = new ManualResetEventSlim(false);
+        var writer = new DelayedRealWriter(release);
+        WindowsShellAdapter Open(IShellWriter shellWriter) =>
+            new(new ComDesktopProbe(), shellWriter, store, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10),
+                WindowsShellAdapter.DefaultDebounce, () => DateTimeOffset.UtcNow, false,
+                writeInterlock: new WriteInterlock(marker));
+        static Approval Approve(LayoutPlan plan, ApprovalAction action) => new(Guid.NewGuid(), action,
+            plan.PlanId, plan.SourceSnapshotId, plan.Digest, DateTimeOffset.UtcNow, false);
+
+        var before = default(DesktopSnapshot)!;
+        var saved = default(SnapshotRef)!;
+        var traceId = "";
+        await using (var first = Open(writer))
+        {
+            var scan = await first.ScanDesktopAsync();
+            Assert.True(scan.Ok && scan.Data?.CanWrite == true, $"隔离桌面不可写：{scan.Code}");
+            before = scan.Data!;
+            var item = Assert.Single(before.Items, candidate =>
+                string.Equals(candidate.DisplayName, testIcon, StringComparison.Ordinal) &&
+                candidate.Kind == ItemKind.Shortcut && candidate.Movable && candidate.CurrentCell is not null);
+            var target = FindFreeCell(before, item.CurrentCell!);
+            var plan = PlanMoveOne(before, item.ItemId, target);
+            var backup = await store.SaveSnapshotAsync(before, SnapshotKind.PreArrange);
+            Assert.True(backup.Ok, backup.Code);
+            saved = backup.Data!;
+            try
+            {
+                var result = await first.ExecutePlanAsync(plan, before, saved, Approve(plan, ApprovalAction.Arrange));
+                Assert.Equal(ExecutionStatus.Unknown, result.Data?.Status);
+                Assert.Equal(1, first.DispatchedWriteBatches);
+                traceId = result.TraceId;
+                Assert.Equal(traceId, result.Data!.TraceId);
+                var rejected = await first.ExecutePlanAsync(plan, before, saved, Approve(plan, ApprovalAction.Arrange));
+                Assert.Equal(ErrorCodes.ExecutionUnknown, rejected.Code);
+                Assert.Equal(ErrorCodes.Busy, (await first.TryUnlockAsync(before, true)).Code);
+                Assert.Equal(1, first.DispatchedWriteBatches);
+                output.WriteLine($"unknown={result.Data.Status} blocked={rejected.Code} batches=1 traceId={traceId}");
+            }
+            finally { release.Set(); }
+
+            var read = await first.ScanDesktopAsync();
+            Assert.True(read.Ok, read.Code);
+            Assert.True(first.HasPendingWrite);
+            Assert.Equal(target, read.Data!.Items.Single(current => current.ItemId == item.ItemId).CurrentCell);
+            Assert.Equal(ExecutionStatus.Ok, writer.Outcome?.Status);
+        }
+
+        await using var reopened = Open(new ComShellWriter());
+        var after = await reopened.ScanDesktopAsync();
+        Assert.True(after.Ok, after.Code);
+        Assert.True(reopened.HasPendingWrite);
+        Assert.Equal(traceId, reopened.WriteStatus.TraceId);
+        Assert.False((await reopened.TryUnlockAsync(after.Data!, false)).Ok);
+        Assert.Equal(0, reopened.DispatchedWriteBatches);
+        var unlocked = await reopened.TryUnlockAsync(after.Data!, true);
+        Assert.True(unlocked.Ok, unlocked.Code);
+        Assert.Equal(traceId, unlocked.TraceId);
+        var fresh = await reopened.ScanDesktopAsync();
+        Assert.True(fresh.Ok, fresh.Code);
+        Assert.NotEqual(after.Data!.SnapshotId, fresh.Data!.SnapshotId);
+        var record = await store.LoadSnapshotAsync(saved.RecordId);
+        Assert.True(record.Ok, record.Code);
+        var restore = await reopened.PrepareRestoreAsync(record.Data!, fresh.Data);
+        Assert.True(restore.Ok, restore.Code);
+        var preRestore = await store.SaveSnapshotAsync(fresh.Data, SnapshotKind.PreRestore);
+        Assert.True(preRestore.Ok, preRestore.Code);
+        var completed = await reopened.RestoreSnapshotAsync(restore.Data!, fresh.Data, preRestore.Data!,
+            Approve(restore.Data!.Plan, ApprovalAction.Restore));
+        Assert.Equal(ExecutionStatus.Ok, completed.Data?.Status);
+        Assert.Equal(1, reopened.DispatchedWriteBatches);
+        var final = await reopened.ScanDesktopAsync();
+        Assert.True(final.Ok, final.Code);
+        Assert.Equal(before.Fingerprint, final.Data!.Fingerprint);
+        output.WriteLine($"unlock={unlocked.Code} restore={completed.Data!.Status} batches=1 initialFingerprintRestored=true");
+    }
+
+    private sealed class DelayedRealWriter(ManualResetEventSlim release) : IShellWriter
+    {
+        private readonly ComShellWriter _inner = new();
+        internal ShellWriteOutcome? Outcome { get; private set; }
+
+        public ShellWriteOutcome Write(LayoutPlan plan, DesktopSnapshot source, WriteAttempt attempt)
+        {
+            var result = _inner.Write(plan, source, attempt);
+            Outcome = result;
+            if (result.Sent && !release.Wait(TimeSpan.FromSeconds(30)))
+                throw new TimeoutException("测试未及时放行 STA。");
+            return result;
+        }
+    }
+
     private static LayoutPlan PlanMoveOne(DesktopSnapshot snapshot, string itemId, Cell target)
     {
         var targets = snapshot.Items

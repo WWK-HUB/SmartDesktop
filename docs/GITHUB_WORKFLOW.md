@@ -73,3 +73,17 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-phase.ps1 -Pha
 ```
 
 默认检查仍使用其他成员的 GitHub 审查。委托记录需要显式传入，阶段开启仍取决于对应 PR 合并、CI 和实机证据。
+
+### 第四阶段委托审查
+
+组长于 2026-11-20 授权 Codex 补记第四阶段的委托审查（原话「你授权我给第4阶段补委托审查记录」）。记录在 `docs/reviews/phase-04-20261120.json`。
+
+第4阶段在 `phases/phase-plan.json` 里只排了 A 角色，B/C/D 全为空数组，所以这份记录只有 A 一条，绑定 PR#84 的 head `62e76acb3d597812dbca86f74f960c7a1b8bfae6` 和该提交上的 COMMENTED 审查。没有给 B/C/D 编造条目——脚本原先把「恰好四条且四个不同角色」写死，这次一并改成按阶段实际排的角色数校验（`authorizationByPhase` 里每阶段声明 `Roles`）。
+
+PR#84 在该记录存在之前就已合并（2026-11-19T14:58:56Z），审查评论是合并后补记的；记录里的 `limitations` 已如实写清，不追认合并前不存在的审查。
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-phase.ps1 -Phase 4 -CheckRemote -DelegatedReviewRecord docs/reviews/phase-04-20261120.json
+```
+
+PR#85 走的是 `codex/phase04-gate-evidence` 分支，不是角色分支，因此不在角色 PR 门禁范围内，这份记录也不覆盖它。此授权同样不豁免任务完成、CI、共同基线或 G1/G2/G3 实机关卡。

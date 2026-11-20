@@ -20,6 +20,26 @@
 
 隔离环境可显式设置 `SMARTDESKTOP_A09_ALLOW_REAL_WRITE=1`，在合成测试桌面调用 `--native-chain <报告路径>` 做整理、恢复及过期计划拒写。负例由执行人手动移动合成图标并复位。报告以真实提交批次数和返回状态核对，跳过的实机步骤不计入通过。
 
+### #38 隔离联验复跑
+
+1. 在隔离 Windows 11 x64 桌面检出待验提交。先用 `--startup-check` 验证零派发和可写条件，再记录初始桌面状态。准备完全合成的测试图标，确保预览至少有一项需移动。历史、模板和规则使用单独的数据目录。
+2. 在同一隔离账号内执行下列命令。人工分别确认整理和恢复，按提示完成过期预览负例，最后手动复位负例图标。若没有观察到实际变化、实际写入和逐项回读，报告不会判定通过。
+
+   ```powershell
+   $data = Join-Path $PWD 'artifacts/a11-isolated-data'
+   $report = Join-Path $PWD 'artifacts/a11-isolated/chain.json'
+   $env:SMARTDESKTOP_A09_ALLOW_REAL_WRITE = '1'
+   try {
+       dotnet run --project src/SmartDesktop.App -c Release -- --settings $data --native-chain $report
+       if ($LASTEXITCODE -ne 0) { throw 'Native chain failed; preserve the report and verify the desktop state.' }
+   } finally {
+       Remove-Item Env:SMARTDESKTOP_A09_ALLOW_REAL_WRITE -ErrorAction SilentlyContinue
+   }
+   ```
+
+3. 使用同一数据目录打开正式窗口。核对首选模板、规则和历史跨重开；在 100%/125% 单屏下对已核验的 Zones 方案单独试验显示和隐藏，记录图标位置不变、原生输入/快捷键可用及退出无残留。换显示环境后核对旧预览与旧视觉作废。按 G3 分支记录实际覆盖和失败。
+4. 依 [验证记录模板](../testing/EVIDENCE_TEMPLATE.md) 记录提交、环境、子项、批次数和结果。原始报告和截图保留在隔离环境的 `artifacts/`。#28 的超时复跑见 [Shell 关卡说明](../../tests/SmartDesktop.Windows.IntegrationTests/Shell/REAL_GATE_RUNBOOK.md)。
+
 ## A-12 生产入口
 
 无参数启动默认 Native；`--mock`、`scripts/start-demo.ps1`、`--smoke`、`--ui-self-test` 使用合成数据。无静默回退，启动只读检查 Windows 11 x64、本机数据目录和扫描，AI 保持关闭。当前主机实测 `--startup-check --settings <未创建的测试目录>` 输出 `mode=Native status=OK canWrite=True dispatchedWriteBatches=0`，未创建该目录；此检查未运行真实移动和实机 Zones。

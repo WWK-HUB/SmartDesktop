@@ -1,8 +1,9 @@
-﻿# Explicit, opt-in review evidence. Default phase checks still require other-person approval.
+# Explicit, opt-in review evidence. Default phase checks still require other-person approval.
 function Assert-DelegatedReviewRecord($Record,[int]$Phase,[string]$Repository){
     $authorizationByPhase = @{
-        1 = @{ Scope = 'phase-one-existing-pr-review-and-fix'; Date = '2026-11-10'; Quote = '全部交给你审查和修复' }
-        2 = @{ Scope = 'phase-two-existing-pr-review-and-fix'; Date = '2026-11-17'; Quote = '现在给你最高权限，由你全权负责。审查四个PR，修复存在的问题，然后合并' }
+        1 = @{ Scope = 'phase-one-existing-pr-review-and-fix'; Date = '2026-11-10'; Quote = '全部交给你审查和修复'; Roles = @('A','B','C','D') }
+        2 = @{ Scope = 'phase-two-existing-pr-review-and-fix'; Date = '2026-11-17'; Quote = '现在给你最高权限，由你全权负责。审查四个PR，修复存在的问题，然后合并'; Roles = @('A','B','C','D') }
+        4 = @{ Scope = 'phase-four-integration-and-gate-evidence-review'; Date = '2026-11-20'; Quote = '你授权我给第4阶段补委托审查记录'; Roles = @('A') }
     }
     $expected = $authorizationByPhase[$Phase]
     if($null -eq $expected -or $null -eq $Record -or $Record.schemaVersion -ne 1 -or $Record.phase -ne $Phase -or
@@ -14,7 +15,12 @@ function Assert-DelegatedReviewRecord($Record,[int]$Phase,[string]$Repository){
         throw 'Invalid or out-of-scope delegated Agent review record.'
     }
     $entries=@($Record.entries)
-    if($entries.Count -ne 4 -or @($entries.role|Select-Object -Unique).Count -ne 4){throw 'Expected four unique phase roles.'}
+    $expectedRoles=@($expected.Roles)
+    if($entries.Count -ne $expectedRoles.Count -or
+        @($entries.role|Select-Object -Unique).Count -ne $expectedRoles.Count -or
+        @($entries.role|Where-Object {$expectedRoles -cnotcontains $_}).Count -ne 0){
+        throw 'Delegated review entries do not match the roles planned for this phase.'
+    }
     foreach($entry in $entries){
         if($entry.role -cnotin @('A','B','C','D') -or $entry.prNumber -le 0 -or
             $entry.headSha -cnotmatch '^[a-f0-9]{40}$' -or $entry.reviewId -le 0 -or

@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "phase": 4,
+  "repository": "WWK-HUB/SmartDesktop",
+  "authorization": {
+    "kind": "explicit-user-delegation",
+    "date": "2026-11-20",
+    "scope": "phase-four-integration-and-gate-evidence-review",
+    "quote": "你授权我给第4阶段补委托审查记录",
+    "reviewer": "Codex Agent",
+    "humanSignoff": false
+  },
+  "entries": [
+    {
+      "role": "A",
+      "prNumber": 84,
+      "headSha": "62e76acb3d597812dbca86f74f960c7a1b8bfae6",
+      "reviewId": 5988536189,
+      "reviewLogin": "WWK-HUB",
+      "decision": "accepted"
+    }
+  ],
+  "limitations": [
+    "This is delegated Agent review, not human signoff.",
+    "Phase four plans only role A (phase-plan.json lists B, C and D as empty), so this record carries a single entry. No entry was invented for B, C or D; the phase-four check now requires the entry roles to match the roles the plan actually schedules instead of accepting a fixed set of four.",
+    "PR #84 was merged on 2026-11-19T14:58:56Z before this record existed, so the delegated review comment was recorded on the merged head 62e76acb3d597812dbca86f74f960c7a1b8bfae6 after the merge. The review states what was read and what was re-run locally; it does not retroactively claim a review that happened before the merge.",
+    "PR #85 (branch codex/phase04-gate-evidence) is not a role branch and is therefore outside the role-PR gate. It still needs its own review and is not covered by this record.",
+    "Residual gaps stay recorded, not waived: G2-04 dispatched-write timeout recovery, Native arrange/restore and Zones show/hide were exercised only inside the isolated Windows 11 VM, not on the daily desktop; real Explorer hang/restart, 125% DPI and a complete G3 pass remain unverified.",
+    "This record does not waive CI, task closure, scope, baseline, outstanding change requests or the real Windows gates."
+  ]
+}

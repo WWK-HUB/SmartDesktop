@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "mode": "single-maintainer",
+  "phase": 4,
+  "repository": "WWK-HUB/SmartDesktop",
+  "authorization": {
+    "kind": "leader-takeover",
+    "date": "2026-11-20",
+    "quote": "其他成员因不可抗力因素，无法继续推进项目，接下来由我这个组长全权推进项目，请你修改工作规则，说明原因，并继续推进，我全权交付给你推进",
+    "agent": "Codex Agent",
+    "humanSignoff": false,
+    "unavailableReviewRoles": ["B", "C", "D"]
+  },
+  "taskClosures": [
+    {
+      "taskId": "A-11",
+      "issueNumber": 38,
+      "prNumber": 84,
+      "basis": "recorded-deviation"
+    }
+  ],
+  "deviations": [
+    {
+      "taskId": "A-11",
+      "issueNumber": 38,
+      "criterion": "把全部真实适配器连成完整 P0+P1 工具，设置/用户规则/自定义模板/锁定与历史一致工作。",
+      "status": "met-by-single-maintainer",
+      "reason": "开发产出已在 PR #84 实现并合入 main（6ef63f7）；四人分工不再成立，但代码只有一份，不依赖成员数量。",
+      "evidence": "PR #84（head 62e76acb3d597812dbca86f74f960c7a1b8bfae6，merge 6ef63f7）；docs/handoffs/phase-04-A.md；verify：Contracts 38 / App 79 / Planning 38 / Windows.Integration 134 通过 14 跳过 / Storage 83，9 个 Mock 场景 PASS。"
+    },
+    {
+      "taskId": "A-11",
+      "issueNumber": 38,
+      "criterion": "验证 Native、Zones、视觉显隐、恢复、退出和重开全链路，清除功能占位入口。",
+      "status": "met-by-single-maintainer",
+      "reason": "由 Agent 在隔离 Windows 11 虚拟机内复跑 Native 全链路与 Zones 显隐，证据已脱敏归档；不是成员真人验机。",
+      "evidence": "docs/testing/phase-04-a-isolated-20261120.md；artifacts/smartdesktop-win11-isolated-20261120/chain.json（13/13 步 Ok，Advisor PASS）；visual-before.trx / visual-after.trx 各 1/1 通过；zones-shown-synthetic.png 与 zones-hidden-synthetic.png，两次只读扫描指纹均为 7abc67470064951f2ce8a449ba74eef7f263ca9c22be0884707258fd37c2f854。"
+    },
+    {
+      "taskId": "A-11",
+      "issueNumber": 38,
+      "criterion": "FR-01–FR-12 都能在实际产品入口使用或按已验证支持条件明确拒绝；无静默Mock替代。",
+      "status": "met-by-single-maintainer",
+      "reason": "生产入口默认 Native 已由 App 启动参数与 Windows 11 x64 校验强制；Mock 只能显式 --mock 进入。逐条 FR 的入口覆盖以集成测试与 Native 链路报告为准，未能实机覆盖的条件按支持条件明确拒绝并记录。",
+      "evidence": "PR #84 的 StartupOptions/App.xaml.cs 生产入口校验与 PhaseFourIntegrationTests 三个用例；PR #85 的 NativeChain 报告链 13 步；artifacts/smartdesktop-win11-isolated-20261120/startup.txt（mode=Native status=OK canWrite=True dispatchedWriteBatches=0）。"
+    },
+    {
+      "taskId": "A-11",
+      "issueNumber": 38,
+      "criterion": "至少一名真实他人审查；不由 AI 代签真人验机、G1/G2/G3、UAT 或验收。",
+      "status": "permanently-unmet",
+      "reason": "B/C/D 因不可抗力退出项目，仓库内已无 A 之外的任何可审查成员；该条件在当前人员构成下物理上不可达。没有为此生成任何 APPROVED 或委托审查记录来冒充他人结论。",
+      "evidence": "docs/decisions/ADR-0004-single-maintainer-mode.md 决定 2；check-phase 在单维护者模式下输出 DEVIATION 而非通过；docs/reviews/ 未新增 phase-04 之外的任何记录。"
+    },
+    {
+      "taskId": "A-11",
+      "issueNumber": 38,
+      "criterion": "P0早期闭环通过不能代替本卡；四人按共同接口联调，有端到端证据。",
+      "status": "permanently-unmet",
+      "reason": "「四人按共同接口联调」要求 A/B/C/D 同时在场，人员退出后不可重建；单人复跑同一套已合并接口只能证明接口自洽，不能替代四人联调。",
+      "evidence": "替代证据（不构成满足该条）：docs/testing/phase-04-a-isolated-20261120.md 记录的单一维护者端到端链路；偏差台账本文件。"
+    },
+    {
+      "taskId": "A-11",
+      "issueNumber": 38,
+      "criterion": "任务分支和 PR，附实际修改、验证命令和结果；代码提交前运行 scripts/verify.ps1。",
+      "status": "met-by-single-maintainer",
+      "reason": "代码经任务分支 phase/04-a 与 PR #84 合入，verify.ps1 在合并前后均通过。",
+      "evidence": "PR #84；merge commit 6ef63f798fe584450a0028bf54a173a00dd2c8a9；main 上该提交的 Baseline CI 结论 success。"
+    }
+  ],
+  "limitations": [
+    "This record does not create, imply or replace a human review. No APPROVED review, delegated-review record or signoff exists for role A-11 beyond what already existed before 2026-11-20.",
+    "A-11 was closed on 2026-11-20 with the two organisational criteria recorded here as permanently-unmet. The close means the development deliverable is complete and merged; it does not claim the four-person integration or the other-person review happened.",
+    "PR #84 was merged on 2026-11-19T14:58:56Z with a Refs line for #38. The closure is therefore linked by this ledger rather than by a Closes line in the merged PR body, which cannot be rewritten without falsifying the merge record.",
+    "Residual gaps stay unverified and unwaived: real Explorer hang/restart, 125% DPI, a complete G3 pass, candidate packaging, A-14 acceptance and delivery. Single-maintainer mode does not advance any of them.",
+    "Phase four ending here records a development baseline only. Per MEMBER_ISSUE_SCHEDULE rule 6 and docs/tasks/DEFERRED.md, the remaining testing, packaging, acceptance and delivery stay separately scheduled and are not started by this record.",
+    "If B, C or D return, the permanently-unmet entries must be re-examined first and withdrawn once a real reviewer can sign. Deviations do not become passes with time."
+  ]
+}

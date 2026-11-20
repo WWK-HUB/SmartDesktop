@@ -87,3 +87,17 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-phase.ps1 -Pha
 ```
 
 PR#85 走的是 `codex/phase04-gate-evidence` 分支，不是角色分支，因此不在角色 PR 门禁范围内，这份记录也不覆盖它。此授权同样不豁免任务完成、CI、共同基线或 G1/G2/G3 实机关卡。
+
+### 单维护者推进模式（2026-11-20）
+
+组长于 2026-11-20 说明其他成员因不可抗力无法继续，由组长全权推进（原话「其他成员因不可抗力因素，无法继续推进项目，接下来由我这个组长全权推进项目，请你修改工作规则，说明原因，并继续推进，我全权交付给你推进」）。规则依据见 `docs/decisions/ADR-0004-single-maintainer-mode.md`，偏差台账见 `docs/deviations/phase-04-maintainer-20261120.json`。
+
+这套机制只做一件事：把「没有他人审查」和「PR 正文故意写 Refs 而不是 Closes」两件事实，从让门禁卡死的 WAIT，改成打印出来给人看的 DEVIATION。它**不**代签审查，不生成 APPROVED，不在 `docs/reviews/` 下造委托记录，也不放宽 PR 已合并、CI 全绿、main 最新提交 CI 成功、Issue 已关闭、共同 Phase-Base、无未解决变更请求这些硬条件。
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-phase.ps1 -Phase 4 -CheckRemote -MaintainerModeRecord docs/deviations/phase-04-maintainer-20261120.json
+```
+
+台账里每条验收条件必须二选一：能由今天的证据满足的写 `met-by-single-maintainer`，做不到的写 `permanently-unmet` 并保留原话。A-11 #38 的「至少一名真实他人审查」和「四人按共同接口联调」两条属于后者，在人员恢复前不会被改写成通过。成员一旦回来，先复核这些条目并撤回对应偏差（ADR-0004 决定 7）。`-DelegatedReviewRecord` 与 `-MaintainerModeRecord` 互斥。
+
+`scripts/test-maintainer-mode.ps1` 由 `scripts/verify.ps1` 调用，因此这套形状校验属于 CI 基线：授权原话、日期、阶段写错，或台账与阶段任务不配对，都会被拒。

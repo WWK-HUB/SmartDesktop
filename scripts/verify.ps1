@@ -1,4 +1,4 @@
-﻿param([switch]$UpdateLocks, [switch]$WpfSmoke)
+param([switch]$UpdateLocks, [switch]$WpfSmoke)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $root = Split-Path $PSScriptRoot -Parent
@@ -16,6 +16,7 @@ try {
     & (Join-Path $PSScriptRoot 'test-backlog-validation.ps1')
     & (Join-Path $PSScriptRoot 'test-phase-plan.ps1')
     & (Join-Path $PSScriptRoot 'test-delegated-review.ps1')
+    & (Join-Path $PSScriptRoot 'test-maintainer-mode.ps1')
     if ($UpdateLocks) { Invoke-DotNet @('restore', 'SmartDesktop.sln', '--force-evaluate') }
     else { Invoke-DotNet @('restore', 'SmartDesktop.sln', '--locked-mode') }
     Invoke-DotNet @('build', 'SmartDesktop.sln', '-c', 'Release', '--no-restore')

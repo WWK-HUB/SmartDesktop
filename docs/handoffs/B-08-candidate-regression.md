@@ -6,4 +6,4 @@
 
 自动排列拒绝码导致旧关卡误报的缺陷已修正并在同一候选包上复测通过。原始失败 TRX 与修正后 TRX 一并保留。 [#93](https://github.com/WWK-HUB/SmartDesktop/issues/93)
 
-#17 保持开放，待 D 角色独立审查。实机覆盖一个 Windows 11 x64、125% 单屏环境，G2-06 的历史 DPI 差异通过故障驱动注入。
+中间检查点已完成。D 角色独立审查见[本轮偏差登记](../deviations/maintainer-closeout-20261121.md)，保留为未满足。实机覆盖一个 Windows 11 x64、125% 单屏环境，G2-06 的历史 DPI 差异通过故障驱动注入。

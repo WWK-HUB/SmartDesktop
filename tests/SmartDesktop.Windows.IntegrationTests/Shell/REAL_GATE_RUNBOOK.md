@@ -32,3 +32,9 @@ try {
 ```
 
 关卡将一枚真实测试图标移至空格，使用真实 COM 写入和回读，以测试适配层延迟结果返回，复现调用方超时。应出现 `Unknown`，后续写入拒绝且批次数保持 1；STA 返回后重扫仍锁定，重建适配器沿用原 traceId，明确确认并重扫解锁后才能恢复。恢复后要求初始指纹一致。该关卡不制造 Explorer 自身挂起，也不代替实际 Explorer 停滞、进程重开或显示变化证据；这些场景分别记录。失败时先保留 TRX 和现场，使用隔离回退手段复原，避免在状态未知时重复写入。
+
+## #93 自动排列拒绝码复测
+
+在 Windows 11 build 26100、125% 单屏 VM 上，D-09 候选 EXE 的 `--startup-check` 报告 `canWrite=False dispatchedWriteBatches=0`。旧关卡收到 `SCAN_INCOMPLETE` 却报失败，因为它的断言遗漏了只读快照拒绝码。
+
+PR #92 修正断言并检查实际派发计数。相同候选 ZIP 上自动排列返回 `SCAN_INCOMPLETE`，隐藏图标返回 `SCAN_UNAVAILABLE`，两项修复后均通过。原失败、复测和驱动来源均见 [B-08 回归记录](../../../../docs/testing/b-08-candidate-regression-20261121.md)。本次复测覆盖该隔离环境。独立人类审查仍按[偏差台账](../../../../docs/deviations/maintainer-closeout-20261121.md)保留为未满足。

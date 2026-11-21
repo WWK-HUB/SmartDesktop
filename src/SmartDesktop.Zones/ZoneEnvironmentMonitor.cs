@@ -85,9 +85,13 @@ internal sealed class ZoneEnvironmentMonitor : IDisposable
         var height = rect.Bottom - rect.Top;
         var foreground = GetForegroundWindow();
         GetWindowThreadProcessId(foreground, out var foregroundProcess);
-        var fullScreen = foreground != 0 && foreground != ownWindow && foregroundProcess != process &&
-            GetWindowRect(foreground, out var front) && front.Left <= rect.Left && front.Top <= rect.Top &&
-            front.Right >= rect.Right && front.Bottom >= rect.Bottom;
+        var hasForegroundRect = GetWindowRect(foreground, out var front);
+        // Our own windows are never an obstacle: the application shell may sit on top of the desktop at
+        // any size or scale, and the overlay must still show over it.
+        var fullScreen = IsForeignFullScreen(
+            foreground, ownWindow, foregroundProcess, process, (uint)Environment.ProcessId,
+            hasForegroundRect, front.Left, front.Top, front.Right, front.Bottom,
+            rect.Left, rect.Top, rect.Right, rect.Bottom);
         var desktop = OpenInputDesktop(0, false, 1); // DESKTOP_READOBJECTS, no write/switch rights.
         var unlocked = false;
         if (desktop != 0)
@@ -103,6 +107,31 @@ internal sealed class ZoneEnvironmentMonitor : IDisposable
         return new(shell, process, width, height, dpi,
             valid && dpi != 0 && width > 0 && height > 0 && GetSystemMetrics(80) == 1 && unlocked && !fullScreen);
     }
+
+    /// <summary>
+    /// A full-screen foreign window hides the desktop and therefore the zones overlay, so the overlay
+    /// must stay hidden while one is in front. Windows of our own process are not such an obstacle:
+    /// the overlay is parked at the bottom of the z-order, so it never covers them, and a maximised
+    /// application window would otherwise report a phantom ZONES_UNAVAILABLE.
+    /// </summary>
+    internal static bool IsForeignFullScreen(
+        nint foreground,
+        nint ownWindow,
+        uint foregroundProcess,
+        uint shellProcess,
+        uint ownProcess,
+        bool hasForegroundRect,
+        int frontLeft,
+        int frontTop,
+        int frontRight,
+        int frontBottom,
+        int shellLeft,
+        int shellTop,
+        int shellRight,
+        int shellBottom)
+        => foreground != 0 && foreground != ownWindow && foregroundProcess != shellProcess &&
+            foregroundProcess != ownProcess && hasForegroundRect &&
+            frontLeft <= shellLeft && frontTop <= shellTop && frontRight >= shellRight && frontBottom >= shellBottom;
 
     [StructLayout(LayoutKind.Sequential)] private struct Rect { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")] private static extern nint GetForegroundWindow();

@@ -296,6 +296,33 @@ public sealed class PhaseTwoWorkspaceTests
     }
 
     [Fact]
+    public async Task Failed_reshow_preserves_result_page_and_allows_a_visual_only_retry()
+    {
+        var session = new Session();
+        await session.ReadyAsync();
+        await session.Workspace.SwitchModeAsync(LayoutMode.Zones);
+        await session.Workspace.PreviewAsync();
+        await session.Workspace.ConfirmAsync(true);
+        var execution = session.Coordinator.LastExecution;
+        await session.Workspace.HideZonesAsync();
+
+        session.Zones.FailShow = true;
+        await session.Workspace.ShowZonesAsync();
+        Assert.Equal(WorkspacePage.Result, session.Workspace.Page);
+        Assert.Equal(ErrorCodes.ZonesUnavailable, session.Workspace.ErrorCode);
+        Assert.Equal(VisualState.F, session.Coordinator.VisualState);
+        Assert.True(session.Workspace.CanShowZones);
+
+        session.Zones.FailShow = false;
+        await session.Workspace.ShowZonesAsync();
+        Assert.Equal(WorkspacePage.Result, session.Workspace.Page);
+        Assert.Empty(session.Workspace.ErrorCode);
+        Assert.Equal(VisualState.Z, session.Coordinator.VisualState);
+        Assert.Same(execution, session.Coordinator.LastExecution);
+        Assert.Equal(1, session.Shell.WriteCalls);
+    }
+
+    [Fact]
     public async Task Selecting_another_template_clears_confirmed_visual_and_hides_it()
     {
         var session = new Session();

@@ -178,12 +178,14 @@ internal sealed class ComDesktopProbe : IDesktopProbe
             dpi = 96;
         }
 
-        // GetItemPosition 返回视图坐标（物理像素）；进程不是 Per-Monitor 感知时，
-        // GetClientRect/GetMonitorInfo 会被系统 DPI 缩放，因此按 dpi/96 换算回物理像素。
+        // GetItemPosition 返回视图坐标（物理像素）。只有 DPI 不感知的进程才会从
+        // GetClientRect 拿到被系统缩放的逻辑像素，此时须按 dpi/96 换算回物理像素；
+        // System DPI Aware 与 Per-Monitor Aware 拿到的本身就是物理像素，不能再乘一遍，
+        // 否则 125% 缩放下会把 1024x768 放大成 1280x960，与 Shell 窗口尺寸对不上。
         if (hwnd != IntPtr.Zero && NativeMethods.GetClientRect(hwnd, out var client) &&
             client.Right - client.Left > 0 && client.Bottom - client.Top > 0)
         {
-            var scale = DpiScale((int)dpi);
+            var scale = DpiScale((int)dpi, ReadDpiAwareness());
             screenWidth = (int)Math.Round((client.Right - client.Left) * scale);
             screenHeight = (int)Math.Round((client.Bottom - client.Top) * scale);
         }
@@ -197,23 +199,32 @@ internal sealed class ComDesktopProbe : IDesktopProbe
             spacingFromView);
     }
 
-    /// <summary>非 Per-Monitor 感知时窗口坐标是逻辑像素，需要按 dpi/96 换成物理像素。</summary>
-    private static double DpiScale(int dpi)
+    /// <summary>
+    /// 只有 DPI 不感知（DpiAwarenessUnaware）的进程，GetClientRect/GetMonitorInfo 返回的才是
+    /// 被系统按 dpi/96 缩放过的逻辑像素；System DPI Aware 与 Per-Monitor Aware 拿到物理像素。
+    /// 曾把 System Aware 也当成逻辑像素，导致 125% 缩放下屏幕尺寸被放大 1.25 倍。
+    /// </summary>
+    internal static double DpiScale(int dpi, int awareness)
     {
         if (dpi <= 96)
         {
             return 1.0;
         }
 
+        return awareness == NativeMethods.DpiAwarenessUnaware ? dpi / 96.0 : 1.0;
+    }
+
+    private static int ReadDpiAwareness()
+    {
         try
         {
             var context = NativeMethods.GetThreadDpiAwarenessContext();
-            var awareness = NativeMethods.GetAwarenessFromDpiAwarenessContext(context);
-            return awareness == NativeMethods.DpiAwarenessPerMonitorAware ? 1.0 : dpi / 96.0;
+            return NativeMethods.GetAwarenessFromDpiAwarenessContext(context);
         }
         catch (EntryPointNotFoundException)
         {
-            return dpi / 96.0;
+            // Windows 10 1607 之前的系统没有该 API，退回按逻辑像素处理。
+            return NativeMethods.DpiAwarenessUnaware;
         }
     }
 

@@ -517,13 +517,13 @@ public sealed partial class DesktopWorkspace(AppCoordinator coordinator, ISnapsh
     public Task ShowZonesAsync() => Run("正在复核当前桌面并重新显示分区…", async () =>
     {
         var result = await coordinator.ShowZonesAsync();
-        if (Report(result)) Message = "分区已重新显示（仅视觉，未写入图标坐标）。";
+        if (Report(result, keepResultPage: true)) Message = "分区已重新显示（仅视觉，未写入图标坐标）。";
     });
 
     public Task HideZonesAsync() => Run("正在隐藏分区…", async () =>
     {
         var result = await coordinator.HideZonesAsync();
-        if (Report(result)) Message = "分区已隐藏，未调用图标位置写入。";
+        if (Report(result, keepResultPage: true)) Message = "分区已隐藏，未调用图标位置写入。";
     });
 
     /// <summary>Input edits (template/category/lock/mode) invalidate the old plan and cached zones.</summary>
@@ -788,16 +788,16 @@ public sealed partial class DesktopWorkspace(AppCoordinator coordinator, ISnapsh
         return true;
     }
 
-    private bool Report<T>(Result<T> result)
+    private bool Report<T>(Result<T> result, bool keepResultPage = false)
     {
         ErrorCode = result.Ok ? "" : result.Code;
         TraceId = result.TraceId;
         if (result.Ok && result.Data is not null) return true;
-        Fail(result.Code, result.Message, result.TraceId);
+        Fail(result.Code, result.Message, result.TraceId, keepResultPage);
         return false;
     }
 
-    private void Fail(string code, string message, string trace)
+    private void Fail(string code, string message, string trace, bool keepResultPage = false)
     {
         ErrorCode = code;
         TraceId = trace;
@@ -819,7 +819,7 @@ public sealed partial class DesktopWorkspace(AppCoordinator coordinator, ISnapsh
                 "规则或人工分类写入失败：内存中保留旧值，重启后仍读取已持久化的版本。",
             _ => "操作没有获得成功结果。查看错误码，返回历史或重新扫描。"
         };
-        Page = WorkspacePage.Error;
+        if (!keepResultPage || Page != WorkspacePage.Result) Page = WorkspacePage.Error;
     }
 
     /// <summary>Per-item diff between the recorded origin cell and the shell's reported actual cell.</summary>

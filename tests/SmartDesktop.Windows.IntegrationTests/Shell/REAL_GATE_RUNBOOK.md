@@ -37,4 +37,4 @@ try {
 
 在 Windows 11 build 26100、125% 单屏 VM 上，D-09 候选 EXE 的 `--startup-check` 报告 `canWrite=False dispatchedWriteBatches=0`。旧关卡收到 `SCAN_INCOMPLETE` 却报失败，因为它的断言遗漏了只读快照拒绝码。
 
-PR #92 修正断言并检查实际派发计数。相同候选 ZIP 上自动排列返回 `SCAN_INCOMPLETE`，隐藏图标返回 `SCAN_UNAVAILABLE`，两项修复后均通过。原失败、复测和驱动来源均见 [B-08 回归记录](../../../../docs/testing/b-08-candidate-regression-20261121.md)。本次复测覆盖该隔离环境。独立人类审查仍按[偏差台账](../../../../docs/deviations/maintainer-closeout-20261121.md)保留为未满足。
+PR #92 修正断言并检查实际派发计数。相同候选 ZIP 上自动排列返回 `SCAN_INCOMPLETE`，隐藏图标返回 `SCAN_UNAVAILABLE`，两项修复后均通过。原失败、复测和驱动来源均见 [B-08 回归记录](../../../docs/testing/b-08-candidate-regression-20261121.md)。本次复测覆盖该隔离环境。独立人类审查仍按[偏差台账](../../../docs/deviations/maintainer-closeout-20261121.md)保留为未满足。

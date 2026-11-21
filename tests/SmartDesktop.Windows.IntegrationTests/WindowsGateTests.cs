@@ -87,6 +87,7 @@ public sealed class WindowsGateTests(ITestOutputHelper output)
             // 只有「桌面图标被隐藏」才允许走失败分支；视图链路本身失败必须让本关卡红，不能被当成通过。
             Assert.Equal(ErrorCodes.ScanUnavailable, scan.Code);
             Assert.Contains("图标未显示", scan.Message, StringComparison.Ordinal);
+            Assert.Equal(0, adapter.DispatchedWriteBatches);
             return;
         }
 
@@ -126,9 +127,16 @@ public sealed class WindowsGateTests(ITestOutputHelper output)
             string.Empty, DateTimeOffset.UtcNow, false);
         var refused = await adapter.ExecutePlanAsync(plan, snapshot, reference, approval);
         Assert.False(refused.Ok);
-        // B-03 起写入管线已实现：空计划/空摘要应被确认为无效，而不是“未实现”；两者都必须是 0 写入。
-        Assert.Contains(refused.Code, new[] { ErrorCodes.NotImplemented, ErrorCodes.ApprovalInvalid, ErrorCodes.PlanBlocked });
-        output.WriteLine($"写入次数=0（执行入口返回 {refused.Code}）");
+        if (!snapshot.CanWrite)
+        {
+            Assert.Equal(ErrorCodes.ScanIncomplete, refused.Code);
+        }
+        else
+        {
+            Assert.Contains(refused.Code, new[] { ErrorCodes.ApprovalInvalid, ErrorCodes.PlanBlocked });
+        }
+        Assert.Equal(0, adapter.DispatchedWriteBatches);
+        output.WriteLine($"写入批次={adapter.DispatchedWriteBatches}（执行入口返回 {refused.Code}）");
     }
 
     [Fact(Skip = "G2：待 B 提交移动、回读、恢复、过期与超时记录；第 1 阶段不执行真实桌面写入。")]

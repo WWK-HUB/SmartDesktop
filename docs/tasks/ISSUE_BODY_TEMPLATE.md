@@ -7,19 +7,19 @@
 
 {{phaseRule}}
 
-安排：**{{phaseTitle}}**。只有scope:development属于当前4阶段开发流程，暂缓卡没有开工阶段；优先级/里程碑不表示现在可开始。
+安排：**{{phaseTitle}}**。{{scopeRule}}
 
 | 项目 | 约定 |
 |---|---|
 | 主责 | {{owner}} |
 | 工作类别 | {{workType}}（个人编号表示实施顺序，类别不决定开工顺序） |
 | 协作 | {{collaborators}} |
-| 审查 | {{reviewers}}（实际映射后须由作者之外的人审查） |
+| 审查 | {{reviewRule}} |
 | 类型 / 优先级 | {{track}} / {{priority}} |
 | 里程碑 | {{milestone}} |
 | 修改范围 | {{paths}} |
 
-实际姓名、GitHub assignee 和日期待 TEAM-01/02 补充；这不表示无人负责，主责角色如上。
+{{ownerRule}}
 共同契约为 Contracts 2.0-predev.1，改接口必须按 A-03/ADR 迁移，不各自复制 DTO。
 
 ## 依赖与起步

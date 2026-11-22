@@ -6,7 +6,11 @@ using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
 using SmartDesktop.Application;
 using SmartDesktop.Contracts;
 using SmartDesktop.Planning;
@@ -15,6 +19,11 @@ namespace SmartDesktop.App;
 
 internal sealed record AcceptedAiPlan(DesktopSnapshot Source, LayoutTemplate Template,
     CategoryAssignment[] Assignments, AiGroup[] Groups);
+
+internal sealed record AiEditorDraft(DesktopSnapshot Source, LayoutTemplate OriginalTemplate, CategoryAssignment[] Baseline,
+    string Intent, LayoutMode Mode, string[] Included, AiGroup[] Groups, AiEditorSuggestion[] Suggestions);
+
+internal sealed record AiEditorSuggestion(string Ref, string? Group, string Reason, double? Confidence, bool Adopt);
 
 public partial class AiOrganizingWindow : Window
 {
@@ -36,6 +45,7 @@ public partial class AiOrganizingWindow : Window
     private bool _clearKey;
 
     internal AcceptedAiPlan? Accepted { get; private set; }
+    internal AiEditorDraft? AcceptedDraft { get; private set; }
 
     internal AiOrganizingWindow(DesktopSnapshot source, LayoutTemplate template, CategoryAssignment[] baseline,
         IAiDesktopMetadata? metadata, AiSettingsFile file, bool mock)
@@ -141,6 +151,32 @@ public partial class AiOrganizingWindow : Window
         _groups.Clear();
         DraftGrid.ItemsSource = null;
         DraftTab.IsEnabled = false;
+        UpdateConnection();
+    }
+
+    internal void RestoreDraft(AiEditorDraft draft)
+    {
+        if (!_mock && ReadProfile(requireSaved: true) is null) return;
+        _loading = true;
+        try
+        {
+            Intent.Text = draft.Intent;
+            ArrangeMode.SelectedIndex = draft.Mode == LayoutMode.Zones ? 1 : 0;
+            var included = draft.Included.ToHashSet(StringComparer.Ordinal);
+            foreach (var icon in _icons) icon.Included = included.Contains(icon.Ref);
+            foreach (var group in draft.Groups) _groups.Add(new GroupRow(group.Key, group.Label, group.Anchor));
+            var byRef = _icons.ToDictionary(icon => icon.Ref, StringComparer.Ordinal);
+            foreach (var row in draft.Suggestions)
+                _suggestions.Add(new SuggestionRow(byRef[row.Ref], _groups, row.Group, row.Reason, row.Confidence)
+                {
+                    Adopt = row.Adopt
+                });
+            DraftGrid.ItemsSource = _suggestions;
+            DraftTab.IsEnabled = true;
+            Tabs.SelectedItem = DraftTab;
+            Status.Text = "已恢复本次智能整理方案。修改后可重新预览。";
+        }
+        finally { _loading = false; }
         UpdateConnection();
     }
 
@@ -453,6 +489,10 @@ public partial class AiOrganizingWindow : Window
             return i.Baseline ?? new CategoryAssignment(i.Item.ItemId, "unclassified", AssignmentSource.Unclassified, "保留原位", false);
         }).ToArray();
         var template = _template with { Mode = ArrangeMode.SelectedIndex == 1 ? LayoutMode.Zones : LayoutMode.Native };
+        var editorDraft = new AiEditorDraft(_source, _template, _baseline, Intent.Text, template.Mode,
+            _icons.Where(icon => icon.Included).Select(icon => icon.Ref).ToArray(),
+            _groups.Select(g => new AiGroup(g.Key, g.Label, g.Anchor)).ToArray(),
+            _suggestions.Select(s => new AiEditorSuggestion(s.Icon.Ref, s.Group, s.Reason, s.RawConfidence, s.Adopt)).ToArray());
         await RunAsync(async ct =>
         {
             var outcome = await Task.Run(() => AiLayoutCompiler.Compile(_source, template, assignments, groups, ct), ct);
@@ -467,6 +507,7 @@ public partial class AiOrganizingWindow : Window
                 return;
             }
             Accepted = new AcceptedAiPlan(_source, outcome.Data!, assignments, groups);
+            AcceptedDraft = editorDraft;
             DialogResult = true;
         }, "正在检查区域和固定图标…");
     }
@@ -502,14 +543,63 @@ public partial class AiOrganizingWindow : Window
     internal async Task ExerciseDemoAsync()
     {
         Intent.Text = "将应用分到右侧，锁定项留在原位";
+        await ToggleFirstRowAsync(IconsGrid, _icons[0]);
+        if (_icons[0].Included)
+            throw new InvalidOperationException("参与复选框没有更新发送范围。");
         AnalyzeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         while (_operation is not null) await Task.Yield();
         if (!DraftTab.IsEnabled || _suggestions.Count == 0)
             throw new InvalidOperationException("智能整理演示未进入方案编辑。");
+        if (_suggestions.Any(row => ReferenceEquals(row.Icon, _icons[0])))
+            throw new InvalidOperationException("被排除的图标仍进入建议。");
+        await ToggleFirstRowAsync(DraftGrid, _suggestions[0]);
+        if (_suggestions[0].Adopt)
+            throw new InvalidOperationException("采纳复选框没有更新当前建议。");
+        var toolsGroup = _groups.Single(group => group.Key == _suggestions[0].Group);
+        var groupName = await FirstCellControlAsync<TextBox>(GroupsGrid, toolsGroup);
+        var groupPeer = new TextBoxAutomationPeer(groupName);
+        ((IValueProvider)groupPeer.GetPattern(PatternInterface.Value)!).SetValue("已改名的工具组");
+        if (toolsGroup.Label != "已改名的工具组")
+            throw new InvalidOperationException("分组名称编辑没有更新当前方案。");
         PreviewButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         while (_operation is not null) await Task.Yield();
         if (Accepted is null)
             throw new InvalidOperationException("智能整理演示未生成预览：" + Status.Text);
+    }
+
+    internal async Task ExerciseRestoredDemoAsync()
+    {
+        if (Tabs.SelectedItem != DraftTab || _icons[0].Included || _suggestions[0].Adopt ||
+            !_groups.Any(group => group.Label == "已改名的工具组") || Intent.Text != "将应用分到右侧，锁定项留在原位")
+            throw new InvalidOperationException("返回编辑后没有保留整理需求、排除项、采纳选择和分组名称。");
+        PreviewButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        while (_operation is not null) await Task.Yield();
+        if (Accepted is null)
+            throw new InvalidOperationException("恢复的方案未能生成预览。");
+    }
+
+    private static async Task ToggleFirstRowAsync(DataGrid grid, object item)
+    {
+        var box = await FirstCellControlAsync<CheckBox>(grid, item);
+        var peer = new CheckBoxAutomationPeer(box);
+        ((IToggleProvider)peer.GetPattern(PatternInterface.Toggle)!).Toggle();
+    }
+
+    private static async Task<T> FirstCellControlAsync<T>(DataGrid grid, object item) where T : FrameworkElement
+    {
+        grid.ScrollIntoView(item, grid.Columns[0]);
+        await grid.Dispatcher.InvokeAsync(grid.UpdateLayout, DispatcherPriority.ApplicationIdle);
+        var cell = grid.Columns[0].GetCellContent(item);
+        return FindControl<T>(cell) ?? throw new InvalidOperationException("找不到智能整理单元格编辑控件。");
+    }
+
+    private static T? FindControl<T>(DependencyObject? root) where T : FrameworkElement
+    {
+        if (root is T control) return control;
+        if (root is null) return null;
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            if (FindControl<T>(VisualTreeHelper.GetChild(root, i)) is { } child) return child;
+        return null;
     }
 
     public sealed class IconRow(DesktopItem item, string reference, CategoryAssignment? baseline) : RowModel
@@ -549,6 +639,7 @@ public partial class AiOrganizingWindow : Window
         public string Name => Icon.Name;
         public string Original => Icon.Original;
         public string Reason { get; } = reason;
+        internal double? RawConfidence { get; } = confidence;
         public string Confidence { get; } = confidence?.ToString("P0") ?? "—";
         public ObservableCollection<GroupRow> Options { get; } = options;
         public string? Group { get => _group; set { Set(ref _group, value); Adopt = value is not null; } }

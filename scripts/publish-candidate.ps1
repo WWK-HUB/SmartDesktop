@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+-rc\.[1-9][0-9]*$')]
     [string]$CandidateVersion = '0.1.0-rc.1',
@@ -58,6 +58,11 @@ try {
     $frameworks = @($runtime.runtimeOptions.includedFrameworks)
     foreach ($framework in @('Microsoft.NETCore.App', 'Microsoft.WindowsDesktop.App')) {
         if ($framework -notin $frameworks.name) { throw "Publish did not include $framework." }
+    }
+
+    $trialGuide = Join-Path $source 'docs/TRIAL_GUIDE.txt'
+    if (Test-Path -LiteralPath $trialGuide -PathType Leaf) {
+        Copy-Item -LiteralPath $trialGuide -Destination (Join-Path $app 'README-试用.txt')
     }
 
     $archiveName = "$name.zip"

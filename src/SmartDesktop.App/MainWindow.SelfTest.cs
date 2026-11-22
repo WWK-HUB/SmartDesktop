@@ -289,25 +289,62 @@ public partial class MainWindow
                 settingsStore.Save(loaded with { Consent = null, ProtectedKey = null });
                 Check(!ModelOrganizer.IsAuthorized(profile, new AiSettingsFile(settingsRoot).Load()!.Consent),
                     "revoked consent remains revoked when settings reopen");
+                var aiHost = new MainWindow(aiSession)
+                {
+                    WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000, ShowInTaskbar = false
+                };
+                aiHost.Show();
+                async Task UseAiEditor(Button entry, Func<AiOrganizingWindow, Task> drive)
+                {
+                    var driver = Dispatcher.InvokeAsync(async () =>
+                    {
+                        var deadline = DateTime.UtcNow.AddSeconds(5);
+                        while (aiHost._aiWindow is null && DateTime.UtcNow < deadline) await Task.Delay(10);
+                        var editor = aiHost._aiWindow ?? throw new InvalidOperationException("智能整理窗口未打开。");
+                        try { await drive(editor); }
+                        catch { editor.Close(); throw; }
+                    }, DispatcherPriority.ApplicationIdle).Task.Unwrap();
+                    entry.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await Task.WhenAll(driver, aiHost._pendingOperation);
+                }
                 await aiSession.Workspace.ScanAsync();
                 var source = aiSession.Workspace.Snapshot!;
-                var baseline = await aiSession.Workspace.GetAiBaselineAsync(source, default);
-                var ai = new AiOrganizingWindow(source, aiSession.Workspace.CaptureAiTemplate(), baseline.Data!, null,
-                    new AiSettingsFile(null), mock: true) { Owner = this, ShowInTaskbar = false };
-                Exception? failure = null;
-                ai.Loaded += async (_, _) =>
+                try
                 {
-                    try { await ai.ExerciseDemoAsync(); }
-                    catch (Exception ex) { failure = ex; ai.Close(); }
-                };
-                Check(ai.ShowDialog() == true && failure is null && ai.Accepted is not null,
-                    failure?.Message ?? "AI demo reaches an accepted editable plan");
-                var accepted = ai.Accepted!;
-                await aiSession.Workspace.PreviewAiAsync(accepted.Source, accepted.Template, accepted.Assignments, accepted.Groups);
-                Check(aiSession.Workspace.CanConfirm && aiSession.Shell.WriteCalls == 0,
-                    "AI preview requires separate confirmation and writes no coordinates");
-                await aiSession.Workspace.ConfirmAsync(true);
-                Check(aiSession.Shell.WriteCalls == 1, "AI preview uses the ordinary confirmed write workflow");
+                    await UseAiEditor(aiHost.AiOrganizingNav, editor => editor.ExerciseDemoAsync());
+                    Check(aiSession.Workspace.CanConfirm && aiSession.Shell.WriteCalls == 0 &&
+                        aiSession.Workspace.Items.Any(row => row.Category == "已改名的工具组"),
+                        "AI WPF row controls edit exclusion, individual adoption and the preview group name");
+                    var excluded = source.Items[0];
+                    Check(aiSession.Coordinator.Plan!.TargetCells.Single(t => t.ItemId == excluded.ItemId).Cell == excluded.CurrentCell,
+                        "excluded icon stays in its original cell");
+                    var firstPreview = aiSession.Coordinator.Plan!.PlanId;
+                    Check(Equals(aiHost.PreviewBackButton.Content, "返回编辑智能方案"), "AI preview exposes an explicit return to its editor");
+                    await UseAiEditor(aiHost.PreviewBackButton, editor => editor.ExerciseRestoredDemoAsync());
+                    Check(aiSession.Workspace.CanConfirm && aiSession.Shell.WriteCalls == 0 &&
+                        aiSession.Coordinator.Plan!.PlanId != firstPreview && aiSession.Workspace.Items.Any(row => row.Category == "已改名的工具组"),
+                        "returning to the AI editor preserves edited choices and regenerates a fresh preview");
+                    await aiSession.Workspace.ConfirmAsync(true);
+                    Check(aiSession.Shell.WriteCalls == 1, "AI preview uses the ordinary confirmed write workflow");
+                    async Task CheckShortcut(Key systemKey, WorkspacePage page)
+                    {
+                        var handled = aiHost.DispatchPageShortcut(Key.System, systemKey);
+                        await aiHost._pendingOperation;
+                        if (!handled || aiSession.Workspace.Page != page)
+                            throw new InvalidOperationException($"Alt+{systemKey} did not reach {page}.");
+                    }
+                    await CheckShortcut(Key.D7, WorkspacePage.Settings);
+                    await CheckShortcut(Key.D5, WorkspacePage.Result);
+                    await CheckShortcut(Key.D6, WorkspacePage.History);
+                    Check(aiSession.Shell.WriteCalls == 1, "WPF Alt system-key routing reaches settings, result and history without additional writes");
+                }
+                finally
+                {
+                    var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    aiHost.Closed += (_, _) => closed.TrySetResult();
+                    aiHost.Close();
+                    await closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                }
             }
             Check(bindingErrors.Messages.Count == 0, "no WPF binding errors");
             File.WriteAllText($"{folder}/report.json", JsonSerializer.Serialize(new

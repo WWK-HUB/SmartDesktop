@@ -302,7 +302,7 @@
                     <WrapPanel Visibility="{Binding Page, Converter={StaticResource PageVisibility}, ConverterParameter=Preview}">
                         <Button x:Name="ConfirmButton" Content="{Binding ConfirmLabel}" Style="{StaticResource Primary}" Click="Confirm_Click" IsEnabled="{Binding CanConfirm}" ToolTip="{Binding DisabledReason}"/>
                         <Button x:Name="CancelButton" Content="取消预览(_X)" Click="Cancel_Click" IsEnabled="{Binding CanCancel}"/>
-                        <Button Content="返回模板" Click="Templates_Click" IsEnabled="{Binding CanClassify}"/>
+                        <Button x:Name="PreviewBackButton" Content="返回模板" Click="PreviewBack_Click" IsEnabled="{Binding CanClassify}"/>
                     </WrapPanel>
                     <Border Background="#EEF3FA" BorderBrush="#D3DFEF" BorderThickness="1" CornerRadius="4" Padding="12,9">
                         <TextBlock Text="{Binding Message}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>

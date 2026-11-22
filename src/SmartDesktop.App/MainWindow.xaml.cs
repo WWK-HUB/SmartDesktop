@@ -19,6 +19,8 @@ public partial class MainWindow : Window
     private readonly bool _uiSelfTest;
     private readonly AiSettingsFile _aiSettings;
     private AiOrganizingWindow? _aiWindow;
+    private AiEditorDraft? _aiDraft;
+    private Guid? _aiPlanId;
     private Task _pendingOperation = Task.CompletedTask;
     private Task _startupOperation = Task.CompletedTask;
     private bool _closing;
@@ -140,20 +142,53 @@ public partial class MainWindow : Window
                 MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-        var window = new AiOrganizingWindow(source, Workspace.CaptureAiTemplate(), baseline.Data!,
-            _session.Shell as IAiDesktopMetadata, _aiSettings, _mock is not null) { Owner = this };
+        await EditAiOrganizingAsync(source, Workspace.CaptureAiTemplate(), baseline.Data!);
+    }
+
+    private bool CanReturnToAiDraft => _aiDraft is not null && _aiPlanId is { } planId &&
+        _session.Coordinator.Plan?.PlanId == planId && Workspace.Page == WorkspacePage.Preview;
+
+    private void PreviewBack_Click(object sender, RoutedEventArgs e) =>
+        Start(CanReturnToAiDraft ? ReturnToAiDraftAsync : Workspace.ShowTemplatesAsync);
+
+    private async Task ReturnToAiDraftAsync()
+    {
+        await Dispatcher.Yield(DispatcherPriority.Background);
+        if (!CanReturnToAiDraft || _aiDraft is not { } draft || Workspace.Snapshot is not { } snapshot ||
+            snapshot.SnapshotId != draft.Source.SnapshotId || snapshot.Fingerprint != draft.Source.Fingerprint ||
+            _observationInvalidationQueued || _closing)
+            return;
+        await Workspace.CancelAsync();
+        if (_session.Coordinator.Plan is not null || _observationInvalidationQueued || _closing) return;
+        await EditAiOrganizingAsync(snapshot, draft.OriginalTemplate, draft.Baseline, draft);
+    }
+
+    private async Task EditAiOrganizingAsync(DesktopSnapshot source, LayoutTemplate template,
+        CategoryAssignment[] baseline, AiEditorDraft? draft = null)
+    {
+        var window = new AiOrganizingWindow(source, template, baseline, _session.Shell as IAiDesktopMetadata,
+            _aiSettings, _mock is not null) { Owner = this };
+        if (draft is not null) window.RestoreDraft(draft);
         _aiWindow = window;
         try
         {
-            if (window.ShowDialog() == true && window.Accepted is { } accepted &&
+            if (window.ShowDialog() == true && window.Accepted is { } accepted && window.AcceptedDraft is { } savedDraft &&
                 !_observationInvalidationQueued && !_closing)
+            {
                 await Workspace.PreviewAiAsync(accepted.Source, accepted.Template, accepted.Assignments, accepted.Groups);
+                if (Workspace.Page == WorkspacePage.Preview && _session.Coordinator.Plan is { } plan)
+                {
+                    _aiPlanId = plan.PlanId;
+                    _aiDraft = savedDraft;
+                }
+            }
         }
         finally { _aiWindow = null; }
     }
     private void Home_Click(object sender, RoutedEventArgs e) => Start(Workspace.ShowHomeAsync);
     private void Classify_Click(object sender, RoutedEventArgs e) => Start(Workspace.ShowClassificationAsync);
-    private void Templates_Click(object sender, RoutedEventArgs e) => Start(Workspace.ShowTemplatesAsync);
+    private void Templates_Click(object sender, RoutedEventArgs e) =>
+        Start(CanReturnToAiDraft ? ReturnToAiDraftAsync : Workspace.ShowTemplatesAsync);
     private void Cancel_Click(object sender, RoutedEventArgs e) => Start(Workspace.CancelAsync);
     private void History_Click(object sender, RoutedEventArgs e) => Start(Workspace.ShowHistoryAsync);
     private void Restore_Click(object sender, RoutedEventArgs e) => Start(Workspace.PreviewRestoreAsync);
@@ -267,6 +302,12 @@ public partial class MainWindow : Window
             ? $"Mock 写入批次：{mock.Shell.WriteCalls}  ·  视觉：{_session.Coordinator.VisualState}  ·  状态：{_session.Coordinator.State}"
             : $"真实适配器  ·  视觉：{_session.Coordinator.VisualState}  ·  状态：{_session.Coordinator.State}  ·  未确认的操作不会写入";
         var page = Workspace.Page;
+        if (_session.Coordinator.Plan?.PlanId != _aiPlanId)
+        {
+            _aiPlanId = null;
+            _aiDraft = null;
+        }
+        PreviewBackButton.Content = CanReturnToAiDraft ? "返回编辑智能方案" : "返回模板";
         foreach (var (button, active) in new[]
         {
             (HomeNav, page == WorkspacePage.Scan), (ClassificationNav, page == WorkspacePage.Classification),

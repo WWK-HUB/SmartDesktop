@@ -40,18 +40,7 @@ public partial class MainWindow
     {
         if (e.KeyboardDevice.Modifiers == ModifierKeys.Alt)
         {
-            var action = e.Key switch
-            {
-                Key.D1 or Key.NumPad1 => (Func<System.Threading.Tasks.Task>?)Workspace.ShowHomeAsync,
-                Key.D2 or Key.NumPad2 => Workspace.CanClassify ? Workspace.ShowClassificationAsync : null,
-                Key.D3 or Key.NumPad3 => Workspace.CanClassify ? Workspace.ShowTemplatesAsync : null,
-                Key.D4 or Key.NumPad4 => Workspace.CanPreview ? PreviewWithScenarioAsync : null,
-                Key.D5 or Key.NumPad5 => Workspace.CanViewResult ? Workspace.ShowResultAsync : null,
-                Key.D6 or Key.NumPad6 => Workspace.ShowHistoryAsync,
-                Key.D7 or Key.NumPad7 => Workspace.ShowSettingsAsync,
-                _ => null
-            };
-            if (action is not null) { e.Handled = true; Start(action); }
+            e.Handled = DispatchPageShortcut(e.Key, e.SystemKey);
             return;
         }
         if (e.Key == Key.F5 && Workspace.CanScan)
@@ -59,5 +48,23 @@ public partial class MainWindow
             e.Handled = true;
             Start(Workspace.ScanAsync);
         }
+    }
+
+    private bool DispatchPageShortcut(Key key, Key systemKey)
+    {
+        var action = (key == Key.System ? systemKey : key) switch
+        {
+            Key.D1 or Key.NumPad1 => (Func<Task>?)Workspace.ShowHomeAsync,
+            Key.D2 or Key.NumPad2 => Workspace.CanClassify ? Workspace.ShowClassificationAsync : null,
+            Key.D3 or Key.NumPad3 => CanReturnToAiDraft ? ReturnToAiDraftAsync : Workspace.CanClassify ? Workspace.ShowTemplatesAsync : null,
+            Key.D4 or Key.NumPad4 => Workspace.CanPreview ? PreviewWithScenarioAsync : null,
+            Key.D5 or Key.NumPad5 => Workspace.CanViewResult ? Workspace.ShowResultAsync : null,
+            Key.D6 or Key.NumPad6 => Workspace.ShowHistoryAsync,
+            Key.D7 or Key.NumPad7 => Workspace.ShowSettingsAsync,
+            _ => null
+        };
+        if (action is null) return false;
+        Start(action);
+        return true;
     }
 }

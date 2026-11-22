@@ -897,7 +897,7 @@ public sealed partial class DesktopWorkspace(AppCoordinator coordinator, ISnapsh
     private void Changed() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(""));
     public static string Format(Cell? cell) => cell is null ? "未知" : $"({cell.Col}, {cell.Row})";
     public static string CategoryLabel(string? id) => id switch
-    { "dev" => "开发", "design" => "设计", "office" => "办公", "project" => "项目", null => "待分类", _ => id };
+    { "dev" => "开发", "design" => "设计", "office" => "办公", "project" => "项目", null or "unclassified" => "待分类", _ => id };
     public static string StatusLabel(ExecutionStatus status) => status switch
     {
         ExecutionStatus.Ok => "ok · 成功", ExecutionStatus.Partial => "partial · 部分成功",

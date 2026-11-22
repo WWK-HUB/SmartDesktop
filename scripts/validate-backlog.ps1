@@ -15,8 +15,27 @@ foreach ($task in $tasks) {
     if ($task.milestone -notin $meta.milestones) { throw "Unknown milestone: $($task.id)" }
     if ($task.track -eq 'product' -and (-not $task.requiredForProduct -or $task.role -eq 'Team')) { throw "Product responsibility missing: $($task.id)" }
     if ($task.track -ne 'product' -and $task.requiredForProduct) { throw "Non-product task marked required: $($task.id)" }
-    if ($task.track -ne 'setup' -and $task.ownerRole -in $task.reviewers) { throw "Self review: $($task.id)" }
-    if (@($task.deliverables).Count -eq 0 -or @($task.acceptance).Count -eq 0 -or @($task.reviewers).Count -eq 0) { throw "Incomplete task: $($task.id)" }
+    $singleOwner = $false
+    if ($task.PSObject.Properties.Name -contains 'executionMode') {
+        if ($task.executionMode -ne 'single-owner' -or $task.id -notin @('A-17','C-11','C-12') -or
+            $task.track -ne 'optional-ai' -or $task.requiredForProduct -or
+            $task.role -ne '组长' -or $task.ownerRole -ne '组长' -or
+            $task.executionScope -ne 'deferred' -or $task.phase -ne -1 -or
+            @($task.collaborators).Count -ne 0 -or @($task.reviewers).Count -ne 0 -or
+            $task.PSObject.Properties.Name -notcontains 'reviewPolicy' -or $task.reviewPolicy -ne 'self-review-disclosed' -or
+            $task.PSObject.Properties.Name -notcontains 'ownershipDecision' -or
+            $task.ownershipDecision -ne 'docs/decisions/ADR-0006-ai-single-owner-workflow.md') {
+            throw "Invalid single-owner policy: $($task.id)"
+        }
+        $singleOwner = $true
+        Write-Host "DEVIATION: $($task.id) uses disclosed owner self-review; no independent approval is claimed."
+    }
+    elseif ($task.PSObject.Properties.Name -contains 'reviewPolicy' -or $task.PSObject.Properties.Name -contains 'ownershipDecision') {
+        throw "Orphan ownership policy: $($task.id)"
+    }
+    if (-not $singleOwner -and $task.track -ne 'setup' -and $task.ownerRole -in $task.reviewers) { throw "Self review: $($task.id)" }
+    if (@($task.deliverables).Count -eq 0 -or @($task.acceptance).Count -eq 0 -or
+        (-not $singleOwner -and @($task.reviewers).Count -eq 0)) { throw "Incomplete task: $($task.id)" }
 }
 $visiting = @{}
 $finished = @{}

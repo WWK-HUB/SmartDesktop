@@ -80,6 +80,9 @@ for ($i = 0; $i -lt $meta.milestones.Count; $i++) {
 foreach ($label in @('priority:P2','track:setup','track:product','track:course','track:optional-ai')) {
     $null = Invoke-GitHub @('label','create',$label,'--repo',$Repository,'--color','0052CC','--description','Backlog scope classification','--force')
 }
+foreach ($label in @('role:组长','workflow:single-owner')) {
+    $null = Invoke-GitHub @('label','create',$label,'--repo',$Repository,'--color','0052CC','--description','AI extension owned by the project owner; disclosed self-review','--force')
+}
 $phasePlan = Get-Content -LiteralPath (Join-Path $root 'docs/phases/phase-plan.json') -Raw -Encoding utf8 | ConvertFrom-Json
 foreach ($number in 0..(($phasePlan.phases|Measure-Object number -Maximum).Maximum)) {
     $label = 'phase:' + $number.ToString('00')
@@ -88,8 +91,14 @@ foreach ($number in 0..(($phasePlan.phases|Measure-Object number -Maximum).Maxim
 foreach ($label in @('stage:current','stage:later','stage:previous','stage:setup','stage:deferred','scope:development','scope:deferred','scope:setup')) {
     $null = Invoke-GitHub @('label','create',$label,'--repo',$Repository,'--color','0052CC','--description','Current execution availability','--force')
 }
+function Is-TaskLabel([string]$Name) {
+    return $Name -match '^(role:|priority:|track:|phase:|stage:|scope:|workflow:single-owner$)'
+}
 function Task-Labels($Task) {
     $scope = 'scope:' + $Task.executionScope
+    if ($Task.PSObject.Properties.Name -contains 'executionMode' -and $Task.executionMode -eq 'single-owner') {
+        return @(('role:' + $Task.role), ('priority:' + $Task.priority), ('track:' + $Task.track), $scope, 'workflow:single-owner')
+    }
     if($Task.executionScope -eq 'deferred'){
         return @(('role:' + $Task.role), ('priority:' + $Task.priority), ('track:' + $Task.track), $scope, 'stage:deferred')
     }
@@ -97,10 +106,12 @@ function Task-Labels($Task) {
     return @(('role:' + $Task.role), ('priority:' + $Task.priority), ('track:' + $Task.track), ('phase:' + ([int]$Task.phase).ToString('00')), $stage, $scope)
 }
 function Body($Task) {
+    $singleOwner = $Task.PSObject.Properties.Name -contains 'executionMode' -and $Task.executionMode -eq 'single-owner'
     $deps = @($Task.dependencies | ForEach-Object {
         if ($map.ContainsKey($_)) { "[$_]($($map[$_].html_url))" } else { "``$_``" }
     }) -join ', '
-    $startNote = if ($Task.executionScope -eq 'deferred') { '本卡暂缓，未排入当前33项开发流程。保留原需求和依赖，后续由组长另行开启并重新排期，不自动接在第4阶段后。' }
+    $startNote = if ($singleOwner) { $Task.startPolicy }
+        elseif ($Task.executionScope -eq 'deferred') { '本卡暂缓，未排入当前33项开发流程。保留原需求和依赖，后续由组长另行开启并重新排期，不自动接在第4阶段后。' }
         elseif ($Task.canStartWithMock) { '本阶段正式开启后，可用已合并 Contracts/Mock 独立开发；同角色本阶段依赖按顺序完成，真实验收不得用Mock冒充。后续阶段未开启前不提前实施。' }
         else { '最终验证使用真实实现和候选产物；依赖未完成时只能准备测试/文档，不能关闭本卡或代填结果。' }
     $note = switch ($Task.track) {
@@ -109,8 +120,10 @@ function Body($Task) {
         'optional-ai' { '本卡是设计明确的 P2 可选扩展，有具体分工但不阻塞完整 P0+P1 产品。任何真实外发/付费调用仍须已有明确授权。' }
         default { '本卡是人员、环境或课程条件准备；只由实际参与者补充真人信息，不伪造确认。' }
     }
+    if ($singleOwner) { $note = '本 AI 扩展由项目负责人独立完成，不分配 A/B/C/D；仅作负责人自审，不声称独立审查通过。技术依赖、CI、实际授权和实机关卡照常核验，其他暂缓任务不自动开启。' }
     if (-not $deps) { $deps = '无代码前置依赖；成员环境与契约确认仍按 TEAM-01/03 执行。' }
-    $phaseRule = if ($Task.executionScope -eq 'deferred') { '**暂缓：不属于当前开发流程，没有开工阶段。** 当前只做第1～4阶段33项功能开发/集成；本卡待组长后续另排。保留Issue编号与真实进度，未完成不假关闭。' }
+    $phaseRule = if ($singleOwner) { '**AI 扩展独立开发（ADR-0006）：由用户本人统一负责，跨模块按技术依赖连续推进，不等待角色交接、四人起点或旧阶段开启。** 编号保留历史关联，功能和验收须凭真实证据完成。' }
+        elseif ($Task.executionScope -eq 'deferred') { '**暂缓：不属于当前开发流程，没有开工阶段。** 当前只做第1～4阶段33项功能开发/集成；本卡待组长后续另排。保留Issue编号与真实进度，未完成不假关闭。' }
         elseif ($Task.phase -eq 0) { '通用准备（不计入33项开发流程）：组长已确认ABCD分工；姓名/账号字段按真实信息补充。各成员的环境检查随第一阶段完成，不等待他人的实现代码。' }
         elseif ($Task.phase -eq $phasePlan.currentPhase) { '当前第' + $Task.phase + '阶段：从同一冻结main提交独立开发；本角色按连续编号在同一阶段分支依次完成多卡，提交一个PR。只用冻结公共边界和本人代码，不取同阶段他人未合并实现。第一阶段A-03仅兼容新增，新API下一阶段才采用。本阶段全部PR审查合并且main CI通过后才进入下一阶段。' }
         elseif ($Task.phase -lt $phasePlan.currentPhase) { '此前第' + $Task.phase + '阶段：保留原验收记录；维护或补修另开Bug，不覆盖真实进度。' }
@@ -126,6 +139,9 @@ function Body($Task) {
         acceptance = (@($Task.acceptance | ForEach-Object { '- [ ] ' + $_ }) -join "`n")
         requirements = ($Task.requirements -join ', ')
         phaseRule = $phaseRule; phaseTitle = $Task.phaseTitle; releaseCriteria = $release; integrationAcceptance = $integration
+        scopeRule = $(if ($singleOwner) { '本卡的 deferred/phase=-1 仅保留原四阶段范围分类，独立开发规则以 ADR-0006 和 executionMode=single-owner 为准；不需重新分配角色。' } else { '只有scope:development属于当前4阶段开发流程，暂缓卡没有开工阶段；优先级/里程碑不表示现在可开始。' })
+        reviewRule = $(if ($singleOwner) { '负责人自审；未安排独立他人审查，不生成 APPROVED 或角色代签' } else { ($Task.reviewers -join ', ') + '（实际映射后须由作者之外的人审查）' })
+        ownerRule = $(if ($singleOwner) { '用户本人（项目负责人）统一负责，无需填写 A/B/C/D 实施与审查分工；GitHub assignee 保留实际账号，不伪造身份。' } else { '实际姓名、GitHub assignee 和日期待 TEAM-01/02 补充；这不表示无人负责，主责角色如上。' })
     }
     $body = $template
     foreach ($key in $values.Keys) { $body = $body.Replace('{{' + $key + '}}', [string]$values[$key]) }
@@ -170,7 +186,7 @@ foreach ($task in $tasks) {
         $desired = [regex]::Replace($oldBody, $pattern, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $replacement })
     }
     elseif ($current.comments -gt 0 -or $current.state -ne 'open') { throw "Unmanaged issue #$number has human activity; inspect before takeover." }
-    $labels = @($current.labels | ForEach-Object { $_.name } | Where-Object { $_ -notmatch '^(role:|priority:|track:|phase:|stage:|scope:)' })
+    $labels = @($current.labels | ForEach-Object { $_.name } | Where-Object { -not (Is-TaskLabel $_) })
     $labels += @(Task-Labels $task)
     $expectedBodies[$task.id] = $desired
     $title = '[' + $task.id + '] ' + $task.title
@@ -186,7 +202,7 @@ $mapping = @()
 foreach ($task in $tasks) {
     $issue = Find-TaskIssue $task $final
     if ($null -eq $issue -or $issue.title -ne ('[' + $task.id + '] ' + $task.title) -or $issue.body.Trim() -ne $expectedBodies[$task.id].Trim()) { throw "Read-back mismatch: $($task.id)" }
-    $actualLabels=@($issue.labels|ForEach-Object {$_.name}|Where-Object {$_ -match '^(role:|priority:|track:|phase:|stage:|scope:)'}|Sort-Object)
+    $actualLabels=@($issue.labels|ForEach-Object {$_.name}|Where-Object {Is-TaskLabel $_}|Sort-Object)
     if(($actualLabels -join '|') -ne (@(Task-Labels $task|Sort-Object) -join '|')){throw "Read-back label mismatch: $($task.id)"}
     $mapping += [pscustomobject]@{ id = $task.id; number = $issue.number; url = $issue.html_url }
 }

@@ -2525,25 +2525,34 @@
   },
   {
     "id": "A-17",
-    "role": "A",
-    "ownerRole": "A",
+    "role": "组长",
+    "ownerRole": "组长",
+    "executionMode": "single-owner",
+    "reviewPolicy": "self-review-disclosed",
+    "ownershipDecision": "docs/decisions/ADR-0006-ai-single-owner-workflow.md",
     "track": "optional-ai",
     "requiredForProduct": false,
     "priority": "P2",
     "milestone": "M7 AI可选扩展",
-    "title": "可选：设计并实现AI授权、配置和提供方适配边界",
+    "title": "可选：实现用户自配O/A模型、桌面元数据知情授权与连接适配",
     "dependencies": [
       "A-03",
       "D-04"
     ],
-    "paths": "可选AI接口/设置、App授权页、测试",
+    "paths": "AI接口/设置、App授权页、O/A适配器、只读桌面路径投影、凭据存储与测试",
     "deliverables": [
-      "定义明确开关、最小发送字段、独立知情确认、凭据安全存放和取消/超时/离线回退。",
-      "提供可替换Provider和测试响应，不要求自主Agent系统命令，不擅自使用付费模型或发送真实数据。"
+      "按ADR-0005同时支持用户配置API基础地址、O（OpenAI）/A（Anthropic）兼容协议、模型名称和密钥，分别实现真实协议请求与响应映射。",
+      "新增默认未勾选的知情确认项，告知显示名称、完整路径、快捷方式目标路径等白名单元数据及用户需求会发送至所配置服务，说明个人信息与可能费用。",
+      "独立持久化绑定服务地址、协议、字段集和告知版本的同意记录；有效授权内正常使用，不逐次弹窗；支持拒绝、撤回、切换服务和扩大范围后重新确认。",
+      "新增经本地图标身份核验的只读路径投影，不从opaque persistentKey猜路径，不改旧快照schema/摘要；文件正文、截图、启动参数和内部持久身份不得外发。",
+      "密钥按当前用户加密存放或仅本次使用；合成连接测试需主动触发，实现能力检测、取消/超时/有限重试与离线回退。"
     ],
     "acceptance": [
-      "默认关闭且不影响完整规则产品验收，拒绝授权时零请求，密钥不进仓库/日志。",
-      "实际提供方/费用/外发数据需已有明确授权，未接真实服务可保留明确未完成状态。"
+      "O/A两种协议均有地址、模型、凭据及实际请求结构的适配证据；只完成O或只获取模型列表不算完成。",
+      "默认关闭，未同意/撤回/关闭时零模型请求；保存配置或读取旧AiEnabled不能生成同意；授权可跨重启复用，地址/协议/字段范围变化后重新确认。",
+      "同意后可发送已告知的名称/路径等字段；排除项、禁发字段不得混入；模型/密钥变化使旧建议和能力检测失效，不自动扩大授权。",
+      "密钥仅用于选定服务的鉴权，不进模型上下文、日志、仓库或导出；路径/名称/模型正文同样不进诊断，失败或取消不触发桌面写入。",
+      "真实提供方、外发数据和费用均有明确同意，真实兼容性与合成适配证据分开记录，未验证项如实保留。"
     ],
     "requirements": [
       "FR-12"
@@ -2551,42 +2560,43 @@
     "coverageAreas": [
       "optional-ai-consent"
     ],
-    "collaborators": [
-      "C",
-      "D"
-    ],
-    "reviewers": [
-      "B"
-    ],
+    "collaborators": [],
+    "reviewers": [],
     "canStartWithMock": true,
     "phase": -1,
-    "phaseTitle": "暂缓，未排入当前开发流程",
+    "phaseTitle": "AI扩展独立开发，不属于原四阶段派工",
     "mergeDependencies": [],
-    "startPolicy": "暂不实施；保留原需求、依赖和Issue编号，后续由组长另行开启并重新排期，不自动接在第4阶段后。",
+    "startPolicy": "按ADR-0006由项目负责人独立开发；后续明确实现请求可跨模块按技术依赖连续推进，无需重新分配角色或等待A/B/C/D审查及阶段开启。本次仅修改工作规则，不把功能或验证记为完成。",
     "workType": "AI",
     "executionScope": "deferred"
   },
   {
     "id": "C-11",
-    "role": "C",
-    "ownerRole": "C",
+    "role": "组长",
+    "ownerRole": "组长",
+    "executionMode": "single-owner",
+    "reviewPolicy": "self-review-disclosed",
+    "ownershipDecision": "docs/decisions/ADR-0006-ai-single-owner-workflow.md",
     "track": "optional-ai",
     "requiredForProduct": false,
     "priority": "P2",
     "milestone": "M7 AI可选扩展",
-    "title": "可选：实现结构化AI分类建议与离线降级",
+    "title": "可选：实现按用户需求的全桌面AI分类、差异采纳与离线降级",
     "dependencies": [
       "A-17",
       "C-05"
     ],
     "paths": "Planning可选适配、App建议确认、测试",
     "deliverables": [
-      "AI仅返回受校验类别/理由/置信信息，未知/非法/超时结果回退规则或人工。",
-      "不覆盖manual/userRule/builtinRule优先级，未确认建议不当成人工指定，不直接写位置。"
+      "按ADR-0005使用有效授权内的桌面白名单元数据和用户需求分析选定范围，可覆盖全部可见图标，不仅补齐离线规则未分类项。",
+      "AI仅返回受校验临时图标编号、类别、理由与置信信息；校验未知/重复身份、类别、注入、空白和截断，未知/非法/超时结果回退规则或人工。",
+      "展示当前分类与模型建议差异，支持逐项/批量采纳；自动优先级仍为manual > userRule > builtinRule > ai，用户明确采纳的变更构成本次人工决策，保留AI来源，不自动保存长期规则。",
+      "可信采纳记录绑定快照及相关输入版本，在重新分类和预览时保留；未采纳建议不执行，取消/撤回/输入变化后拒绝旧结果。"
     ],
     "acceptance": [
-      "有结构化校验、提示注入/非法输出和无网络负例，规则全流程不依赖AI。",
-      "只有用户允许的数据字段外发，UI标明建议来源，未确认建议不会自动执行。"
+      "在合成桌面按用户需求产生跨已有分类的差异建议，用户可明确采纳；不拿扩展名规则输出冒充模型理解，不静默覆盖已有规则或人工选择。",
+      "只有已告知同意的字段外发，UI标明模型来源；未采纳不执行，已采纳不因Confirmed=false重置或预览离线重算丢失。",
+      "覆盖提示注入、伪造/重复编号、非法输出、拒绝、空白/截断、断网、撤回和迟到响应；任何失败不产生Shell写入，离线全流程可用。"
     ],
     "requirements": [
       "FR-02",
@@ -2595,44 +2605,46 @@
     "coverageAreas": [
       "optional-ai-classification"
     ],
-    "collaborators": [
-      "A",
-      "D"
-    ],
-    "reviewers": [
-      "B"
-    ],
+    "collaborators": [],
+    "reviewers": [],
     "canStartWithMock": true,
     "phase": -1,
-    "phaseTitle": "暂缓，未排入当前开发流程",
+    "phaseTitle": "AI扩展独立开发，不属于原四阶段派工",
     "mergeDependencies": [],
-    "startPolicy": "暂不实施；保留原需求、依赖和Issue编号，后续由组长另行开启并重新排期，不自动接在第4阶段后。",
+    "startPolicy": "按ADR-0006由项目负责人独立开发；A-17依赖满足后在同一功能分支继续，不等待原A/C角色交接或B/D审查。本次仅修改工作规则，不把功能或验证记为完成。",
     "workType": "AI",
     "executionScope": "deferred"
   },
   {
     "id": "C-12",
-    "role": "C",
-    "ownerRole": "C",
+    "role": "组长",
+    "ownerRole": "组长",
+    "executionMode": "single-owner",
+    "reviewPolicy": "self-review-disclosed",
+    "ownershipDecision": "docs/decisions/ADR-0006-ai-single-owner-workflow.md",
     "track": "optional-ai",
     "requiredForProduct": false,
     "priority": "P2",
     "milestone": "M7 AI可选扩展",
-    "title": "可选：自然语言转布局参数并进入普通预览确认链",
+    "title": "可选：实现自然语言按需布局及智能整理预览执行恢复闭环",
     "dependencies": [
       "A-17",
+      "C-11",
       "C-03",
       "C-06",
       "A-05"
     ],
     "paths": "Planning参数解析、App输入与预览、测试",
     "deliverables": [
-      "将自然语言转受限类别次序/区域偏好/锁定等参数，仍由确定性规划器校验和生成计划。",
-      "非法参数、容量冲突、模型命令/像素坐标注入明确拒绝；允许人工修改后重新预览。"
+      "按ADR-0005结合用户需求、桌面分类及布局上下文，解析受限类别次序、方位/区域偏好和明确目标引用，提供可编辑草案。",
+      "实现本地布局偏好编译器，把左/右/下等语义转换为合法模板；由确定性规划器校验容量、重叠、锁定并生成计划。",
+      "新增类别可确认、同名目标可消歧；非法参数、容量冲突、模型命令/像素坐标注入明确拒绝，已有锁定非经明确选择不解除。",
+      "接通需求输入、分类差异采纳、合法预览、执行确认、重扫、备份复读、串行执行、逐项回读和历史恢复；模型同意不能替代执行Approval。"
     ],
     "acceptance": [
-      "请求不直接执行任何系统命令、文件操作或位置写入；按正常新计划重新确认、备份、校验。",
-      "关AI/断网仍可用模板完成全部整理，未授权真实模型调用时只用合成测试响应。"
+      "可按课程资料分组、开发工具分组、办公放左侧且锁定项不动等需求形成可编辑合法预览；整体效果不能停留在连接测试或建议文本。",
+      "请求不直接执行系统命令、文件操作或位置写入；最终计划仍须明确确认、重扫、备份复读和校验，不接受旧快照/旧授权/旧计划。",
+      "关AI/断网仍可用模板完成全部整理；O/A真实服务和隔离环境整理/恢复分别记录真实证据，未授权真实调用时只使用合成测试响应。"
     ],
     "requirements": [
       "FR-05",
@@ -2644,17 +2656,13 @@
     "coverageAreas": [
       "optional-natural-language"
     ],
-    "collaborators": [
-      "A"
-    ],
-    "reviewers": [
-      "B"
-    ],
+    "collaborators": [],
+    "reviewers": [],
     "canStartWithMock": true,
     "phase": -1,
-    "phaseTitle": "暂缓，未排入当前开发流程",
+    "phaseTitle": "AI扩展独立开发，不属于原四阶段派工",
     "mergeDependencies": [],
-    "startPolicy": "暂不实施；保留原需求、依赖和Issue编号，后续由组长另行开启并重新排期，不自动接在第4阶段后。",
+    "startPolicy": "按ADR-0006由项目负责人独立开发；A-17/C-11及布局技术依赖满足后连续集成，不等待跨角色分支合并或阶段开启。本次仅修改工作规则，不把功能或验证记为完成。",
     "workType": "AI",
     "executionScope": "deferred"
   }

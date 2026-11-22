@@ -1,5 +1,7 @@
 # 当前开发任务（33项）
 
+2026-11-22 AI 独立开发规则以 [ADR-0006](../decisions/ADR-0006-ai-single-owner-workflow.md) 为准：A-17/#52、C-11/#53、C-12/#54 统一由用户本人（项目负责人）负责，旧编号不再表示 A/C 分工；可跨模块在同一功能分支连续开发，不等待 B/D 协作审查或原四阶段开启，按负责人自审如实记录。本文旧成员/阶段规则对本扩展有冲突时由该例外覆盖；其他任务及技术/实机验证要求保留。
+
 成员与Agent开工先看[各阶段各成员Issue完成安排](../phases/MEMBER_ISSUE_SCHEDULE.md)：包含4阶段顺序、每卡GitHub编号/审查人、分支和完成规则。只做已开启阶段本人任务，资料冲突先由组长核对。
 
 [GitHub当前开发清单](https://github.com/WWK-HUB/SmartDesktop/issues?q=is%3Aissue%20is%3Aopen%20label%3Ascope%3Adevelopment) · [组长流程](../team/LEADER_WORKFLOW.md) · [暂缓任务](DEFERRED.md)

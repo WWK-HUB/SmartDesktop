@@ -26,7 +26,9 @@ internal sealed record ProbeItem(
     bool Movable,
     bool PositionKnown,
     int PixelX,
-    int PixelY);
+    int PixelY,
+    string? FileSystemPath = null,
+    string? ShortcutTarget = null);
 
 internal sealed record ProbeEnvironment(
     int MonitorCount,

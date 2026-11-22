@@ -38,6 +38,12 @@ public partial class MainWindow
     /// <summary>Alt+1..7 jumps between pages; F5 rescans. Disabled targets are skipped, never silently retried.</summary>
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.F1 && e.KeyboardDevice.Modifiers == ModifierKeys.None)
+        {
+            e.Handled = true;
+            if (!e.IsRepeat) ShowGettingStarted();
+            return;
+        }
         if (e.KeyboardDevice.Modifiers == ModifierKeys.Alt)
         {
             e.Handled = DispatchPageShortcut(e.Key, e.SystemKey);

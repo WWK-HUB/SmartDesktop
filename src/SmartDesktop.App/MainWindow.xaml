@@ -34,12 +34,14 @@
         <Grid.RowDefinitions><RowDefinition Height="76"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <Border Background="#F3F6FB" BorderBrush="#DBE3EE" BorderThickness="0,0,0,1" Padding="26,16">
             <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="205"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="205"/><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <TextBlock Text="SmartDesktop" Foreground="{StaticResource Accent}" FontSize="25" FontWeight="SemiBold" VerticalAlignment="Center"/>
                 <TextBlock Grid.Column="1" Text="桌面图标整理" FontSize="18" VerticalAlignment="Center"/>
                 <Border Grid.Column="2" Background="#E3ECFA" CornerRadius="4" Padding="12,7" VerticalAlignment="Center">
                     <TextBlock x:Name="AdapterBadge" Text="Mock · 合成数据" Foreground="{StaticResource Accent}" FontWeight="SemiBold"/>
                 </Border>
+                <Button Grid.Column="3" x:Name="GuideButton" Content="新手教程" Click="Guide_Click"
+                        VerticalAlignment="Center" Margin="12,0,0,0" Padding="12,7" ToolTip="重新查看 SmartDesktop 的基本操作（F1）"/>
             </Grid>
         </Border>
         <Grid Grid.Row="1">

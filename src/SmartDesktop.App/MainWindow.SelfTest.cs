@@ -90,6 +90,35 @@ public partial class MainWindow
             await Capture($"{folder}/03-template.png");
             await Click(GenerateButton);
             Check(Workspace.CanConfirm && Workspace.PlanSummary.Contains("拟移动 7 项"), "valid preview counts seven changed icons");
+            var planBeforeGuide = _session.Coordinator.Plan!.PlanId;
+            Check(GuideButton.IsEnabled, "help is available on the preview page");
+            var readGuide = Dispatcher.InvokeAsync(() =>
+            {
+                var guide = System.Windows.Application.Current.Windows.OfType<GettingStartedWindow>().Single();
+                try
+                {
+                    void Advance() => guide.NextButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Check(guide.Owner == this && Equals(guide.DismissButton.Content, "关闭") &&
+                        guide.StepTitle.Text == "扫描桌面" && !guide.BackButton.IsEnabled, "help opens the owned guide at the first step");
+                    Advance();
+                    Check(guide.StepHint.Text.Contains("数据授权") && guide.BackButton.IsEnabled, "guide explains model consent and enables going back");
+                    guide.BackButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Check(guide.StepTitle.Text == "扫描桌面" && !guide.BackButton.IsEnabled, "going back returns to the first step");
+                    Advance();
+                    Advance();
+                    Check(guide.StepBody.Text.Contains("确认整理"), "guide describes explicit confirmation");
+                    Advance();
+                    Check(guide.StepBody.Text.Contains("预览所选恢复") && Equals(guide.NextButton.Content, "完成"),
+                        "final step shows how to preview a restore and finish");
+                    Advance();
+                }
+                finally { if (guide.IsVisible) guide.Close(); }
+            }, DispatcherPriority.ApplicationIdle).Task;
+            GuideButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await readGuide;
+            Check(Workspace.Page == WorkspacePage.Preview && Workspace.CanConfirm &&
+                _session.Coordinator.Plan?.PlanId == planBeforeGuide && _mock!.Shell.WriteCalls == 0,
+                "replaying the guide preserves the confirmable preview and writes zero");
             Check(ConfirmButton.FocusVisualStyle is not null && ScanButton.Focusable && KeyboardNavigation.GetIsTabStop(ScanButton), "primary controls have keyboard focus affordances");
             await Capture($"{folder}/04-preview.png");
             Width = 1040; Height = 760;

@@ -32,7 +32,15 @@
                     <DataGrid x:Name="IconsGrid" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
                               AutomationProperties.Name="本次参与整理的图标">
                         <DataGrid.Columns>
-                            <DataGridCheckBoxColumn Header="参与" Binding="{Binding Included, UpdateSourceTrigger=PropertyChanged}" Width="64"/>
+                            <DataGridTemplateColumn Header="参与" Width="64">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <CheckBox HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  IsChecked="{Binding Included, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                  AutomationProperties.Name="{Binding Name, StringFormat=参与整理：{0}}"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                             <DataGridTextColumn Header="图标" Binding="{Binding Name}" IsReadOnly="True" Width="*"/>
                             <DataGridTextColumn Header="当前分类" Binding="{Binding Original}" IsReadOnly="True" Width="160"/>
                             <DataGridTextColumn Header="类型" Binding="{Binding Kind}" IsReadOnly="True" Width="110"/>
@@ -42,12 +50,19 @@
             </TabItem>
             <TabItem x:Name="DraftTab" Header="编辑方案" IsEnabled="False">
                 <Grid Margin="12">
-                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="150"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <TextBlock Text="编辑分组名称、方位和图标归属。未勾选采纳的建议会保留原分类，待确认项默认留在原位。" TextWrapping="Wrap"/>
-                    <DataGrid x:Name="GroupsGrid" Grid.Row="1" Margin="0,6" AutoGenerateColumns="False" CanUserAddRows="False"
+                    <DataGrid x:Name="GroupsGrid" Grid.Row="1" Margin="0,6" MaxHeight="116" AutoGenerateColumns="False" CanUserAddRows="False"
                               CanUserDeleteRows="False" AutomationProperties.Name="整理分组">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="分组名称" Binding="{Binding Label, UpdateSourceTrigger=PropertyChanged}" Width="*"/>
+                            <DataGridTemplateColumn Header="分组名称" Width="*">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBox Text="{Binding Label, UpdateSourceTrigger=PropertyChanged}" MaxLength="32"
+                                                 VerticalContentAlignment="Center" AutomationProperties.Name="分组名称"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                             <DataGridTemplateColumn Header="位置偏好" Width="170">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
@@ -62,10 +77,18 @@
                     <DataGrid x:Name="DraftGrid" Grid.Row="2" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
                               AutomationProperties.Name="分类差异">
                         <DataGrid.Columns>
-                            <DataGridCheckBoxColumn Header="采纳" Binding="{Binding Adopt, UpdateSourceTrigger=PropertyChanged}" Width="62"/>
-                            <DataGridTextColumn Header="图标" Binding="{Binding Name}" IsReadOnly="True" Width="150"/>
-                            <DataGridTextColumn Header="原分类" Binding="{Binding Original}" IsReadOnly="True" Width="100"/>
-                            <DataGridTemplateColumn Header="建议分类" Width="150">
+                            <DataGridTemplateColumn Header="采纳" Width="62">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <CheckBox HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  IsChecked="{Binding Adopt, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                  AutomationProperties.Name="{Binding Name, StringFormat=采纳建议：{0}}"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="图标" Binding="{Binding Name}" IsReadOnly="True" Width="120"/>
+                            <DataGridTextColumn Header="原分类" Binding="{Binding Original}" IsReadOnly="True" Width="80"/>
+                            <DataGridTemplateColumn Header="建议分类" Width="125">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <ComboBox ItemsSource="{Binding Options}" DisplayMemberPath="Label" SelectedValuePath="Key"
@@ -78,7 +101,13 @@
                             <DataGridTextColumn Header="模型自评" Binding="{Binding Confidence}" IsReadOnly="True" Width="80"/>
                         </DataGrid.Columns>
                     </DataGrid>
-                    <WrapPanel Grid.Row="3" Margin="0,10,0,0">
+                    <WrapPanel Grid.Row="3" Margin="0,8,0,0">
+                        <WrapPanel.Resources>
+                            <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                <Setter Property="Padding" Value="9,7"/>
+                                <Setter Property="Margin" Value="0,0,6,4"/>
+                            </Style>
+                        </WrapPanel.Resources>
                         <Button Content="全选建议" Click="SelectAll_Click"/>
                         <Button Content="清除采纳" Click="SelectNone_Click"/>
                         <Button Content="添加分组" Click="AddGroup_Click"/>

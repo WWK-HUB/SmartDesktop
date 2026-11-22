@@ -321,9 +321,9 @@ public partial class MainWindow : Window
             (SettingsNav, page == WorkspacePage.Settings)
         })
         {
-            button.Background = active ? new SolidColorBrush(Color.FromRgb(225, 235, 250)) : Brushes.Transparent;
+            button.Background = active ? (Brush)FindResource("Mint") : Brushes.Transparent;
             button.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
-            button.Foreground = (Brush)FindResource(active ? "Accent" : "Ink");
+            button.Foreground = (Brush)FindResource(active ? "Pine" : "RailText");
         }
         SyncScroll();
     }

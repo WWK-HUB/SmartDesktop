@@ -26,30 +26,38 @@
             <Setter Property="HorizontalContentAlignment" Value="Left"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderBrush" Value="Transparent"/>
-            <Setter Property="Margin" Value="0,0,0,8"/>
-            <Setter Property="Padding" Value="14,12"/>
+            <Setter Property="Foreground" Value="{StaticResource RailText}"/>
+            <Setter Property="ContentTemplate">
+                <Setter.Value><DataTemplate><StackPanel Orientation="Horizontal">
+                    <TextBlock Text="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}" FontFamily="Segoe MDL2 Assets" Width="30" FontSize="16" VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding}" VerticalAlignment="Center"/>
+                </StackPanel></DataTemplate></Setter.Value>
+            </Setter>
+            <Setter Property="Margin" Value="0,0,0,4"/>
+            <Setter Property="Padding" Value="12,9"/>
         </Style>
     </Window.Resources>
-    <Grid Background="White">
-        <Grid.RowDefinitions><RowDefinition Height="76"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-        <Border Background="#F3F6FB" BorderBrush="#DBE3EE" BorderThickness="0,0,0,1" Padding="26,16">
-            <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="205"/><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock Text="SmartDesktop" Foreground="{StaticResource Accent}" FontSize="25" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="1" Text="桌面图标整理" FontSize="18" VerticalAlignment="Center"/>
-                <Border Grid.Column="2" Background="#E3ECFA" CornerRadius="4" Padding="12,7" VerticalAlignment="Center">
-                    <TextBlock x:Name="AdapterBadge" Text="Mock · 合成数据" Foreground="{StaticResource Accent}" FontWeight="SemiBold"/>
-                </Border>
-                <Button Grid.Column="3" x:Name="GuideButton" Content="新手教程" Click="Guide_Click"
-                        VerticalAlignment="Center" Margin="12,0,0,0" Padding="12,7" ToolTip="重新查看 SmartDesktop 的基本操作（F1）"/>
-            </Grid>
+    <Grid Background="{StaticResource CanvasBrush}">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="216"/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <Grid.RowDefinitions><RowDefinition Height="62"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <Border Background="{StaticResource Pine}" Padding="22,0">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Path Fill="{StaticResource Mint}" Data="M0,0 H10 V10 H0Z M13,0 H23 V10 H13Z M0,13 H10 V23 H0Z M13,13 H20 V20 H13Z"/>
+                <TextBlock Text="SmartDesktop" Foreground="White" FontFamily="Segoe UI" FontWeight="SemiBold" FontSize="21" Margin="10,0,0,0"/>
+            </StackPanel>
         </Border>
-        <Grid Grid.Row="1">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="205"/><ColumnDefinition/></Grid.ColumnDefinitions>
-            <Border Background="#F5F7FB" BorderBrush="#E0E6EF" BorderThickness="0,0,1,0" Padding="16,24">
+        <Border Grid.Column="1" Padding="26,0" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
+            <DockPanel LastChildFill="False" VerticalAlignment="Center">
+                <TextBlock Text="桌面图标整理" Foreground="{StaticResource Muted}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <Button DockPanel.Dock="Right" x:Name="GuideButton" Content="新手教程" Click="Guide_Click" Margin="14,0,0,0" Padding="12,5" ToolTip="重新查看基本操作（F1）"/>
+                <TextBlock DockPanel.Dock="Right" x:Name="AdapterBadge" Foreground="{StaticResource Accent}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </DockPanel>
+        </Border>
+        <Border Grid.Row="1" Grid.RowSpan="2" Background="{StaticResource Pine}" Padding="12,14,10,14">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <DockPanel LastChildFill="True">
                     <StackPanel x:Name="DevPanel" DockPanel.Dock="Bottom">
-                        <TextBlock Text="开发场景（仅Mock，不可用于真实适配器）" Foreground="{StaticResource Muted}" Margin="0,18,0,8" TextWrapping="Wrap"/>
+                        <TextBlock Text="开发场景（仅Mock，不可用于真实适配器）" Foreground="{StaticResource RailText}" Margin="0,18,0,8" TextWrapping="Wrap"/>
                         <ComboBox x:Name="ScenarioPicker" SelectedIndex="0" SelectionChanged="Scenario_Changed" AutomationProperties.Name="Mock故障场景" IsEnabled="{Binding CanBrowse}">
                             <ComboBoxItem Content="正常"/><ComboBoxItem Content="保存失败"/><ComboBoxItem Content="预览后桌面变化"/>
                             <ComboBoxItem Content="部分成功"/><ComboBoxItem Content="执行结果未知"/><ComboBoxItem Content="分区显示失败"/>
@@ -57,23 +65,28 @@
                         </ComboBox>
                         <Button x:Name="HideButton" Content="隐藏分区" Click="Hide_Click" Margin="0,14,0,10" IsEnabled="{Binding CanBrowse}" ToolTip="只隐藏视觉状态，不调用坐标写入。"/>
                         <Button Content="解除写入锁" Click="RecoverWrite_Click" IsEnabled="{Binding CanRecoverWrite}" Visibility="{Binding CanRecoverWrite, Converter={StaticResource BoolVisibility}}"/>
-                        <TextBlock Text="智能整理使用固定演示响应" Style="{StaticResource Body}" FontSize="12"/>
+                        <TextBlock Text="智能整理使用固定演示响应" Style="{StaticResource Body}" Foreground="{StaticResource RailText}" FontSize="12"/>
                     </StackPanel>
                     <StackPanel>
-                        <Button x:Name="HomeNav" Content="首页 · 扫描" Style="{StaticResource Nav}" Click="Home_Click" IsEnabled="{Binding CanBrowse}"/>
-                        <Button x:Name="ClassificationNav" Content="查看分类" Style="{StaticResource Nav}" Click="Classify_Click" IsEnabled="{Binding CanClassify}" ToolTip="{Binding DisabledReason}"/>
-                        <Button x:Name="AiOrganizingNav" Content="智能整理" Style="{StaticResource Nav}" Click="AiOrganizing_Click" IsEnabled="{Binding CanScan}"/>
-                        <Button x:Name="TemplateNav" Content="模式与模板" Style="{StaticResource Nav}" Click="Templates_Click" IsEnabled="{Binding CanClassify}" ToolTip="{Binding DisabledReason}"/>
-                        <Button x:Name="PreviewNav" Content="方案预览" Style="{StaticResource Nav}" Click="Preview_Click" IsEnabled="{Binding CanPreview}" ToolTip="在模式与模板页选择模板后生成预览。"/>
-                        <Button x:Name="ResultNav" Content="执行结果" Style="{StaticResource Nav}" Click="Result_Click" IsEnabled="{Binding CanViewResult}" ToolTip="执行后可查看逐项报告。"/>
-                        <Button x:Name="HistoryNav" Content="历史与恢复" Style="{StaticResource Nav}" Click="History_Click" IsEnabled="{Binding CanBrowse}"/>
-                        <Button x:Name="SettingsNav" Content="设置 · 规则 · 修正" Style="{StaticResource Nav}" Click="Settings_Click" IsEnabled="{Binding CanBrowse}"/>
-                        <TextBlock x:Name="AdapterText" Style="{StaticResource Body}" FontSize="12" TextWrapping="Wrap" Margin="0,14,0,0"/>
-                        <TextBlock x:Name="AvailabilityText" Style="{StaticResource Body}" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                        <Button x:Name="HomeNav" Tag="&#xE770;" Content="首页 · 扫描" Style="{StaticResource Nav}" Click="Home_Click" IsEnabled="{Binding CanBrowse}"/>
+                        <Button x:Name="ClassificationNav" Tag="&#xE8FD;" Content="查看分类" Style="{StaticResource Nav}" Click="Classify_Click" IsEnabled="{Binding CanClassify}" ToolTip="{Binding DisabledReason}"/>
+                        <Button x:Name="AiOrganizingNav" Tag="&#xE945;" Content="智能整理" Style="{StaticResource Nav}" Click="AiOrganizing_Click" IsEnabled="{Binding CanScan}"/>
+                        <Button x:Name="TemplateNav" Tag="&#xE8A9;" Content="模式与模板" Style="{StaticResource Nav}" Click="Templates_Click" IsEnabled="{Binding CanClassify}" ToolTip="{Binding DisabledReason}"/>
+                        <Button x:Name="PreviewNav" Tag="&#xE890;" Content="方案预览" Style="{StaticResource Nav}" Click="Preview_Click" IsEnabled="{Binding CanPreview}" ToolTip="在模式与模板页选择模板后生成预览。"/>
+                        <Button x:Name="ResultNav" Tag="&#xE9F9;" Content="执行结果" Style="{StaticResource Nav}" Click="Result_Click" IsEnabled="{Binding CanViewResult}" ToolTip="执行后可查看逐项报告。"/>
+                        <Button x:Name="HistoryNav" Tag="&#xE81C;" Content="历史与恢复" Style="{StaticResource Nav}" Click="History_Click" IsEnabled="{Binding CanBrowse}"/>
+                        <Button x:Name="SettingsNav" Tag="&#xE713;" Content="设置 · 规则 · 修正" Style="{StaticResource Nav}" Click="Settings_Click" IsEnabled="{Binding CanBrowse}"/>
+                        <Expander Header="运行环境" Foreground="{StaticResource RailText}" Margin="8,10,6,0">
+                            <StackPanel>
+                                <TextBlock x:Name="AdapterText" Style="{StaticResource Body}" Foreground="{StaticResource RailText}" FontSize="12" TextWrapping="Wrap" Margin="0,14,0,0"/>
+                                <TextBlock x:Name="AvailabilityText" Style="{StaticResource Body}" Foreground="{StaticResource RailText}" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                            </StackPanel>
+                        </Expander>
                     </StackPanel>
                 </DockPanel>
-            </Border>
-            <Grid Grid.Column="1" Margin="28,22,28,16">
+            </ScrollViewer>
+        </Border>
+        <Grid Grid.Row="1" Grid.Column="1" Margin="26,18,26,12">
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <StackPanel>
                     <TextBlock x:Name="PageTitle" Text="{Binding Title}" FontSize="28" FontWeight="SemiBold" Focusable="True" AutomationProperties.Name="页面标题"/>
@@ -86,14 +99,24 @@
                 <ScrollViewer x:Name="PageScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,4,0">
                     <Grid>
                         <StackPanel Visibility="{Binding Page, Converter={StaticResource PageVisibility}, ConverterParameter=Scan}">
-                            <TextBlock Text="先了解桌面，再决定如何整理" FontSize="20" FontWeight="SemiBold" Margin="0,16,0,10"/>
-                            <TextBlock Text="扫描位置后可查看分类和锁定项。比较方案并确认后才会整理。" Style="{StaticResource Body}"/>
-                            <TextBlock Text="{Binding ScanSummary}" Margin="0,22,0,14" FontWeight="SemiBold"/>
-                            <WrapPanel>
-                                <Button x:Name="ScanButton" Style="{StaticResource Primary}" Click="Scan_Click" IsEnabled="{Binding CanScan}" ToolTip="{Binding DisabledReason}"/>
-                                <Button x:Name="ClassifyButton" Content="下一步：查看分类(_C)" Click="Classify_Click" IsEnabled="{Binding CanClassify}" ToolTip="{Binding DisabledReason}"/>
-                            </WrapPanel>
-                            <ContentControl Content="{Binding}" ContentTemplate="{StaticResource ItemTable}" Margin="0,10,0,0"/>
+                            <Grid Margin="0,6,0,12">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="5*"/><ColumnDefinition Width="4*"/></Grid.ColumnDefinitions>
+                                <local:DesktopPreview Snapshot="{Binding Snapshot}" Height="162" Margin="0,0,18,0" AutomationProperties.Name="桌面当前位置示意图"/>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock Text="桌面概览" FontSize="20" FontWeight="SemiBold"/>
+                                    <TextBlock Text="扫描位置后可查看分类和锁定项。比较方案并确认后才会整理。" Style="{StaticResource Body}"/>
+                                    <TextBlock Text="{Binding ScanSummary}" Margin="0,8,0,10" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                                    <WrapPanel>
+                                        <Button x:Name="ScanButton" Style="{StaticResource Primary}" Click="Scan_Click" IsEnabled="{Binding CanScan}" ToolTip="{Binding DisabledReason}"/>
+                                        <Button x:Name="ClassifyButton" Content="下一步：查看分类(_C)" Click="Classify_Click" IsEnabled="{Binding CanClassify}" ToolTip="{Binding DisabledReason}"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Grid>
+                            <ContentControl Content="{Binding}" ContentTemplate="{StaticResource ItemTable}" Margin="0,10,0,0">
+                                <ContentControl.Style><Style TargetType="ContentControl"><Style.Triggers>
+                                    <DataTrigger Binding="{Binding Snapshot}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                </Style.Triggers></Style></ContentControl.Style>
+                            </ContentControl>
                             <TextBlock Text="安全执行顺序" Style="{StaticResource Section}"/>
                             <TextBlock Text="预览 → 明确确认 → 重新扫描 → 保存并复读快照 → 执行 → 逐项回读。取消、计划过期或备份失败时，不发起新的坐标写入。" Style="{StaticResource Body}"/>
                         </StackPanel>
@@ -111,8 +134,8 @@
                             <Button Content="下一步：模式与模板(_T)" Style="{StaticResource Primary}" Click="Templates_Click" IsEnabled="{Binding CanClassify}" HorizontalAlignment="Left" Margin="0,14,0,0"/>
                         </StackPanel>
                         <StackPanel Visibility="{Binding Page, Converter={StaticResource PageVisibility}, ConverterParameter=Template}">
-                            <TextBlock Text="模式与演示模板" Style="{StaticResource Section}"/>
-                            <ComboBox x:Name="TemplatePicker" ItemsSource="{Binding Templates}" SelectedItem="{Binding SelectedTemplate, Mode=OneWay}" SelectionChanged="Template_Changed" IsEnabled="{Binding CanBrowse}" AutomationProperties.Name="演示模板与模式">
+                            <TextBlock Text="布局模板" Style="{StaticResource Section}"/>
+                            <ComboBox x:Name="TemplatePicker" ItemsSource="{Binding Templates}" SelectedItem="{Binding SelectedTemplate, Mode=OneWay}" SelectionChanged="Template_Changed" IsEnabled="{Binding CanBrowse}" AutomationProperties.Name="模板与模式">
                                 <ComboBox.ItemTemplate><DataTemplate><TextBlock><Run Text="{Binding Mode, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding Name, Mode=OneWay}"/></TextBlock></DataTemplate></ComboBox.ItemTemplate>
                             </ComboBox>
                             <TextBlock Text="Native 整理图标位置；Zones 可以在核验布局后额外显示分区。" Style="{StaticResource Body}" Margin="0,14,0,0"/>
@@ -168,7 +191,7 @@
                             <TextBlock x:Name="TemplateIssuesText" Text="{Binding TemplateIssuesText}" Style="{StaticResource Body}"/>
                             <TextBlock x:Name="CapacityText" Text="{Binding CapacityText}" Style="{StaticResource Body}" Margin="0,6,0,0"/>
                             <TextBlock Text="模板固定约束" Style="{StaticResource Section}"/>
-                            <TextBlock Text="12 × 8格点；开发、设计、办公、项目矩形互不重叠。myweb锁定于(10, 5)，预计移动其余7项。" Style="{StaticResource Body}"/>
+                            <TextBlock Text="区域应在当前桌面网格内并避开其他区域。锁定图标保留在原位。" Style="{StaticResource Body}"/>
                             <Button x:Name="GenerateButton" Content="生成方案预览(_P)" Style="{StaticResource Primary}" Click="Preview_Click" IsEnabled="{Binding CanPreview}" ToolTip="{Binding DisabledReason}" HorizontalAlignment="Left" Margin="0,22,0,0"/>
                         </StackPanel>
                         <StackPanel Visibility="{Binding Page, Converter={StaticResource PageVisibility}, ConverterParameter=Preview}">
@@ -207,10 +230,10 @@
                             <TextBlock Text="{Binding HistorySummary}" Style="{StaticResource Body}" Margin="0,10,0,14"/>
                             <DataGrid x:Name="HistoryGrid" ItemsSource="{Binding History}" SelectedItem="{Binding SelectedHistory}" Height="280" AutomationProperties.Name="快照历史">
                                 <DataGrid.Columns>
-                                    <DataGridTextColumn Header="保存时间（本地）" Binding="{Binding SavedAt}" Width="225"/>
+                                    <DataGridTextColumn Header="保存时间（本地）" Binding="{Binding SavedAt}" Width="165"/>
                                     <DataGridTextColumn Header="类型" Binding="{Binding Kind}" Width="120"/>
                                     <DataGridTextColumn Header="可用性与原因" Binding="{Binding Availability}" Width="*" MinWidth="180"/>
-                                    <DataGridTextColumn Header="记录ID" Binding="{Binding RecordId}" Width="280"/>
+                                    <DataGridTextColumn Header="记录 ID" Binding="{Binding RecordId}" Width="2*" MinWidth="120"/>
                                 </DataGrid.Columns>
                             </DataGrid>
                             <TextBlock Text="{Binding RestoreReason}" Style="{StaticResource Body}" Margin="0,14,0,14"/>
@@ -283,7 +306,7 @@
                             <TextBlock Text="本次操作未完成" FontSize="22" FontWeight="SemiBold" Margin="0,16,0,12"/>
                             <Border x:Name="ErrorBanner" Background="#FDECEA" BorderBrush="#C6403A" BorderThickness="1" CornerRadius="4" Padding="14,10">
                                 <StackPanel>
-                                    <TextBlock Text="✖ 操作未完成（不是成功）" Foreground="#B3261E" FontWeight="SemiBold"/>
+                                    <TextBlock Text="操作未完成" Foreground="#B3261E" FontWeight="SemiBold"/>
                                     <TextBlock Text="{Binding ErrorCode}" Foreground="#B3261E" FontFamily="Consolas" Margin="0,4,0,0" AutomationProperties.Name="错误码"/>
                                 </StackPanel>
                             </Border>
@@ -306,15 +329,14 @@
                         <Button x:Name="CancelButton" Content="取消预览(_X)" Click="Cancel_Click" IsEnabled="{Binding CanCancel}"/>
                         <Button x:Name="PreviewBackButton" Content="返回模板" Click="PreviewBack_Click" IsEnabled="{Binding CanClassify}"/>
                     </WrapPanel>
-                    <Border Background="#EEF3FA" BorderBrush="#D3DFEF" BorderThickness="1" CornerRadius="4" Padding="12,9">
+                    <Border Background="#E6EFE3" BorderBrush="#CAD8C8" BorderThickness="1" CornerRadius="4" Padding="12,9">
                         <TextBlock Text="{Binding Message}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
                     </Border>
                     <TextBlock Text="{Binding DisabledReason}" Style="{StaticResource Body}" FontSize="12" Margin="0,7,0,0"/>
                     <TextBlock FontSize="11" Foreground="{StaticResource Muted}" Margin="0,4,0,0"><Run Text="traceId: "/><Run Text="{Binding TraceId, Mode=OneWay}"/></TextBlock>
                 </StackPanel>
-            </Grid>
         </Grid>
-        <Border Grid.Row="2" BorderBrush="#DBE3EE" BorderThickness="0,1,0,0" Padding="24,9" Background="#F8FAFD">
+        <Border Grid.Row="2" Grid.Column="1" BorderBrush="#CBD5CA" BorderThickness="0,1,0,0" Padding="24,9" Background="#F0F2EA">
             <DockPanel>
                 <TextBlock x:Name="WriteCountText" DockPanel.Dock="Right" Foreground="{StaticResource Muted}"/>
                 <TextBlock x:Name="FooterNote" FontSize="12" Foreground="{StaticResource Muted}"><Run Text="工作流："/><Run Text="{Binding State, Mode=OneWay}"/><Run Text="   ·   未读取或修改真实桌面   ·   快照仅在内存"/></TextBlock>

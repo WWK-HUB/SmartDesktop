@@ -37,6 +37,11 @@ public partial class MainWindow : Window
         _smoke = smoke;
         _uiSelfTest = uiSelfTest;
         _aiSettings = new AiSettingsFile((session as NativeSession)?.Store.RootPath);
+        if (session is NativeSession nativeSession && !smoke && !uiSelfTest)
+        {
+            _guideMarkerPath = Path.Combine(nativeSession.Store.RootPath, "getting-started.seen");
+            ContentRendered += FirstLaunchGuide_ContentRendered;
+        }
         InitializeComponent();
         DataContext = Workspace;
         Workspace.PropertyChanged += WorkspaceChanged;

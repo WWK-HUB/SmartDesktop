@@ -15,7 +15,7 @@ internal sealed record ShellStateInvalidatedEventArgs(uint Message, string? Reas
 /// <summary>
 /// B 的 Windows Shell 适配器。扫描和受控写入共用专用 STA。
 /// </summary>
-public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
+public sealed class WindowsShellAdapter : IShellAdapter, IAiDesktopMetadata, IAsyncDisposable
 {
     internal static readonly TimeSpan DefaultScanTimeout = TimeSpan.FromSeconds(5);
     internal static readonly TimeSpan DefaultWriteTimeout = TimeSpan.FromSeconds(10);
@@ -274,12 +274,33 @@ public sealed class WindowsShellAdapter : IShellAdapter, IAsyncDisposable
             reasons));
     }
 
-    private async Task<Result<ProbeResult>> ProbeAsync(CancellationToken cancellationToken)
+    public Task<Result<AiMetadata[]>> ReadAsync(DesktopSnapshot source, string[] selectedIds, CancellationToken ct) =>
+        SerializeScan(async () =>
+        {
+            var probe = await ProbeAsync(ct, paths: true).ConfigureAwait(false);
+            if (!probe.Ok) return Result<AiMetadata[]>.Failure(probe.Code, "无法复核桌面元数据，请重新扫描。");
+            var current = DesktopSnapshotFactory.Build(probe.Data!, _calibration);
+            if (!current.Ok || _stateInvalid || _current?.SnapshotId != source.SnapshotId ||
+                current.Data!.Snapshot.Fingerprint != source.Fingerprint)
+                return Result<AiMetadata[]>.Failure(ErrorCodes.PlanStale, "桌面已变化，请重新扫描。");
+
+            var byKey = probe.Data!.Items.Where(item => !string.IsNullOrEmpty(item.PersistentKey))
+                .GroupBy(item => item.PersistentKey, StringComparer.Ordinal)
+                .Where(group => group.Count() == 1).ToDictionary(group => group.Key, group => group.Single(), StringComparer.Ordinal);
+            var selected = selectedIds.ToHashSet(StringComparer.Ordinal);
+            return Result<AiMetadata[]>.Success(source.Items.Where(item => selected.Contains(item.ItemId))
+                .Select(item => item.PersistentKey is not null && byKey.TryGetValue(item.PersistentKey, out var raw)
+                    ? new AiMetadata(item.ItemId, raw.FileSystemPath, raw.ShortcutTarget)
+                    : new AiMetadata(item.ItemId, null, null)).ToArray());
+        }, ct);
+
+    private async Task<Result<ProbeResult>> ProbeAsync(CancellationToken cancellationToken, bool paths = false)
     {
         try
         {
             var probe = await _dispatcher
-                .InvokeAsync(() => _probe.Probe(), _scanTimeout, cancellationToken)
+                .InvokeAsync(() => paths && _probe is ComDesktopProbe com ? com.ProbeWithMetadata(true) : _probe.Probe(),
+                    _scanTimeout, cancellationToken)
                 .ConfigureAwait(false);
             return Result<ProbeResult>.Success(probe);
         }

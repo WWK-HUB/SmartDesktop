@@ -15,11 +15,13 @@ internal sealed class ComDesktopProbe : IDesktopProbe
     private const int SOk = 0;
     private const int ErrorNotFound = unchecked((int)0x80070490);
 
-    public ProbeResult Probe()
+    public ProbeResult Probe() => ProbeWithMetadata(false);
+
+    internal ProbeResult ProbeWithMetadata(bool paths)
     {
         try
         {
-            return ProbeCore();
+            return ProbeCore(paths);
         }
         catch (ProbeUnavailableException)
         {
@@ -33,7 +35,7 @@ internal sealed class ComDesktopProbe : IDesktopProbe
         }
     }
 
-    private static ProbeResult ProbeCore()
+    private static ProbeResult ProbeCore(bool paths)
     {
         var notes = new List<string>();
         var view = OpenDesktopView(out var shellView, out var hwnd);
@@ -42,7 +44,7 @@ internal sealed class ComDesktopProbe : IDesktopProbe
         var flags = ReadFlags(shellView, view, notes, out var flagsKnown);
         var (spacingX, spacingY, spacingFromView) = ReadSpacing(view, notes);
         var environment = ReadEnvironment(hwnd, flags, flagsKnown, spacingX, spacingY, spacingFromView);
-        var (items, notInView) = ReadItems(view, count, notes);
+        var (items, notInView) = ReadItems(view, count, notes, paths);
 
         if (notInView > 0)
         {
@@ -272,7 +274,7 @@ internal sealed class ComDesktopProbe : IDesktopProbe
     /// IShellFolder::EnumObjects 取子 PIDL → SHCreateItemWithParent 取身份/属性
     /// → IFolderView::GetItemPosition 用子 PIDL 读像素位置；不在视图里的子项直接排除。
     /// </summary>
-    private static (ProbeItem[] Items, int NotInView) ReadItems(IFolderView view, int viewCount, List<string> notes)
+    private static (ProbeItem[] Items, int NotInView) ReadItems(IFolderView view, int viewCount, List<string> notes, bool paths)
     {
         var folderIid = ShellFolderGuids.ShellFolder;
         var hr = view.GetFolder(ref folderIid, out var folderPointer);
@@ -307,7 +309,7 @@ internal sealed class ComDesktopProbe : IDesktopProbe
             {
                 try
                 {
-                    var item = ReadItem(view, folder, desktopPidl, childPidl, items.Count + notInView, notes);
+                    var item = ReadItem(view, folder, desktopPidl, childPidl, items.Count + notInView, notes, paths);
                     if (item.PositionKnown)
                     {
                         items.Add(item);
@@ -332,10 +334,11 @@ internal sealed class ComDesktopProbe : IDesktopProbe
     }
 
     private static ProbeItem ReadItem(IFolderView view, IShellFolder folder, IntPtr desktopPidl, IntPtr childPidl,
-        int index, List<string> notes)
+        int index, List<string> notes, bool paths)
     {
         string key = string.Empty;
         string displayName = string.Empty;
+        string? fileSystemPath = null;
         var attributes = 0u;
 
         var iid = ShellGuids.ShellItem;
@@ -345,6 +348,8 @@ internal sealed class ComDesktopProbe : IDesktopProbe
             var item = TakeInterface<IShellItem>(itemPointer);
             key = ReadDisplayName(item, ShellConstants.SigdnDesktopAbsoluteParsing);
             displayName = ReadDisplayName(item, ShellConstants.SigdnNormalDisplay);
+            if (paths)
+                fileSystemPath = DesktopPathReader.FileSystemPathOrNull(ReadDisplayName(item, 0x80058000)); // SIGDN_FILESYSPATH
             item.GetAttributes(ShellConstants.SfgaoFolder | ShellConstants.SfgaoLink, out attributes);
         }
         else
@@ -367,7 +372,8 @@ internal sealed class ComDesktopProbe : IDesktopProbe
             notes.Add($"第 {index} 项 GetItemPosition 失败（0x{positionHr:X8}）。");
         }
 
-        return new ProbeItem(key, displayName, kind, movable, positionKnown, point.X, point.Y);
+        return new ProbeItem(key, displayName, kind, movable, positionKnown, point.X, point.Y,
+            fileSystemPath, positionKnown && kind == ItemKind.Shortcut ? DesktopPathReader.ReadTarget(fileSystemPath) : null);
     }
 
     private static string ReadDisplayName(IShellItem item, uint sigdn)

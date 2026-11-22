@@ -20,20 +20,27 @@ public sealed class DesktopPreview : FrameworkElement
     {
         base.OnRender(dc);
         if (ActualWidth <= 0 || ActualHeight <= 0) return;
-        dc.DrawRoundedRectangle(Brush("#1F3048"), null, new Rect(0, 0, ActualWidth, ActualHeight), 6, 6);
-        Text(dc, "桌面布局 · 目标格点预览", 14, 10, Brushes.White, ActualWidth - 28, 12);
-        if (Snapshot is not { Grid.Columns: > 0, Grid.Rows: > 0 } snapshot) return;
+        dc.DrawRoundedRectangle(Brush("#24483F"), null, new Rect(0, 0, ActualWidth, ActualHeight), 6, 6);
+        Text(dc, Plan is null ? "当前位置" : "目标位置", 14, 10, Brushes.White, ActualWidth - 28, 12);
+        if (Snapshot is not { Grid.Columns: > 0, Grid.Rows: > 0 } snapshot)
+        {
+            var frame = new Pen(Brush("#628377"), 1);
+            var inset = new Rect(12, 33, Math.Max(1, ActualWidth - 24), Math.Max(1, ActualHeight - 45));
+            dc.DrawRoundedRectangle(null, frame, inset, 4, 4);
+            Text(dc, "扫描后显示图标位置", 24, ActualHeight / 2, Brush("#C1D6CC"), ActualWidth - 28, 14);
+            return;
+        }
         var width = (ActualWidth - 28) / snapshot.Grid.Columns;
         var height = (ActualHeight - 46) / snapshot.Grid.Rows;
         if (width <= 0 || height <= 0) return;
-        var pen = new Pen(Brush("#35475E"), 0.5);
+        var pen = new Pen(Brush("#537167"), 0.5);
         for (var col = 0; col <= snapshot.Grid.Columns; col++)
             dc.DrawLine(pen, new System.Windows.Point(14 + col * width, 36), new System.Windows.Point(14 + col * width, ActualHeight - 10));
         for (var row = 0; row <= snapshot.Grid.Rows; row++)
             dc.DrawLine(pen, new System.Windows.Point(14, 36 + row * height), new System.Windows.Point(ActualWidth - 14, 36 + row * height));
         foreach (var zone in Plan?.Zones ?? [])
         {
-            dc.DrawRectangle(Brush("#354F6B"), new Pen(Brush("#7B9DC3"), 1),
+            dc.DrawRectangle(Brush("#30574B"), new Pen(Brush("#95BFA9"), 1),
                 new Rect(14 + zone.Col * width, 36 + zone.Row * height, zone.Width * width, zone.Height * height));
         }
         foreach (var item in snapshot.Items)
@@ -43,7 +50,7 @@ public sealed class DesktopPreview : FrameworkElement
             var x = 16 + cell.Col * width;
             var y = 37 + cell.Row * height;
             var locked = Plan?.LockedPersistentKeys.Contains(item.PersistentKey, StringComparer.Ordinal) == true;
-            dc.DrawRoundedRectangle(Brush(locked ? "#6A572D" : "#38628E"), new Pen(Brush("#A6C1DD"), 0.5),
+            dc.DrawRoundedRectangle(Brush(locked ? "#6A572D" : "#37715F"), new Pen(Brush("#B4CEB6"), 0.5),
                 new Rect(x, y, Math.Max(1, width - 4), Math.Max(1, height - 2)), 2, 2);
             Text(dc, item.DisplayName, x + 3, y, Brushes.White, Math.Max(1, width - 10), Math.Min(11, height - 3));
         }

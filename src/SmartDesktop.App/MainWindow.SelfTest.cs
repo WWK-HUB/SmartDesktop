@@ -340,7 +340,16 @@ public partial class MainWindow
                 var source = aiSession.Workspace.Snapshot!;
                 try
                 {
-                    await UseAiEditor(aiHost.AiOrganizingNav, editor => editor.ExerciseDemoAsync());
+                    await UseAiEditor(aiHost.AiOrganizingNav, async editor =>
+                    {
+                        var initialTab = editor.Tabs.SelectedItem;
+                        editor.Tabs.SelectedItem = editor.SettingsTab;
+                        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                        Check(Equals(editor.ConsentNotice.Foreground, editor.FindResource("Ink")),
+                            "selected model tab keeps consent text readable on the light surface");
+                        editor.Tabs.SelectedItem = initialTab;
+                        await editor.ExerciseDemoAsync();
+                    });
                     Check(aiSession.Workspace.CanConfirm && aiSession.Shell.WriteCalls == 0 &&
                         aiSession.Workspace.Items.Any(row => row.Category == "已改名的工具组"),
                         "AI WPF row controls edit exclusion, individual adoption and the preview group name");

@@ -21,7 +21,7 @@ public sealed class DesktopPreview : FrameworkElement
         base.OnRender(dc);
         if (ActualWidth <= 0 || ActualHeight <= 0) return;
         dc.DrawRoundedRectangle(Brush("#1F3048"), null, new Rect(0, 0, ActualWidth, ActualHeight), 6, 6);
-        Text(dc, "合成桌面 · 目标格点示意（非Shell像素坐标）", 14, 10, Brushes.White, ActualWidth - 28, 12);
+        Text(dc, "桌面布局 · 目标格点预览", 14, 10, Brushes.White, ActualWidth - 28, 12);
         if (Snapshot is not { Grid.Columns: > 0, Grid.Rows: > 0 } snapshot) return;
         var width = (ActualWidth - 28) / snapshot.Grid.Columns;
         var height = (ActualHeight - 46) / snapshot.Grid.Rows;

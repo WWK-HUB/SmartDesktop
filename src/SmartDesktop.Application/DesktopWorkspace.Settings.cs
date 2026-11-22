@@ -33,7 +33,7 @@ public sealed partial class DesktopWorkspace
     public bool CanEditSettings => !IsBusy && !HasUnknownWrite && preferences is not null;
     public string PersistenceLabel => preferences?.PersistenceLabel ?? "本组合未配置偏好存储，规则不落盘。";
     public string SettingsFeedback => _settingsFeedback;
-    public string AiStatus => "AI 已关闭（默认；本阶段不提供启用入口，也不会把文件名或路径发送给模型）。";
+    public string AiStatus => "AI 已关闭或未授权时使用本地规则。打开「智能整理」可查看当前连接和授权状态。";
     public string RulesSummary => preferences is null
         ? "未配置规则存储。"
         : $"已保存规则 {preferences.Rules.Rules.Length} 条（启用 {preferences.Rules.Rules.Count(r => r.Enabled)} 条）；人工分类 {preferences.Overrides.Overrides.Length} 项。";

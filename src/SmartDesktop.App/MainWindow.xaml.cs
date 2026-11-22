@@ -17,6 +17,8 @@ public partial class MainWindow : Window
     private readonly DemoSession? _mock;
     private readonly bool _smoke;
     private readonly bool _uiSelfTest;
+    private readonly AiSettingsFile _aiSettings;
+    private AiOrganizingWindow? _aiWindow;
     private Task _pendingOperation = Task.CompletedTask;
     private Task _startupOperation = Task.CompletedTask;
     private bool _closing;
@@ -32,6 +34,7 @@ public partial class MainWindow : Window
         _mock = session as DemoSession;
         _smoke = smoke;
         _uiSelfTest = uiSelfTest;
+        _aiSettings = new AiSettingsFile((session as NativeSession)?.Store.RootPath);
         InitializeComponent();
         DataContext = Workspace;
         Workspace.PropertyChanged += WorkspaceChanged;
@@ -111,6 +114,7 @@ public partial class MainWindow : Window
         {
             if (_closing || _observationInvalidationQueued) return;
             _observationInvalidationQueued = true;
+            _aiWindow?.InvalidateObservation();
             try
             {
                 while (!_closing && !_pendingOperation.IsCompleted) await _pendingOperation;
@@ -121,6 +125,32 @@ public partial class MainWindow : Window
         });
 
     private void Scan_Click(object sender, RoutedEventArgs e) => Start(Workspace.ScanAsync);
+    private void AiOrganizing_Click(object sender, RoutedEventArgs e) => Start(OpenAiOrganizingAsync);
+
+    private async Task OpenAiOrganizingAsync()
+    {
+        await Dispatcher.Yield(DispatcherPriority.Background);
+        if (Workspace.HasUnknownWrite) return;
+        await Workspace.ScanAsync();
+        if (Workspace.Snapshot is not { } source || Workspace.HasUnknownWrite || _closing) return;
+        var baseline = await Workspace.GetAiBaselineAsync(source, CancellationToken.None);
+        if (!baseline.Ok)
+        {
+            MessageBox.Show(this, "无法读取当前分类，请检查规则设置后重试。", "智能整理",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var window = new AiOrganizingWindow(source, Workspace.CaptureAiTemplate(), baseline.Data!,
+            _session.Shell as IAiDesktopMetadata, _aiSettings, _mock is not null) { Owner = this };
+        _aiWindow = window;
+        try
+        {
+            if (window.ShowDialog() == true && window.Accepted is { } accepted &&
+                !_observationInvalidationQueued && !_closing)
+                await Workspace.PreviewAiAsync(accepted.Source, accepted.Template, accepted.Assignments, accepted.Groups);
+        }
+        finally { _aiWindow = null; }
+    }
     private void Home_Click(object sender, RoutedEventArgs e) => Start(Workspace.ShowHomeAsync);
     private void Classify_Click(object sender, RoutedEventArgs e) => Start(Workspace.ShowClassificationAsync);
     private void Templates_Click(object sender, RoutedEventArgs e) => Start(Workspace.ShowTemplatesAsync);

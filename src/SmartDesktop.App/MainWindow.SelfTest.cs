@@ -268,6 +268,47 @@ public partial class MainWindow
             finally { releaseWrite.TrySetResult(); }
             await windowClosed.Task.WaitAsync(TimeSpan.FromSeconds(10));
             Check(closingWindow._released && closingSession.Shell.WriteCalls == 0, "close releases session without scheduling writes");
+            var aiSession = new DemoSession();
+            await using (aiSession)
+            {
+                var settingsRoot = Path.Combine(folder, $"ai-settings-{Guid.NewGuid():N}");
+                var settingsStore = new AiSettingsFile(settingsRoot);
+                const string syntheticKey = "synthetic-dpapi-test-key";
+                var profile = new ModelProfile(new Uri("https://example.invalid/v1/"),
+                    ModelProtocol.OpenAi, "synthetic", ModelOutput.JsonObject);
+                var consent = new ModelConsent(profile.BaseUri.AbsoluteUri, profile.Protocol,
+                    ModelOrganizer.NoticeVersion, DateTimeOffset.UtcNow);
+                var stored = new SavedAiSettings(1, profile.BaseUri.AbsoluteUri, profile.Protocol,
+                    profile.Model, profile.Output, AiSettingsFile.Protect(syntheticKey), consent);
+                settingsStore.Save(stored);
+                var loaded = new AiSettingsFile(settingsRoot).Load()!;
+                Check(ModelOrganizer.IsAuthorized(profile, loaded.Consent) &&
+                    AiSettingsFile.Unprotect(loaded.ProtectedKey!) == syntheticKey &&
+                    !File.ReadAllText(Path.Combine(settingsRoot, "ai-settings.json")).Contains(syntheticKey),
+                    "Windows user can reopen encrypted model credentials and consent without plaintext on disk");
+                settingsStore.Save(loaded with { Consent = null, ProtectedKey = null });
+                Check(!ModelOrganizer.IsAuthorized(profile, new AiSettingsFile(settingsRoot).Load()!.Consent),
+                    "revoked consent remains revoked when settings reopen");
+                await aiSession.Workspace.ScanAsync();
+                var source = aiSession.Workspace.Snapshot!;
+                var baseline = await aiSession.Workspace.GetAiBaselineAsync(source, default);
+                var ai = new AiOrganizingWindow(source, aiSession.Workspace.CaptureAiTemplate(), baseline.Data!, null,
+                    new AiSettingsFile(null), mock: true) { Owner = this, ShowInTaskbar = false };
+                Exception? failure = null;
+                ai.Loaded += async (_, _) =>
+                {
+                    try { await ai.ExerciseDemoAsync(); }
+                    catch (Exception ex) { failure = ex; ai.Close(); }
+                };
+                Check(ai.ShowDialog() == true && failure is null && ai.Accepted is not null,
+                    failure?.Message ?? "AI demo reaches an accepted editable plan");
+                var accepted = ai.Accepted!;
+                await aiSession.Workspace.PreviewAiAsync(accepted.Source, accepted.Template, accepted.Assignments, accepted.Groups);
+                Check(aiSession.Workspace.CanConfirm && aiSession.Shell.WriteCalls == 0,
+                    "AI preview requires separate confirmation and writes no coordinates");
+                await aiSession.Workspace.ConfirmAsync(true);
+                Check(aiSession.Shell.WriteCalls == 1, "AI preview uses the ordinary confirmed write workflow");
+            }
             Check(bindingErrors.Messages.Count == 0, "no WPF binding errors");
             File.WriteAllText($"{folder}/report.json", JsonSerializer.Serialize(new
             {

@@ -1,4 +1,6 @@
 using System.Net;
+using System.Net.Sockets;
+using System.Text;
 using System.Text.Json;
 using SmartDesktop.Application;
 using SmartDesktop.Contracts;
@@ -10,7 +12,7 @@ public sealed class ModelOrganizerTests
 {
     private static readonly AiRequest Request = new("课程资料放左侧", 8, 6,
         [new("i1", "合成数据.pdf", "File", @"C:\Synthetic\课程\合成数据.pdf", null, ".pdf", null, "office", new(2, 1), false)], []);
-    private const string Response = """{"groups":[{"key":"study","label":"课程","anchor":"left"}],"assignments":[{"ref":"i1","group":"study","reason":"课程目录"}],"unresolved":[]}""";
+    private const string Response = """{"groups":[{"key":"study","label":"课程","anchor":"left"}],"assignments":[{"ref":"i1","group":"study","reason":"课程目录","confidence":0.8}],"unresolved":[]}""";
 
     [Theory]
     [InlineData(ModelProtocol.OpenAi, "chat/completions")]
@@ -72,6 +74,7 @@ public sealed class ModelOrganizerTests
     [InlineData("""{"groups":[],"assignments":[],"unresolved":["forged"]}""", "stop")]
     [InlineData("""{"groups":[],"assignments":[],"unresolved":["i1"],"command":"bad"}""", "stop")]
     [InlineData("""{"groups":[],"groups":[],"assignments":[],"unresolved":["i1"]}""", "stop")]
+    [InlineData("""{"groups":[{"key":"study","label":"课程","anchor":"left"}],"assignments":[{"ref":"i1","group":"study","reason":"课程目录","confidence":2}],"unresolved":[]}""", "stop")]
     [InlineData(Response, "length")]
     public async Task InvalidUntrustedResultsNeverProduceADraft(string content, string finish)
     {
@@ -106,6 +109,57 @@ public sealed class ModelOrganizerTests
         var profile = Profile(ModelProtocol.OpenAi);
         var result = await new ModelOrganizer(client).AnalyzeAsync(profile, "fake-key", Consent(profile), Request, cancellation.Token);
         Assert.Equal(ErrorCodes.Cancelled, result.Code);
+    }
+
+    [Theory]
+    [InlineData(ModelProtocol.OpenAi, "chat/completions")]
+    [InlineData(ModelProtocol.Anthropic, "messages")]
+    public async Task ProductionClientCanUseLocalHttpAndNeverFollowsRedirects(ModelProtocol protocol, string path)
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var address = $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/v1/";
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        async Task Receive(bool redirect)
+        {
+            using var connection = await listener.AcceptTcpClientAsync(limit.Token);
+            await using var stream = connection.GetStream();
+            using var reader = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
+            Assert.Equal($"POST /v1/{path} HTTP/1.1", await reader.ReadLineAsync(limit.Token));
+            var length = 0;
+            while (await reader.ReadLineAsync(limit.Token) is { Length: > 0 } line)
+                if (line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
+                    length = int.Parse(line[(line.IndexOf(':') + 1)..], System.Globalization.CultureInfo.InvariantCulture);
+            Assert.InRange(length, 1, 4096);
+            var bodyText = new char[length];
+            Assert.Equal(length, await reader.ReadBlockAsync(bodyText.AsMemory(), limit.Token));
+            using var body = JsonDocument.Parse(new string(bodyText));
+            if (protocol == ModelProtocol.OpenAi)
+                Assert.Equal("json_schema", body.RootElement.GetProperty("response_format").GetProperty("type").GetString());
+            else
+                Assert.Equal("json_schema", body.RootElement.GetProperty("output_config").GetProperty("format").GetProperty("type").GetString());
+            using var response = Reply(protocol, Response);
+            var payload = await response.Content.ReadAsByteArrayAsync(limit.Token);
+            var headers = redirect
+                ? $"HTTP/1.1 307 Temporary Redirect\r\nLocation: {address}must-not-follow\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                : $"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {payload.Length}\r\nConnection: close\r\n\r\n";
+            await stream.WriteAsync(Encoding.ASCII.GetBytes(headers), limit.Token);
+            if (!redirect) await stream.WriteAsync(payload, limit.Token);
+        }
+
+        using var http = ModelOrganizer.CreateClient();
+        var model = new ModelOrganizer(http);
+        var profile = Profile(protocol) with { BaseUri = new Uri(address), Output = ModelOutput.JsonSchema };
+        var accept = Receive(redirect: false);
+        var result = await model.AnalyzeAsync(profile, "fake-key", Consent(profile), Request, limit.Token);
+        await accept;
+        Assert.True(result.Ok, result.Message);
+
+        accept = Receive(redirect: true);
+        result = await model.AnalyzeAsync(profile, "fake-key", Consent(profile), Request, limit.Token);
+        await accept;
+        Assert.Equal("AI_REDIRECT", result.Code);
+        Assert.False(listener.Pending());
     }
 
     private static HttpResponseMessage Reply(ModelProtocol protocol, string content, string finish = "stop")

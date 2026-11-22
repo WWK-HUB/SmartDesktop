@@ -55,11 +55,12 @@
                         </ComboBox>
                         <Button x:Name="HideButton" Content="隐藏分区" Click="Hide_Click" Margin="0,14,0,10" IsEnabled="{Binding CanBrowse}" ToolTip="只隐藏视觉状态，不调用坐标写入。"/>
                         <Button Content="解除写入锁" Click="RecoverWrite_Click" IsEnabled="{Binding CanRecoverWrite}" Visibility="{Binding CanRecoverWrite, Converter={StaticResource BoolVisibility}}"/>
-                        <TextBlock Text="AI关闭 · 无真实文件持久化" Style="{StaticResource Body}" FontSize="12"/>
+                        <TextBlock Text="智能整理使用固定演示响应" Style="{StaticResource Body}" FontSize="12"/>
                     </StackPanel>
                     <StackPanel>
                         <Button x:Name="HomeNav" Content="首页 · 扫描" Style="{StaticResource Nav}" Click="Home_Click" IsEnabled="{Binding CanBrowse}"/>
                         <Button x:Name="ClassificationNav" Content="查看分类" Style="{StaticResource Nav}" Click="Classify_Click" IsEnabled="{Binding CanClassify}" ToolTip="{Binding DisabledReason}"/>
+                        <Button x:Name="AiOrganizingNav" Content="智能整理" Style="{StaticResource Nav}" Click="AiOrganizing_Click" IsEnabled="{Binding CanScan}"/>
                         <Button x:Name="TemplateNav" Content="模式与模板" Style="{StaticResource Nav}" Click="Templates_Click" IsEnabled="{Binding CanClassify}" ToolTip="{Binding DisabledReason}"/>
                         <Button x:Name="PreviewNav" Content="方案预览" Style="{StaticResource Nav}" Click="Preview_Click" IsEnabled="{Binding CanPreview}" ToolTip="在模式与模板页选择模板后生成预览。"/>
                         <Button x:Name="ResultNav" Content="执行结果" Style="{StaticResource Nav}" Click="Result_Click" IsEnabled="{Binding CanViewResult}" ToolTip="执行后可查看逐项报告。"/>

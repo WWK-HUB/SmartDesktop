@@ -133,7 +133,8 @@ public partial class MainWindow
             using (var panels = new DesktopPanels(this, panelRoot, nativeDesktop: false))
             {
                 panels.Start();
-                var views = System.Windows.Application.Current.Windows.OfType<DesktopPanelWindow>().ToArray();
+                var board = panels.Board!;
+                var views = board.Cards;
                 var first = views.Single(window => window.PanelId == firstPanel.Id);
                 var second = views.Single(window => window.PanelId == secondPanel.Id);
                 var sampleFile = Path.GetFullPath(Path.Combine(panelRoot, "测试任务.txt"));
@@ -159,15 +160,53 @@ public partial class MainWindow
                     "removing a reference preserves the original file");
                 var bulk = new AiDesktopPanelPlan(Enumerable.Range(1, 32).Select(i =>
                     new AiPanelGroup($"分区 {i}", [new($"i{i}", $"文件 {i}", $@"C:\SmartDesktop-Demo\file-{i}.txt")])).ToArray(), 0);
+                Check(panels.ApplyAiPlan(bulk) && store.Load().Length == 34 && board.Cards.Count == 34,
+                    "all 32 suggested groups get independent cards on the desktop");
                 Check(panels.ApplyAiPlan(bulk) && store.Load().Length == 34 &&
-                    store.Load().Where(panel => panel.AiManaged).Select(panel => panel.StackId).Distinct().Single() is not null,
-                    "32 suggested groups survive storage and share a single compact desktop component");
-                var compact = System.Windows.Application.Current.Windows.OfType<DesktopPanelWindow>()
-                    .Single(window => window.StackPicker.Items.Count == 32);
-                compact.StackPicker.SelectedIndex = 31;
-                Check(compact.Title.EndsWith("分区 32") && panels.ApplyAiPlan(bulk) && store.Load().Length == 34 &&
                     store.Load().Single(panel => panel.Id == firstPanel.Id).Name == "课程",
-                    "later groups remain selectable and reapplying preserves manual panels without duplicates");
+                    "reapplying preserves manual cards without duplicates");
+                var saved = store.Load();
+                board.Place(new Rect(0, 0, 1300, 720));
+                board.Sync(saved.Take(1).ToArray());
+                Check(board.Cards.Count == 1 && ReferenceEquals(board.Cards[0], first),
+                    "the sole group is its own card");
+                board.Sync(saved.Take(3).ToArray());
+                Check(board.Columns == 2 && board.Cards.Count == 3 &&
+                    Grid.GetColumn(board.Cards[0]) == 0 && Grid.GetColumn(board.Cards[1]) == 2 && Grid.GetRow(board.Cards[2]) == 1,
+                    "three groups appear together in row order across two columns");
+                board.Place(new Rect(0, 0, 800, 540));
+                Check(board.Columns == 1 && board.Cards.Select(Grid.GetRow).SequenceEqual([0, 1, 2]),
+                    "narrow work area wraps to one column in the saved order");
+                board.Sync(saved.Select((panel, i) => i == 0 ? panel with
+                {
+                    Paths = Enumerable.Range(0, 25).Select(n => Path.Combine(panelRoot, $"file-{n}.txt")).ToArray()
+                } : panel).ToArray());
+                board.UpdateLayout();
+                await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                Check(board.BoardScroll.ScrollableHeight > 0 && board.Cards.Count == 34 && board.Cards.Last().PanelName == "分区 32",
+                    "all 34 cards remain available below the viewport");
+                async Task Wheel(UIElement element, int delta)
+                {
+                    element.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, delta) { RoutedEvent = Mouse.PreviewMouseWheelEvent });
+                    await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                }
+                if (SystemParameters.WheelScrollLines != 0)
+                {
+                    await Wheel(first.PanelTitle, -120);
+                    Check(board.BoardScroll.VerticalOffset > 0, "wheel on a title scrolls the entire board down");
+                    await Wheel(first.PanelTitle, 120);
+                    Check(board.BoardScroll.VerticalOffset == 0, "wheel in the opposite direction returns to the top");
+                    var inner = (ScrollViewer)first.ItemsList.Template.FindName("TileScroll", first.ItemsList);
+                    await Wheel(inner, -12);
+                    Check(inner.VerticalOffset > 0 && board.BoardScroll.VerticalOffset == 0, "a high-resolution wheel delta scrolls the card first");
+                    inner.ScrollToBottom();
+                    await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                    await Wheel(inner, -120);
+                    Check(board.BoardScroll.VerticalOffset > 0, "wheel over a card continues to the board at its scroll boundary");
+                }
+                panels.MoveCard(first, 1);
+                Check(store.Load()[1].Id == firstPanel.Id && board.Cards[1].PanelId == firstPanel.Id,
+                    "card order is saved and updated immediately");
             }
             Check(!ConfirmButton.IsEnabled && !ClassifyButton.IsEnabled, "initial controls disabled without scan");
             Check(Equals(ScanButton.Content, "扫描演示桌面(_S)"), "Mock scan action identifies the demo desktop");
@@ -467,9 +506,8 @@ public partial class MainWindow
                         editor.Tabs.SelectedItem = initialTab;
                         await editor.ExerciseDemoAsync();
                     });
-                    var panelWindows = System.Windows.Application.Current.Windows.OfType<DesktopPanelWindow>().ToArray();
-                    Check(panelWindows.Any(window => window.Title.Contains("已改名的工具组") ||
-                            window.StackPicker.Items.OfType<DesktopPanel>().Any(panel => panel.Name == "已改名的工具组")) &&
+                    var panelCards = aiHost._desktopPanels.Board?.Cards;
+                    Check(panelCards?.Any(card => card.PanelName == "已改名的工具组") == true &&
                         aiSession.Shell.WriteCalls == 0 && aiSession.Coordinator.Plan is null,
                         "confirmed AI groups create desktop components with edited names and make no shell writes");
                     Check(aiSession.Workspace.Snapshot?.Fingerprint == source.Fingerprint,

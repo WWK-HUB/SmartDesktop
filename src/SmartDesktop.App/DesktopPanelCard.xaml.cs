@@ -1,15 +1,13 @@
 using System.ComponentModel;
-using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Interop;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 namespace SmartDesktop.App;
 
-internal partial class DesktopPanelWindow : Window
+internal partial class DesktopPanelCard : UserControl
 {
     private sealed class Item(string path) : INotifyPropertyChanged
     {
@@ -41,27 +39,23 @@ internal partial class DesktopPanelWindow : Window
     private readonly DesktopPanels _owner;
     private Point _press;
     private Item? _pressedItem;
-    private bool _allowClose;
+    private bool _inViewport;
     private bool _iconRefreshQueued;
-    internal Guid PanelId { get; private set; }
-    private bool _updatingPicker;
-    internal nint Handle => new WindowInteropHelper(this).Handle;
+    internal Guid PanelId { get; }
+    internal string PanelName => PanelTitle.Text;
 
-    internal DesktopPanelWindow(DesktopPanels owner, DesktopPanel panel)
+    internal DesktopPanelCard(DesktopPanels owner, DesktopPanel panel)
     {
         _owner = owner;
         PanelId = panel.Id;
         InitializeComponent();
-        SourceInitialized += (_, _) => DesktopPanelHost.MarkToolWindow(Handle);
         Loaded += (_, _) => QueueVisibleIcons();
         UpdatePanel(panel);
-        SetPosition(panel.Left, panel.Top);
     }
 
     internal void UpdatePanel(DesktopPanel panel)
     {
-        PanelId = panel.Id;
-        Title = $"SmartDesktop · {panel.Name}";
+        System.Windows.Automation.AutomationProperties.SetName(this, panel.Name);
         PanelTitle.Text = panel.Name;
         if (ItemsList.ItemsSource is not IEnumerable<Item> previous ||
             !previous.Select(item => item.Path).SequenceEqual(panel.Paths))
@@ -77,29 +71,18 @@ internal partial class DesktopPanelWindow : Window
         Status.Text = $"{panel.Paths.Length} 项";
     }
 
-    internal void UpdateStack(DesktopPanel[] choices)
+    internal void SetViewportVisibility(bool visible)
     {
-        _updatingPicker = true;
-        try
-        {
-            StackPicker.ItemsSource = choices;
-            StackPicker.Visibility = choices.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
-            StackPicker.SelectedItem = choices.FirstOrDefault(panel => panel.Id == PanelId);
-        }
-        finally { _updatingPicker = false; }
-    }
-
-    private void SwitchPanel(object sender, SelectionChangedEventArgs e)
-    {
-        if (!_updatingPicker && StackPicker.SelectedItem is DesktopPanel panel)
-            _owner.Switch(this, panel);
+        if (_inViewport == visible) return;
+        _inViewport = visible;
+        if (visible) QueueVisibleIcons();
     }
 
     private void OnTilesScrolled(object sender, ScrollChangedEventArgs e) => QueueVisibleIcons();
 
     private void QueueVisibleIcons()
     {
-        if (!_owner.UseShellIcons || !IsLoaded || _iconRefreshQueued) return;
+        if (!_owner.UseShellIcons || !_inViewport || !IsLoaded || _iconRefreshQueued) return;
         _iconRefreshQueued = true;
         _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, RefreshVisibleIcons);
     }
@@ -107,7 +90,7 @@ internal partial class DesktopPanelWindow : Window
     private void RefreshVisibleIcons()
     {
         _iconRefreshQueued = false;
-        if (_allowClose || ItemsList.Template?.FindName("TileScroll", ItemsList) is not ScrollViewer scroll) return;
+        if (!_inViewport || !IsLoaded || ItemsList.Template?.FindName("TileScroll", ItemsList) is not ScrollViewer scroll) return;
         for (var i = 0; i < ItemsList.Items.Count; i++)
         {
             if (ItemsList.ItemContainerGenerator.ContainerFromIndex(i) is not ListBoxItem { DataContext: Item item } tile)
@@ -117,34 +100,7 @@ internal partial class DesktopPanelWindow : Window
         }
     }
 
-    internal void SetPosition(double left, double top)
-    {
-        var work = SystemParameters.WorkArea;
-        Left = Math.Clamp(left, work.Left, Math.Max(work.Left, work.Right - Width));
-        Top = Math.Clamp(top, work.Top, Math.Max(work.Top, work.Bottom - Height));
-    }
-
     internal void SetStatus(string status) => Status.Text = status;
-
-    internal void ClosePanel()
-    {
-        _allowClose = true;
-        Close();
-    }
-
-    protected override void OnClosing(CancelEventArgs e)
-    {
-        base.OnClosing(e);
-        e.Cancel |= !_allowClose;
-    }
-
-    private void MovePanel(object sender, MouseButtonEventArgs e)
-    {
-        if (e.ChangedButton != MouseButton.Left || e.ButtonState != MouseButtonState.Pressed) return;
-        DragMove();
-        SetPosition(Left, Top);
-        _owner.Place(this);
-    }
 
     private void ShowMenu(object sender, RoutedEventArgs e)
     {
@@ -155,16 +111,18 @@ internal partial class DesktopPanelWindow : Window
     private void AddFiles(object sender, RoutedEventArgs e)
     {
         var picker = new Microsoft.Win32.OpenFileDialog { Multiselect = true, DereferenceLinks = false };
-        if (picker.ShowDialog(this) == true) _owner.Add(this, picker.FileNames);
+        if (picker.ShowDialog(Window.GetWindow(this)) == true) _owner.Add(this, picker.FileNames);
     }
 
     private void AddFolder(object sender, RoutedEventArgs e)
     {
         var picker = new Microsoft.Win32.OpenFolderDialog();
-        if (picker.ShowDialog(this) == true) _owner.Add(this, [picker.FolderName]);
+        if (picker.ShowDialog(Window.GetWindow(this)) == true) _owner.Add(this, [picker.FolderName]);
     }
 
     private void Rename(object sender, RoutedEventArgs e) => _owner.Rename(this);
+    private void MoveUp(object sender, RoutedEventArgs e) => _owner.MoveCard(this, -1);
+    private void MoveDown(object sender, RoutedEventArgs e) => _owner.MoveCard(this, 1);
     private void DeletePanel(object sender, RoutedEventArgs e) => _owner.Delete(this);
     private void OpenManager(object sender, RoutedEventArgs e) => _owner.OpenManager();
     private void OpenSelected(object sender, RoutedEventArgs e)

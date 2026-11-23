@@ -125,6 +125,7 @@ public partial class MainWindow : Window
     }
 
     private void NewDesktopPanel_Click(object sender, RoutedEventArgs e) => _desktopPanels.Create();
+    private void DesktopArchive_Click(object sender, RoutedEventArgs e) => _desktopPanels.ShowArchive();
 
     internal void ExitDesktopPanels()
     {

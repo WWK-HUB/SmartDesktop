@@ -104,7 +104,7 @@ public partial class AiOrganizingWindow : Window
             new Uri(profile.BaseUri, profile.Protocol == ModelProtocol.Anthropic ? "messages" : "chat/completions").AbsoluteUri;
         ConsentNotice.Text = $"请求目的地：{endpoint}。模型：{profile?.Model ?? "未填写"}。\n\n" +
             "使用智能整理时，将向你配置的模型服务发送所选图标的名称、完整文件或文件夹路径、可读取的快捷方式目标路径、类型、扩展名、应用名称、分类、格点、锁定状态及你的整理要求。路径可能含用户名和项目名称。服务按其规则处理和计费。\n\n" +
-            "密钥只用于服务鉴权。不会发送文件正文、截图、启动参数或内部持久身份。授权可撤回，已发送的数据由服务处理。创建桌面分区需要确认方案。";
+            "密钥只用于服务鉴权。不会发送文件正文、截图、启动参数或内部持久身份。授权可撤回，已发送的数据由服务处理。搬移桌面项目需要另外确认方案。";
         var ready = ReadProfile(requireSaved: true);
         Service.Text = _mock ? "演示 · 使用合成桌面与固定测试响应" : ready is null
             ? "智能整理未启用。请在模型连接中保存设置并确认授权。"
@@ -430,8 +430,10 @@ public partial class AiOrganizingWindow : Window
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var candidates = _suggestions.Where(row => row.Adopt && row.Group is not null && _draftPaths.ContainsKey(row.Icon.Ref))
             .ToLookup(row => row.Group!, StringComparer.Ordinal);
+        var desktop = _mock ? null : DesktopArchive.UserDesktop;
         var groups = _groups.Select(group => new AiPanelGroup(group.Label.Trim(), candidates[group.Key]
-            .Select(row => new AiPanelItem(row.Icon.Item.ItemId, row.Name, _draftPaths[row.Icon.Ref]))
+            .Select(row => new AiPanelItem(row.Icon.Item.ItemId, row.Name, _draftPaths[row.Icon.Ref],
+                DesktopArchive.IsDirectChild(_draftPaths[row.Icon.Ref], desktop)))
             .Where(item => seen.Add(item.Path)).ToArray())).Where(group => group.Count > 0).ToArray();
         if (groups.Length == 0) { Status.Text = "请至少采纳一个具有本地路径的图标。"; return; }
         if (groups.Any(g => g.Name.Length is < 1 or > 32 || g.Name.Any(char.IsControl)) ||

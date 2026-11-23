@@ -9,21 +9,27 @@ internal sealed record DesktopPanel(Guid Id, string Name, double Left, double To
     public Guid? StackId { get; init; }
 }
 
+internal sealed record ArchivedDesktopItem(string OriginalPath, string StoredPath);
+internal sealed record DesktopArchiveTransaction(bool Returning, ArchivedDesktopItem[] Items);
+internal sealed record DesktopPanelState(int Version, DesktopPanel[] Panels,
+    ArchivedDesktopItem[]? Archive = null, DesktopArchiveTransaction? Pending = null);
+
 internal sealed class DesktopPanelStore(string? root)
 {
     internal const int MaxPanels = 4096;
     internal const int MaxItems = 1024;
     private const int MaxBytes = 16 * 1024 * 1024;
-    private sealed record Document(int Version, DesktopPanel[] Panels);
+    internal string? DataRoot => LocalPath(root);
 
-    internal DesktopPanel[] Load()
+    internal DesktopPanel[] Load() => Read().Panels;
+    internal DesktopPanelState Read()
     {
-        if (root is null) return [];
+        if (root is null) return new(1, []);
         try
         {
             using var file = File.OpenRead(Path.Combine(root, "desktop-panels.json"));
             if (file.Length > MaxBytes) throw new InvalidDataException();
-            var document = JsonSerializer.Deserialize<Document>(file);
+            var document = JsonSerializer.Deserialize<DesktopPanelState>(file);
             if (document is not { Version: 1, Panels.Length: <= MaxPanels } ||
                 document.Panels.DistinctBy(panel => panel?.Id).Count() != document.Panels.Length ||
                 document.Panels.Any(panel => panel is not { Name.Length: > 0 and <= 48, Paths.Length: <= MaxItems } ||
@@ -31,16 +37,32 @@ internal sealed class DesktopPanelStore(string? root)
                     panel.Paths.Any(path => LocalPath(path) is null) ||
                     panel.Paths.Distinct(StringComparer.OrdinalIgnoreCase).Count() != panel.Paths.Length))
                 throw new InvalidDataException();
-            return document.Panels;
+            ValidateArchive(document.Archive);
+            if (document.Pending is { } pending)
+            {
+                if (pending.Items is not { Length: > 0 }) throw new InvalidDataException();
+                ValidateArchive(pending.Items);
+            }
+            return document;
         }
-        catch (FileNotFoundException) { return []; }
-        catch (DirectoryNotFoundException) { return []; }
+        catch (FileNotFoundException) { return new(1, []); }
+        catch (DirectoryNotFoundException) { return new(1, []); }
     }
 
-    internal void Save(DesktopPanel[] panels)
+    private static void ValidateArchive(ArchivedDesktopItem[]? rows)
+    {
+        if (rows is null) return;
+        if (rows.Any(row => row is null || LocalPath(row.OriginalPath) is null || LocalPath(row.StoredPath) is null) ||
+            rows.Select(row => row.StoredPath).Distinct(StringComparer.OrdinalIgnoreCase).Count() != rows.Length)
+            throw new InvalidDataException();
+    }
+
+    internal void Save(DesktopPanel[] panels) => SaveState(new(1, panels));
+
+    internal void SaveState(DesktopPanelState document)
     {
         if (root is null) return;
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(new Document(1, panels));
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(document);
         if (bytes.Length > MaxBytes) throw new IOException("分区设置已达到容量上限。");
         Directory.CreateDirectory(root);
         var staging = Path.Combine(root, $".panels-{Guid.NewGuid():N}.tmp");

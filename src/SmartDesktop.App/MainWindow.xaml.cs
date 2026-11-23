@@ -101,11 +101,30 @@ public partial class MainWindow : Window
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         Loaded -= OnLoaded;
+        FitToWorkArea();
         _desktopPanels.Start();
         NewPanelButton.Focus();
         RefreshPanels();
         if (_smoke || _uiSelfTest || _session.Mode == AdapterMode.Native)
             _startupOperation = InitializeAsync();
+    }
+
+    /// <summary>
+    /// 小屏与高缩放：默认 1000×680 放不进可见工作区时先缩窗口、再让步最小尺寸，
+    /// 并把窗口夹回可见范围，避免标题栏或底部按钮落到屏幕外。
+    /// 离屏自检模式不参与，否则截图会被挤小。
+    /// </summary>
+    private void FitToWorkArea()
+    {
+        if (_smoke || _uiSelfTest) return;
+        var area = SystemParameters.WorkArea;
+        var fitted = WindowFit.Apply(area.Left, area.Top, area.Width, area.Height, Width, Height, MinWidth, MinHeight);
+        MinWidth = fitted.MinWidth;
+        MinHeight = fitted.MinHeight;
+        Width = fitted.Frame.Width;
+        Height = fitted.Frame.Height;
+        Left = fitted.Frame.Left;
+        Top = fitted.Frame.Top;
     }
 
     private async Task InitializeAsync()

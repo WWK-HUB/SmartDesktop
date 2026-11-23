@@ -23,7 +23,6 @@ internal sealed class DesktopPanels : IDisposable
     private DesktopPanel[] _panels = [];
     private Forms.NotifyIcon? _tray;
     private bool _invalidStore;
-    private bool _naming;
     private Rect _workArea;
     private DraggedItem? _draggedItem;
 
@@ -52,14 +51,6 @@ internal sealed class DesktopPanels : IDisposable
     internal bool StoreInvalid => _invalidStore;
     internal DesktopPanel[] Panels => _panels;
     internal ArchivedDesktopItem[] ArchiveItems => _invalidStore ? [] : [.. _archive.Items];
-    /// <summary>页面接管新建命名：设置后托盘与卡片入口都回到页面输入，不再弹窗。</summary>
-    internal Action? CreateRequested { get; set; }
-    /// <summary>页面接管「恢复收纳」：设置后入口唤醒同一窗口内的恢复页。</summary>
-    internal Action? ArchiveRequested { get; set; }
-    /// <summary>页面接管卡片菜单：设置后重命名/删除回到同一窗口，不再弹独立对话框。</summary>
-    internal Action<Guid>? RenameRequested { get; set; }
-    internal Action<Guid>? DeleteRequested { get; set; }
-    internal Action<Guid>? RevealRequested { get; set; }
 
     internal string? NameError(string name)
     {
@@ -145,17 +136,8 @@ internal sealed class DesktopPanels : IDisposable
             return;
         }
         // 托盘和卡片入口都回到同一个管理窗口输入名称，不再单独弹窗。
-        if (CreateRequested is { } request)
-        {
-            OpenManager();
-            request();
-            return;
-        }
-        if (EditName(_manager, "新建桌面分区", "新分区") is not { } name) return;
-        var panel = new DesktopPanel(Guid.NewGuid(), name, 0, 0, []);
-        if (!Commit([.. _panels, panel], null)) return;
-        _board?.Reveal(panel.Id);
-        _manager.WindowState = WindowState.Minimized;
+        OpenManager();
+        _manager.BeginName(null);
     }
 
     private void RefreshBoard()
@@ -183,20 +165,13 @@ internal sealed class DesktopPanels : IDisposable
         _timer.Start();
     }
 
-    internal bool ApplyAiPlan(AiDesktopPanelPlan plan)
+    /// <summary>应用智能整理方案；成功返回 null，失败返回可直接展示在页面里的原因。</summary>
+    internal string? Apply(AiDesktopPanelPlan plan)
     {
-        if (_invalidStore)
-        {
-            MessageBox.Show(_manager, "现有分区设置无法读取，请检查数据目录后重试。", "智能整理");
-            return false;
-        }
+        if (_invalidStore) return "现有分区设置无法读取，请检查数据目录后重试。";
         ArchivedDesktopItem[] archived;
         try { archived = _archive.Prepare(plan.Groups.SelectMany(group => group.Items)); }
-        catch (IOException error)
-        {
-            MessageBox.Show(_manager, error.Message, "智能整理", MessageBoxButton.OK, MessageBoxImage.Warning);
-            return false;
-        }
+        catch (IOException error) { return error.Message; }
         var locations = archived.ToDictionary(item => item.OriginalPath, item => item.StoredPath, Paths);
         string Reference(string path) => locations.GetValueOrDefault(path, path);
         var assigned = plan.Groups.SelectMany(group => group.Items).Select(item => Reference(item.Path)).ToHashSet(Paths);
@@ -218,8 +193,9 @@ internal sealed class DesktopPanels : IDisposable
         }
         var existingIds = prior.Select(panel => panel.Id).ToHashSet();
         var byId = auto.ToDictionary(panel => panel.Id);
-        return Commit([.. cleaned.Select(panel => byId.GetValueOrDefault(panel.Id, panel)),
+        var ok = Commit([.. cleaned.Select(panel => byId.GetValueOrDefault(panel.Id, panel)),
             .. auto.Where(panel => !existingIds.Contains(panel.Id))], null, panels => _archive.Apply(panels, archived));
+        return ok ? null : "方案尚未保存。请检查本机数据目录后重试。";
     }
 
     private static DesktopPanel[] Retarget(DesktopPanel[] panels, IReadOnlyDictionary<string, string> paths) => paths.Count == 0 ? panels :
@@ -227,13 +203,6 @@ internal sealed class DesktopPanels : IDisposable
         {
             Paths = [.. panel.Paths.Select(path => paths.GetValueOrDefault(path, path)).Distinct(Paths)]
         })];
-
-    internal void ShowArchive()
-    {
-        // 收纳恢复已经并入管理窗口的「分区」页，卡片与托盘只负责把人带过去。
-        OpenManager();
-        ArchiveRequested?.Invoke();
-    }
 
     /// <summary>智能整理的候选来源之一：已保存的分区成员，含分区名。</summary>
     internal AiCandidatePanel[] CandidatePanels() =>
@@ -247,23 +216,18 @@ internal sealed class DesktopPanels : IDisposable
         ? AiResetSummary.Empty
         : AiReset.Summarize(CandidatePanels(), CandidateArchive());
 
-    /// <summary>同页确认后调用：清空全部分区，并把收纳中的项目全部放回个人桌面。</summary>
-    internal bool ResetAll(Window owner)
+    /// <summary>同页确认后调用：清空全部分区并把收纳中的项目放回桌面；失败原因由页面显示。</summary>
+    internal string? ResetAll()
     {
-        if (_invalidStore)
-        {
-            MessageBox.Show(owner, "无法读取分区或收纳设置。请检查数据目录后重启应用。", "取消全部分区");
-            return false;
-        }
-        if (!Commit([], null, panels => _archive.RestoreAll(panels), owner)) return false;
-        OpenManager();
-        return true;
+        if (_invalidStore) return "无法读取分区或收纳设置。请检查数据目录后重启应用。";
+        return Commit([], null, panels => _archive.RestoreAll(panels)) ? null : "取消分区未完成，原有分区保持不变。";
     }
 
-    internal bool RestoreArchive(Window owner, ArchivedDesktopItem[] entries)
+    internal string? RestoreArchive(ArchivedDesktopItem[] entries)
     {
         var retarget = entries.ToDictionary(item => item.StoredPath, item => item.OriginalPath, Paths);
-        return Commit(Retarget(_panels, retarget), null, panels => _archive.Restore(panels, entries), owner);
+        return Commit(Retarget(_panels, retarget), null, panels => _archive.Restore(panels, entries))
+            ? null : "恢复未完成，收纳记录保持不变。";
     }
 
     private void Restack()
@@ -302,29 +266,14 @@ internal sealed class DesktopPanels : IDisposable
     internal void Rename(DesktopPanelCard window)
     {
         var panel = Get(window);
-        if (RenameRequested is { } request)
-        {
-            OpenManager();
-            request(panel.Id);
-            return;
-        }
-        if (EditName(Window.GetWindow(window) ?? _manager, "重命名分区", panel.Name) is { } name)
-            Commit([.. _panels.Select(current => current.Id == panel.Id ? current with { Name = name } : current)], window);
+        OpenManager();
+        _manager.BeginRename(panel.Id);
     }
 
     internal void Delete(DesktopPanelCard window)
     {
-        if (DeleteRequested is { } request)
-        {
-            OpenManager();
-            request(window.PanelId);
-            return;
-        }
-        if (MessageBox.Show(Window.GetWindow(window) ?? _manager,
-                "删除这个分区及其中的引用？项目可以继续从原路径或收纳目录打开。", "删除桌面分区",
-                MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-        if (Commit([.. _panels.Where(panel => panel.Id != window.PanelId)], window) && _panels.Length == 0)
-            OpenManager();
+        OpenManager();
+        _manager.DeletePanel(window.PanelId);
     }
 
     internal void MoveCard(DesktopPanelCard card, int offset)
@@ -499,34 +448,6 @@ internal sealed class DesktopPanels : IDisposable
         _panels = panels;
         RefreshBoard();
         return true;
-    }
-
-    private string? EditName(Window owner, string title, string initial)
-    {
-        if (_naming) return null;
-        _naming = true;
-        try { return PromptName(owner, title, initial); }
-        finally { _naming = false; }
-    }
-
-    private static string? PromptName(Window owner, string title, string initial)
-    {
-        var input = new TextBox { Text = initial, MaxLength = 48, MinWidth = 260, Margin = new Thickness(0, 7, 0, 16) };
-        var panel = new StackPanel { Margin = new Thickness(20) };
-        var label = new Label { Content = "分区名称", Target = input, Padding = new Thickness(0) };
-        var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-        var accept = new Button { Content = "确定", IsDefault = true, Style = (Style)owner.FindResource("Primary") };
-        var cancel = new Button { Content = "取消", IsCancel = true };
-        row.Children.Add(accept);
-        row.Children.Add(cancel);
-        panel.Children.Add(label);
-        panel.Children.Add(input);
-        panel.Children.Add(row);
-        var dialog = new Window { Owner = owner, Title = title, Content = panel, SizeToContent = SizeToContent.WidthAndHeight,
-            ShowInTaskbar = false, ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner };
-        accept.Click += (_, _) => { if (input.Text.Trim().Length > 0) dialog.DialogResult = true; };
-        dialog.Loaded += (_, _) => { input.Focus(); input.SelectAll(); };
-        return dialog.ShowDialog() == true ? input.Text.Trim() : null;
     }
 
     private void ReleaseTray()

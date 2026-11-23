@@ -46,7 +46,7 @@ public partial class OrganizeView : UserControl
 
     private Dictionary<string, string> _draftPaths = new(StringComparer.Ordinal);
     internal AiDesktopPanelPlan? Accepted { get; private set; }
-    internal Func<AiDesktopPanelPlan, bool>? ApplyPlan { get; set; }
+    internal Func<AiDesktopPanelPlan, string?>? ApplyPlan { get; set; }
     /// <summary>应用成功后的回调：管理窗口用它退回分区页并刷新。</summary>
     internal Action<AiDesktopPanelPlan>? Applied { get; set; }
     /// <summary>模型设置变化后由宿主决定是否重新开始（换设置就作废旧方案）。</summary>
@@ -699,9 +699,9 @@ public partial class OrganizeView : UserControl
             }
             ct.ThrowIfCancellationRequested();
             if (_stale || _closed) return;
-            if (ApplyPlan?.Invoke(plan) == false)
+            if (ApplyPlan?.Invoke(plan) is { } failure)
             {
-                Status.Text = "方案尚未保存，可以检查后重试。";
+                Status.Text = failure;
                 return;
             }
             Accepted = plan;

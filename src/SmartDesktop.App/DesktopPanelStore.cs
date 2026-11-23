@@ -3,12 +3,16 @@ using System.Text.Json;
 
 namespace SmartDesktop.App;
 
-internal sealed record DesktopPanel(Guid Id, string Name, double Left, double Top, string[] Paths);
+internal sealed record DesktopPanel(Guid Id, string Name, double Left, double Top, string[] Paths)
+{
+    public bool AiManaged { get; init; }
+    public Guid? StackId { get; init; }
+}
 
 internal sealed class DesktopPanelStore(string? root)
 {
-    internal const int MaxPanels = 24;
-    internal const int MaxItems = 500;
+    internal const int MaxPanels = 4096;
+    internal const int MaxItems = 1024;
     private const int MaxBytes = 16 * 1024 * 1024;
     private sealed record Document(int Version, DesktopPanel[] Panels);
 

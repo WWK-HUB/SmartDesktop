@@ -54,6 +54,21 @@ public sealed class ModelOrganizerTests
     }
 
     [Fact]
+    public async Task ValidatesOnePartitionPerIconForAFullBatch()
+    {
+        var icons = Enumerable.Range(1, ModelOrganizer.MaxIcons)
+            .Select(index => Request.Icons[0] with { Ref = $"i{index}" }).ToArray();
+        var groups = icons.Select(icon => new { key = "section-" + icon.Ref, label = "分区 " + icon.Ref, anchor = "any" });
+        var assignments = icons.Select(icon => new { @ref = icon.Ref, group = "section-" + icon.Ref, reason = "按用户要求单独整理" });
+        var response = JsonSerializer.Serialize(new { groups, assignments, unresolved = Array.Empty<string>() });
+        using var client = new HttpClient(new Stub((_, _) => Task.FromResult(Reply(ModelProtocol.OpenAi, response))));
+        var profile = Profile(ModelProtocol.OpenAi);
+        var result = await new ModelOrganizer(client).AnalyzeAsync(profile, "fake-key", Consent(profile), Request with { Icons = icons }, default);
+        Assert.True(result.Ok, result.Message);
+        Assert.Equal(icons.Length, result.Data!.Groups.Length);
+    }
+
+    [Fact]
     public async Task RevokedOrDifferentServiceConsentNeverReachesTransport()
     {
         using var client = new HttpClient(new Stub((_, _) => throw new InvalidOperationException("Unexpected HTTP")));

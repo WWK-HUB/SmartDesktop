@@ -13,7 +13,7 @@
     <Border x:Name="PanelFrame" Background="#F01C2B27" BorderBrush="{StaticResource FrameIdle}" BorderThickness="1" CornerRadius="15" Padding="7,3,7,0">
         <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="37"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+                <RowDefinition Height="37"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
             <DockPanel LastChildFill="True">
                 <Button DockPanel.Dock="Right" x:Name="PanelMenu" Content="⋯" FontSize="16" Margin="0,4,0,4" Padding="8,0"
@@ -40,7 +40,9 @@
                     </DockPanel>
                 </Border>
             </DockPanel>
-            <ListBox x:Name="ItemsList" Grid.Row="1" Background="Transparent" BorderThickness="0" Margin="2,2"
+            <ComboBox x:Name="StackPicker" Grid.Row="1" Margin="6,0,6,4" Visibility="Collapsed"
+                      DisplayMemberPath="Name" SelectionChanged="SwitchPanel" AutomationProperties.Name="切换智能分区"/>
+            <ListBox x:Name="ItemsList" Grid.Row="2" Background="Transparent" BorderThickness="0" Margin="2,2"
                      Foreground="#ECF4EB" AutomationProperties.Name="分区项目" ScrollViewer.ScrollChanged="OnTilesScrolled"
                      PreviewMouseLeftButtonDown="StartItemGesture" PreviewMouseLeftButtonUp="ClickItem"
                      PreviewMouseRightButtonDown="SelectContextItem" PreviewMouseMove="DragItem" KeyDown="ItemKeyDown">
@@ -103,9 +105,9 @@
                     </ContextMenu>
                 </ListBox.ContextMenu>
             </ListBox>
-            <TextBlock x:Name="EmptyHint" Grid.Row="1" IsHitTestVisible="False" VerticalAlignment="Center"
+            <TextBlock x:Name="EmptyHint" Grid.Row="2" IsHitTestVisible="False" VerticalAlignment="Center"
                        HorizontalAlignment="Center" Text="拖入文件或文件夹" Foreground="#D5E2D8"/>
-            <TextBlock x:Name="Status" Grid.Row="2" Padding="7,4,7,6" Foreground="#BDD3C4" FontSize="11.5" TextWrapping="Wrap"
+            <TextBlock x:Name="Status" Grid.Row="3" Padding="7,4,7,6" Foreground="#BDD3C4" FontSize="11.5" TextWrapping="Wrap"
                        AutomationProperties.LiveSetting="Polite"/>
         </Grid>
     </Border>

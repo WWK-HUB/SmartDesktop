@@ -62,7 +62,7 @@ public partial class MainWindow
         {
             Key.D1 or Key.NumPad1 => (Func<Task>?)Workspace.ShowHomeAsync,
             Key.D2 or Key.NumPad2 => Workspace.CanClassify ? Workspace.ShowClassificationAsync : null,
-            Key.D3 or Key.NumPad3 => CanReturnToAiDraft ? ReturnToAiDraftAsync : Workspace.CanClassify ? Workspace.ShowTemplatesAsync : null,
+            Key.D3 or Key.NumPad3 => Workspace.CanClassify ? Workspace.ShowTemplatesAsync : null,
             Key.D4 or Key.NumPad4 => Workspace.CanPreview ? PreviewWithScenarioAsync : null,
             Key.D5 or Key.NumPad5 => Workspace.CanViewResult ? Workspace.ShowResultAsync : null,
             Key.D6 or Key.NumPad6 => Workspace.ShowHistoryAsync,

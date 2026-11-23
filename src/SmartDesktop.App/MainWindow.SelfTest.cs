@@ -84,6 +84,17 @@ public partial class MainWindow
                 panels.Remove(second, sampleFile);
                 Check(File.ReadAllText(sampleFile) == "synthetic" && !store.Load()[1].Paths.Contains(sampleFile),
                     "removing a reference preserves the original file");
+                var bulk = new AiDesktopPanelPlan(Enumerable.Range(1, 32).Select(i =>
+                    new AiPanelGroup($"分区 {i}", [new($"i{i}", $"文件 {i}", $@"C:\SmartDesktop-Demo\file-{i}.txt")])).ToArray(), 0);
+                Check(panels.ApplyAiPlan(bulk) && store.Load().Length == 34 &&
+                    store.Load().Where(panel => panel.AiManaged).Select(panel => panel.StackId).Distinct().Single() is not null,
+                    "32 suggested groups survive storage and share a single compact desktop component");
+                var compact = System.Windows.Application.Current.Windows.OfType<DesktopPanelWindow>()
+                    .Single(window => window.StackPicker.Items.Count == 32);
+                compact.StackPicker.SelectedIndex = 31;
+                Check(compact.Title.EndsWith("分区 32") && panels.ApplyAiPlan(bulk) && store.Load().Length == 34 &&
+                    store.Load().Single(panel => panel.Id == firstPanel.Id).Name == "课程",
+                    "later groups remain selectable and reapplying preserves manual panels without duplicates");
             }
             Check(!ConfirmButton.IsEnabled && !ClassifyButton.IsEnabled, "initial controls disabled without scan");
             Check(Equals(ScanButton.Content, "扫描演示桌面(_S)"), "Mock scan action identifies the demo desktop");
@@ -383,20 +394,13 @@ public partial class MainWindow
                         editor.Tabs.SelectedItem = initialTab;
                         await editor.ExerciseDemoAsync();
                     });
-                    Check(aiSession.Workspace.CanConfirm && aiSession.Shell.WriteCalls == 0 &&
-                        aiSession.Workspace.Items.Any(row => row.Category == "已改名的工具组"),
-                        "AI WPF row controls edit exclusion, individual adoption and the preview group name");
-                    var excluded = source.Items[0];
-                    Check(aiSession.Coordinator.Plan!.TargetCells.Single(t => t.ItemId == excluded.ItemId).Cell == excluded.CurrentCell,
-                        "excluded icon stays in its original cell");
-                    var firstPreview = aiSession.Coordinator.Plan!.PlanId;
-                    Check(Equals(aiHost.PreviewBackButton.Content, "返回编辑智能方案"), "AI preview exposes an explicit return to its editor");
-                    await UseAiEditor(aiHost.PreviewBackButton, editor => editor.ExerciseRestoredDemoAsync());
-                    Check(aiSession.Workspace.CanConfirm && aiSession.Shell.WriteCalls == 0 &&
-                        aiSession.Coordinator.Plan!.PlanId != firstPreview && aiSession.Workspace.Items.Any(row => row.Category == "已改名的工具组"),
-                        "returning to the AI editor preserves edited choices and regenerates a fresh preview");
-                    await aiSession.Workspace.ConfirmAsync(true);
-                    Check(aiSession.Shell.WriteCalls == 1, "AI preview uses the ordinary confirmed write workflow");
+                    var panelWindows = System.Windows.Application.Current.Windows.OfType<DesktopPanelWindow>().ToArray();
+                    Check(panelWindows.Any(window => window.Title.Contains("已改名的工具组") ||
+                            window.StackPicker.Items.OfType<DesktopPanel>().Any(panel => panel.Name == "已改名的工具组")) &&
+                        aiSession.Shell.WriteCalls == 0 && aiSession.Coordinator.Plan is null,
+                        "confirmed AI groups create desktop components with edited names and make no shell writes");
+                    Check(aiSession.Workspace.Snapshot?.Fingerprint == source.Fingerprint,
+                        "AI component creation leaves original desktop positions intact");
                     async Task CheckShortcut(Key systemKey, WorkspacePage page)
                     {
                         var handled = aiHost.DispatchPageShortcut(Key.System, systemKey);
@@ -405,9 +409,8 @@ public partial class MainWindow
                             throw new InvalidOperationException($"Alt+{systemKey} did not reach {page}.");
                     }
                     await CheckShortcut(Key.D7, WorkspacePage.Settings);
-                    await CheckShortcut(Key.D5, WorkspacePage.Result);
                     await CheckShortcut(Key.D6, WorkspacePage.History);
-                    Check(aiSession.Shell.WriteCalls == 1, "WPF Alt system-key routing reaches settings, result and history without additional writes");
+                    Check(aiSession.Shell.WriteCalls == 0, "WPF Alt system-key routing reaches settings and history without additional writes");
                 }
                 finally
                 {

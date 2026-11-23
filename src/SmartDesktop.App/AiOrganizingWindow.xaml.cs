@@ -13,17 +13,8 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using SmartDesktop.Application;
 using SmartDesktop.Contracts;
-using SmartDesktop.Planning;
 
 namespace SmartDesktop.App;
-
-internal sealed record AcceptedAiPlan(DesktopSnapshot Source, LayoutTemplate Template,
-    CategoryAssignment[] Assignments, AiGroup[] Groups);
-
-internal sealed record AiEditorDraft(DesktopSnapshot Source, LayoutTemplate OriginalTemplate, CategoryAssignment[] Baseline,
-    string Intent, LayoutMode Mode, string[] Included, AiGroup[] Groups, AiEditorSuggestion[] Suggestions);
-
-internal sealed record AiEditorSuggestion(string Ref, string? Group, string Reason, double? Confidence, bool Adopt);
 
 public partial class AiOrganizingWindow : Window
 {
@@ -44,8 +35,9 @@ public partial class AiOrganizingWindow : Window
     private bool _stale;
     private bool _clearKey;
 
-    internal AcceptedAiPlan? Accepted { get; private set; }
-    internal AiEditorDraft? AcceptedDraft { get; private set; }
+    private Dictionary<string, string> _draftPaths = new(StringComparer.Ordinal);
+    internal AiDesktopPanelPlan? Accepted { get; private set; }
+    internal Func<AiDesktopPanelPlan, bool>? ApplyPlan { get; set; }
 
     internal AiOrganizingWindow(DesktopSnapshot source, LayoutTemplate template, CategoryAssignment[] baseline,
         IAiDesktopMetadata? metadata, AiSettingsFile file, bool mock)
@@ -60,7 +52,6 @@ public partial class AiOrganizingWindow : Window
             baseline.FirstOrDefault(a => a.ItemId == item.ItemId))).ToArray();
 
         InitializeComponent();
-        ArrangeMode.SelectedIndex = template.Mode == LayoutMode.Zones ? 1 : 0;
         IconsGrid.ItemsSource = _icons;
         GroupsGrid.ItemsSource = _groups;
         foreach (var icon in _icons) icon.PropertyChanged += (_, _) => ResetDraft();
@@ -113,7 +104,7 @@ public partial class AiOrganizingWindow : Window
             new Uri(profile.BaseUri, profile.Protocol == ModelProtocol.Anthropic ? "messages" : "chat/completions").AbsoluteUri;
         ConsentNotice.Text = $"请求目的地：{endpoint}。模型：{profile?.Model ?? "未填写"}。\n\n" +
             "使用智能整理时，将向你配置的模型服务发送所选图标的名称、完整文件或文件夹路径、可读取的快捷方式目标路径、类型、扩展名、应用名称、分类、格点、锁定状态及你的整理要求。路径可能含用户名和项目名称。服务按其规则处理和计费。\n\n" +
-            "密钥只用于服务鉴权。不会发送文件正文、截图、启动参数或内部持久身份。授权可撤回，已发送的数据由服务处理。每次移动图标仍需确认布局预览。";
+            "密钥只用于服务鉴权。不会发送文件正文、截图、启动参数或内部持久身份。授权可撤回，已发送的数据由服务处理。创建桌面分区需要确认方案。";
         var ready = ReadProfile(requireSaved: true);
         Service.Text = _mock ? "演示 · 使用合成桌面与固定测试响应" : ready is null
             ? "智能整理未启用。请在模型连接中保存设置并确认授权。"
@@ -147,36 +138,11 @@ public partial class AiOrganizingWindow : Window
     private void ResetDraft()
     {
         if (_loading || _closed || DraftTab is null) return;
+        _draftPaths.Clear();
         _suggestions.Clear();
         _groups.Clear();
         DraftGrid.ItemsSource = null;
         DraftTab.IsEnabled = false;
-        UpdateConnection();
-    }
-
-    internal void RestoreDraft(AiEditorDraft draft)
-    {
-        if (!_mock && ReadProfile(requireSaved: true) is null) return;
-        _loading = true;
-        try
-        {
-            Intent.Text = draft.Intent;
-            ArrangeMode.SelectedIndex = draft.Mode == LayoutMode.Zones ? 1 : 0;
-            var included = draft.Included.ToHashSet(StringComparer.Ordinal);
-            foreach (var icon in _icons) icon.Included = included.Contains(icon.Ref);
-            foreach (var group in draft.Groups) _groups.Add(new GroupRow(group.Key, group.Label, group.Anchor));
-            var byRef = _icons.ToDictionary(icon => icon.Ref, StringComparer.Ordinal);
-            foreach (var row in draft.Suggestions)
-                _suggestions.Add(new SuggestionRow(byRef[row.Ref], _groups, row.Group, row.Reason, row.Confidence)
-                {
-                    Adopt = row.Adopt
-                });
-            DraftGrid.ItemsSource = _suggestions;
-            DraftTab.IsEnabled = true;
-            Tabs.SelectedItem = DraftTab;
-            Status.Text = "已恢复本次智能整理方案。修改后可重新预览。";
-        }
-        finally { _loading = false; }
         UpdateConnection();
     }
 
@@ -308,39 +274,43 @@ public partial class AiOrganizingWindow : Window
             if (!_mock && (profile is null || _file.BlockRequests)) { Status.Text = "请先启用模型。"; return; }
             var request = await CreateRequestAsync(ct);
             if (request is null) return;
-            var merged = new Dictionary<string, AiGroup>(StringComparer.Ordinal);
+            var byName = new Dictionary<string, AiGroup>(StringComparer.OrdinalIgnoreCase);
+            var byKey = new Dictionary<string, AiGroup>(StringComparer.Ordinal);
             var assignments = new List<AiAssignment>();
             var existing = BaselineGroups().ToArray();
-            var batchNumber = 0;
             var batches = request.Icons.Chunk(ModelOrganizer.MaxIcons).ToArray();
-            foreach (var batch in batches)
+            for (var index = 0; index < batches.Length; index++)
             {
                 ct.ThrowIfCancellationRequested();
-                Status.Text = $"正在分析图标 · {++batchNumber}/{batches.Length} 批";
+                Status.Text = $"正在分析图标 · {index + 1}/{batches.Length} 批";
                 var current = request with
                 {
-                    Icons = batch,
-                    Groups = merged.Values.Concat(existing).DistinctBy(g => g.Key).Take(ModelOrganizer.MaxGroups).ToArray()
+                    Icons = batches[index],
+                    Groups = byKey.Values.Concat(existing).DistinctBy(g => g.Key).Take(ModelOrganizer.MaxGroups).ToArray()
                 };
                 var response = _mock ? SyntheticDraft(current) : await RequestAsync(profile!, current, ct);
                 ct.ThrowIfCancellationRequested();
                 if (!response.Ok) { Status.Text = response.Message + " 可重试或继续使用离线整理。"; return; }
                 var draft = response.Data!;
+                var localKeys = new Dictionary<string, string>(StringComparer.Ordinal);
                 foreach (var group in draft.Groups)
-                    if (!merged.TryAdd(group.Key, group) && merged[group.Key] != group)
+                {
+                    if (!byName.TryGetValue(group.Label.Trim(), out var canonical))
                     {
-                        Status.Text = "不同批次对同一分组的定义不一致。请缩小本次范围后重试。";
-                        return;
+                        var key = byKey.ContainsKey(group.Key) ? "ai-" + Guid.NewGuid().ToString("N") : group.Key;
+                        canonical = new AiGroup(key, group.Label.Trim(), AiAnchor.Any);
+                        byName.Add(canonical.Label, canonical);
+                        byKey.Add(canonical.Key, canonical);
                     }
-                assignments.AddRange(draft.Assignments);
+                    localKeys.Add(group.Key, canonical.Key);
+                }
+                assignments.AddRange(draft.Assignments.Select(row => row with { Group = localKeys[row.Group] }));
             }
             if (_stale || _closed) return;
-            if (merged.Count > ModelOrganizer.MaxGroups)
-            {
-                Status.Text = "模型建议的分组过多。请减少所需类别并重试。";
-                return;
-            }
-            PublishDraft(merged.Values, assignments);
+            _draftPaths = request.Icons.Where(icon => !icon.Locked).Select(icon =>
+                (icon.Ref, Path: DesktopPanelStore.LocalPath(icon.Path))).Where(icon => icon.Path is not null)
+                .ToDictionary(icon => icon.Ref, icon => icon.Path!, StringComparer.Ordinal);
+            PublishDraft(byKey.Values, assignments);
         }, "正在分析桌面…");
     }
 
@@ -369,7 +339,7 @@ public partial class AiOrganizingWindow : Window
             var displayName = i.Name == i.Item.PersistentKey
                 ? path?.Path is { } file ? Path.GetFileName(file) : "未命名图标"
                 : i.Name;
-            return new AiIcon(i.Ref, displayName, i.Kind, path?.Path, path?.ShortcutTarget,
+            return new AiIcon(i.Ref, displayName, i.Kind, _mock ? $@"C:\SmartDesktop-Demo\{i.Ref}.txt" : path?.Path, path?.ShortcutTarget,
                 i.Item.Metadata?.Extension, i.Item.Metadata?.AppName, i.Baseline?.CategoryId, i.Item.CurrentCell,
                 !i.Item.Movable || _template.LockedPersistentKeys.Contains(i.Item.PersistentKey, StringComparer.Ordinal));
         }).ToArray();
@@ -397,30 +367,20 @@ public partial class AiOrganizingWindow : Window
 
     private void PublishDraft(IEnumerable<AiGroup> groups, IEnumerable<AiAssignment> assignments)
     {
-        var known = BaselineGroups().Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
-        var ids = known.ToHashSet(StringComparer.Ordinal);
-        var actualKeys = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var group in groups)
-        {
-            var key = group.Key;
-            if (!known.Contains(key))
-            {
-                do { key = "ai-" + Guid.NewGuid().ToString("N"); } while (!ids.Add(key));
-            }
-            actualKeys.Add(group.Key, key);
-            _groups.Add(new GroupRow(key, group.Label, group.Anchor));
-        }
+        foreach (var group in groups) _groups.Add(new GroupRow(group.Key, group.Label));
         var mapped = assignments.ToDictionary(a => a.Ref, StringComparer.Ordinal);
         foreach (var row in _icons.Where(i => i.Included))
         {
-            mapped.TryGetValue(row.Ref, out var a);
-            _suggestions.Add(new SuggestionRow(row, _groups, a is null ? null : actualKeys[a.Group],
-                a?.Reason ?? "保持原位，或手动选择分组。", a?.Confidence));
+            mapped.TryGetValue(row.Ref, out var assignment);
+            var eligible = _draftPaths.ContainsKey(row.Ref);
+            _suggestions.Add(new SuggestionRow(row, _groups, eligible ? assignment?.Group : null,
+                eligible ? assignment?.Reason ?? "可手动选择分区。" : "没有可用的本地路径，或图标已锁定。", assignment?.Confidence)
+            { Eligible = eligible });
         }
         DraftGrid.ItemsSource = _suggestions;
         DraftTab.IsEnabled = _suggestions.Count > 0;
         Tabs.SelectedItem = DraftTab;
-        Status.Text = $"建议调整 {_suggestions.Count(r => r.Group is not null)} 项，保留或待确认 {_suggestions.Count(r => r.Group is null)} 项。";
+        Status.Text = $"建议 {_groups.Count} 个分区，{_suggestions.Count(r => r.Group is not null)} 个图标可加入。";
     }
 
     private void SelectAll_Click(object sender, RoutedEventArgs e)
@@ -435,12 +395,12 @@ public partial class AiOrganizingWindow : Window
 
     private void AddGroup_Click(object sender, RoutedEventArgs e)
     {
-        if (_groups.Count >= ModelOrganizer.MaxGroups)
+        if (_groups.Count >= _suggestions.Count)
         {
-            Status.Text = "每次整理最多使用 16 个建议分组。";
+            Status.Text = "可以给现有分区分配更多图标。";
             return;
         }
-        var row = new GroupRow("ai-" + Guid.NewGuid().ToString("N"), $"新分组 {_groups.Count + 1}", AiAnchor.Any);
+        var row = new GroupRow("ai-" + Guid.NewGuid().ToString("N"), $"新分区 {_groups.Count + 1}");
         _groups.Add(row);
         GroupsGrid.SelectedItem = row;
         GroupsGrid.ScrollIntoView(row);
@@ -467,49 +427,48 @@ public partial class AiOrganizingWindow : Window
         if (_stale || !_mock && (ReadProfile(requireSaved: true) is null || _file.BlockRequests)) return;
         GroupsGrid.CommitEdit();
         DraftGrid.CommitEdit();
-        var groupRows = _groups.ToDictionary(g => g.Key, StringComparer.Ordinal);
-        var selected = _suggestions.Where(s => s.Adopt && s.Group is not null && groupRows.ContainsKey(s.Group))
-            .ToDictionary(s => s.Icon.Ref, StringComparer.Ordinal);
-        if (selected.Count == 0) { Status.Text = "请选择至少一项要采纳的分类。"; return; }
-        var used = selected.Values.Select(s => s.Group!).ToHashSet(StringComparer.Ordinal);
-        var groups = _groups.Where(g => used.Contains(g.Key)).Select(g => new AiGroup(g.Key, g.Label.Trim(), g.Anchor)).ToArray();
-        if (groups.Any(g => g.Label.Length is < 1 or > 32 || g.Label.Any(char.IsControl)) ||
-            groups.Select(g => g.Label).Distinct(StringComparer.OrdinalIgnoreCase).Count() != groups.Length)
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var candidates = _suggestions.Where(row => row.Adopt && row.Group is not null && _draftPaths.ContainsKey(row.Icon.Ref))
+            .ToLookup(row => row.Group!, StringComparer.Ordinal);
+        var groups = _groups.Select(group => new AiPanelGroup(group.Label.Trim(), candidates[group.Key]
+            .Select(row => new AiPanelItem(row.Icon.Item.ItemId, row.Name, _draftPaths[row.Icon.Ref]))
+            .Where(item => seen.Add(item.Path)).ToArray())).Where(group => group.Count > 0).ToArray();
+        if (groups.Length == 0) { Status.Text = "请至少采纳一个具有本地路径的图标。"; return; }
+        if (groups.Any(g => g.Name.Length is < 1 or > 32 || g.Name.Any(char.IsControl)) ||
+            groups.Select(g => g.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != groups.Length)
         {
-            Status.Text = "请输入 1–32 字且不重复的分组名称。";
+            Status.Text = "请输入 1–32 字且不重复的分区名称。";
             return;
         }
-        var suggestions = _suggestions.ToDictionary(r => r.Icon.Ref, StringComparer.Ordinal);
-        var assignments = _icons.Select(i =>
-        {
-            if (!i.Included || !suggestions.TryGetValue(i.Ref, out var suggestion) || suggestion.Group is null)
-                return new CategoryAssignment(i.Item.ItemId, "unclassified", AssignmentSource.Unclassified, "本次保留原位", false);
-            if (selected.TryGetValue(i.Ref, out var s))
-                return new CategoryAssignment(i.Item.ItemId, s.Group!, AssignmentSource.Ai, "已采纳 · " + s.Reason, true);
-            return i.Baseline ?? new CategoryAssignment(i.Item.ItemId, "unclassified", AssignmentSource.Unclassified, "保留原位", false);
-        }).ToArray();
-        var template = _template with { Mode = ArrangeMode.SelectedIndex == 1 ? LayoutMode.Zones : LayoutMode.Native };
-        var editorDraft = new AiEditorDraft(_source, _template, _baseline, Intent.Text, template.Mode,
-            _icons.Where(icon => icon.Included).Select(icon => icon.Ref).ToArray(),
-            _groups.Select(g => new AiGroup(g.Key, g.Label, g.Anchor)).ToArray(),
-            _suggestions.Select(s => new AiEditorSuggestion(s.Icon.Ref, s.Group, s.Reason, s.RawConfidence, s.Adopt)).ToArray());
+        var plan = new AiDesktopPanelPlan(groups, _source.Items.Length - seen.Count);
+        var approved = new AiPanelPreviewWindow(this, plan).ShowDialog() == true;
+        if (!approved || _stale || _closed) return;
         await RunAsync(async ct =>
         {
-            var outcome = await Task.Run(() => AiLayoutCompiler.Compile(_source, template, assignments, groups, ct), ct);
-            ct.ThrowIfCancellationRequested();
-            if (!outcome.Ok) { Status.Text = outcome.Message; return; }
-            var check = await Task.Run(() => new RuleBasedPlanner().CreatePlanAsync(_source, assignments, outcome.Data!, ct), ct);
-            ct.ThrowIfCancellationRequested();
-            if (check.Data is not { Status: PlanStatus.Valid })
+            if (!_mock)
             {
-                Status.Text = check.Data is { BlockingIssues.Length: > 0 } blocked
-                    ? string.Join("；", blocked.BlockingIssues) : "当前桌面无法生成有效方案。";
+                var entries = groups.SelectMany(group => group.Items).ToArray();
+                if (_metadata is null) return;
+                var verified = await _metadata.ReadAsync(_source, entries.Select(item => item.Id).ToArray(), ct);
+                ct.ThrowIfCancellationRequested();
+                if (!verified.Ok) { Status.Text = verified.Message; return; }
+                var paths = verified.Data!.ToDictionary(item => item.ItemId, item => DesktopPanelStore.LocalPath(item.Path), StringComparer.Ordinal);
+                if (entries.Any(item => !StringComparer.OrdinalIgnoreCase.Equals(item.Path, paths.GetValueOrDefault(item.Id))))
+                {
+                    Status.Text = "有图标路径发生变化，请重新扫描并生成方案。";
+                    return;
+                }
+            }
+            ct.ThrowIfCancellationRequested();
+            if (_stale || _closed) return;
+            if (ApplyPlan?.Invoke(plan) == false)
+            {
+                Status.Text = "方案尚未保存，可以检查后重试。";
                 return;
             }
-            Accepted = new AcceptedAiPlan(_source, outcome.Data!, assignments, groups);
-            AcceptedDraft = editorDraft;
+            Accepted = plan;
             DialogResult = true;
-        }, "正在检查区域和固定图标…");
+        }, "正在复核引用并应用桌面分区…");
     }
 
     private async Task RunAsync(Func<CancellationToken, Task> action, string message)
@@ -542,7 +501,7 @@ public partial class AiOrganizingWindow : Window
 
     internal async Task ExerciseDemoAsync()
     {
-        Intent.Text = "将应用分到右侧，锁定项留在原位";
+        Intent.Text = "请把课程资料和应用分成不同的桌面分区";
         await ToggleFirstRowAsync(IconsGrid, _icons[0]);
         if (_icons[0].Included)
             throw new InvalidOperationException("参与复选框没有更新发送范围。");
@@ -561,21 +520,24 @@ public partial class AiOrganizingWindow : Window
         ((IValueProvider)groupPeer.GetPattern(PatternInterface.Value)!).SetValue("已改名的工具组");
         if (toolsGroup.Label != "已改名的工具组")
             throw new InvalidOperationException("分组名称编辑没有更新当前方案。");
-        PreviewButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        while (_operation is not null) await Task.Yield();
+        async Task Review(bool accept)
+        {
+            var driver = Dispatcher.InvokeAsync(() =>
+            {
+                var review = System.Windows.Application.Current.Windows.OfType<AiPanelPreviewWindow>().Single();
+                if (accept) review.ConfirmButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                else review.Close();
+            }, DispatcherPriority.ApplicationIdle).Task;
+            PreviewButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await driver;
+            while (_operation is not null) await Task.Yield();
+        }
+        await Review(false);
+        if (Accepted is not null || toolsGroup.Label != "已改名的工具组")
+            throw new InvalidOperationException("返回编辑应保留本次分区草稿并取消确认。");
+        await Review(true);
         if (Accepted is null)
             throw new InvalidOperationException("智能整理演示未生成预览：" + Status.Text);
-    }
-
-    internal async Task ExerciseRestoredDemoAsync()
-    {
-        if (Tabs.SelectedItem != DraftTab || _icons[0].Included || _suggestions[0].Adopt ||
-            !_groups.Any(group => group.Label == "已改名的工具组") || Intent.Text != "将应用分到右侧，锁定项留在原位")
-            throw new InvalidOperationException("返回编辑后没有保留整理需求、排除项、采纳选择和分组名称。");
-        PreviewButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        while (_operation is not null) await Task.Yield();
-        if (Accepted is null)
-            throw new InvalidOperationException("恢复的方案未能生成预览。");
     }
 
     private static async Task ToggleFirstRowAsync(DataGrid grid, object item)
@@ -614,20 +576,11 @@ public partial class AiOrganizingWindow : Window
         public bool Included { get => _included; set => Set(ref _included, value); }
     }
 
-    public sealed record AnchorOption(AiAnchor Anchor, string Label);
-
-    public sealed class GroupRow(string key, string label, AiAnchor anchor) : RowModel
+    public sealed class GroupRow(string key, string label) : RowModel
     {
         private string _label = label;
         public string Key { get; } = key;
         public string Label { get => _label; set => Set(ref _label, value); }
-        public AiAnchor Anchor { get; set; } = anchor;
-        public AnchorOption[] Anchors { get; } =
-        [
-            new(AiAnchor.Any, "自动"), new(AiAnchor.Left, "左侧"), new(AiAnchor.Right, "右侧"),
-            new(AiAnchor.Top, "上方"), new(AiAnchor.Bottom, "下方"), new(AiAnchor.TopLeft, "左上"),
-            new(AiAnchor.TopRight, "右上"), new(AiAnchor.BottomLeft, "左下"), new(AiAnchor.BottomRight, "右下")
-        ];
     }
 
     public sealed class SuggestionRow(IconRow icon, ObservableCollection<GroupRow> options, string? group, string reason,
@@ -642,6 +595,7 @@ public partial class AiOrganizingWindow : Window
         internal double? RawConfidence { get; } = confidence;
         public string Confidence { get; } = confidence?.ToString("P0") ?? "—";
         public ObservableCollection<GroupRow> Options { get; } = options;
+        public bool Eligible { get; init; }
         public string? Group { get => _group; set { Set(ref _group, value); Adopt = value is not null; } }
         public bool Adopt { get => _adopt; set => Set(ref _adopt, value); }
     }

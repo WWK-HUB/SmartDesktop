@@ -42,12 +42,7 @@
                             <Button Content="模型连接设置" Click="Settings_Click"/>
                         </WrapPanel>
                         <TextBlock x:Name="Service" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                        <ComboBox x:Name="ArrangeMode" Width="190" HorizontalAlignment="Left" Margin="0,0,0,8"
-                                  SelectionChanged="InputsChanged" AutomationProperties.Name="智能整理布局模式">
-                            <ComboBoxItem Content="Native · 原生图标整理"/>
-                            <ComboBoxItem Content="Zones · 整理并显示分区"/>
-                        </ComboBox>
-                        <TextBlock Text="取消勾选可让图标留在原位，并排除在本轮请求之外。" Margin="0,0,0,6"/>
+                        <TextBlock Text="选择要交给模型分析的图标。确认方案后，将在桌面分区中添加引用。" TextWrapping="Wrap" Margin="0,0,0,6"/>
                     </StackPanel>
                     <DataGrid x:Name="IconsGrid" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
                               AutomationProperties.Name="本次参与整理的图标">
@@ -71,7 +66,7 @@
             <TabItem x:Name="DraftTab" Header="编辑方案" IsEnabled="False">
                 <Grid Margin="12">
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                    <TextBlock Text="编辑分组名称、方位和图标归属。未勾选采纳的建议会保留原分类，待确认项默认留在原位。" TextWrapping="Wrap"/>
+                    <TextBlock Text="可重命名分区、调整图标归属，并勾选要应用的建议。" TextWrapping="Wrap"/>
                     <DataGrid x:Name="GroupsGrid" Grid.Row="1" Margin="0,6" MaxHeight="116" AutoGenerateColumns="False" CanUserAddRows="False"
                               CanUserDeleteRows="False" AutomationProperties.Name="整理分组">
                         <DataGrid.Columns>
@@ -80,15 +75,6 @@
                                     <DataTemplate>
                                         <TextBox Text="{Binding Label, UpdateSourceTrigger=PropertyChanged}" MaxLength="32"
                                                  VerticalContentAlignment="Center" AutomationProperties.Name="分组名称"/>
-                                    </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="位置偏好" Width="170">
-                                <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate>
-                                        <ComboBox ItemsSource="{Binding Anchors}" DisplayMemberPath="Label" SelectedValuePath="Anchor"
-                                                  SelectedValue="{Binding Anchor, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                  AutomationProperties.Name="分组位置偏好"/>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
@@ -101,7 +87,7 @@
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <CheckBox HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                  IsChecked="{Binding Adopt, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                  IsChecked="{Binding Adopt, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding Eligible}"
                                                   AutomationProperties.Name="{Binding Name, StringFormat=采纳建议：{0}}"/>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
@@ -112,7 +98,7 @@
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <ComboBox ItemsSource="{Binding Options}" DisplayMemberPath="Label" SelectedValuePath="Key"
-                                                  SelectedValue="{Binding Group, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                  SelectedValue="{Binding Group, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding Eligible}"
                                                   AutomationProperties.Name="建议分类"/>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
@@ -133,7 +119,7 @@
                         <Button Content="添加分组" Click="AddGroup_Click"/>
                         <Button Content="分组上移" Click="GroupUp_Click"/>
                         <Button Content="分组下移" Click="GroupDown_Click"/>
-                        <Button x:Name="PreviewButton" Background="{StaticResource Accent}" Foreground="White" FontWeight="SemiBold" Content="采纳并生成预览" Click="Preview_Click"/>
+                        <Button x:Name="PreviewButton" Background="{StaticResource Accent}" Foreground="White" FontWeight="SemiBold" Content="预览桌面分区" Click="Preview_Click"/>
                     </WrapPanel>
                 </Grid>
             </TabItem>

@@ -63,7 +63,7 @@ public partial class MainWindow
             using (var archivedPanels = new DesktopPanels(this, false, archive))
             {
                 archivedPanels.Start();
-                Check(archivedPanels.ApplyAiPlan(archivedPlan), "approved archive plan applies to the synthetic desktop");
+                Check(archivedPanels.Apply(archivedPlan) is null, "approved archive plan applies to the synthetic desktop");
                 var state = archiveStore.Read();
                 var entries = state.Archive!;
                 var destinations = entries.Select(entry => entry.StoredPath).ToArray();
@@ -85,7 +85,7 @@ public partial class MainWindow
                 Check(restoreConflict && File.ReadAllText(document) == "new unrelated document" && File.Exists(destinations[0]),
                     "restoring cannot overwrite a file added at the original path");
                 File.Delete(document);
-                Check(archivedPanels.RestoreArchive(this, entries) &&
+                Check(archivedPanels.RestoreArchive(entries) is null &&
                     File.ReadAllText(document) == "document payload" && File.Exists(shortcut) && Directory.Exists(directory) &&
                     archiveStore.Read().Archive!.Length == 0 &&
                     archiveStore.Load().Single(panel => panel.AiManaged).Paths.SequenceEqual(original),
@@ -182,9 +182,9 @@ public partial class MainWindow
                     "removing a reference preserves the original file");
                 var bulk = new AiDesktopPanelPlan(Enumerable.Range(1, 32).Select(i =>
                     new AiPanelGroup($"分区 {i}", [new($"i{i}", $"文件 {i}", $@"C:\SmartDesktop-Demo\file-{i}.txt")])).ToArray(), 0);
-                Check(panels.ApplyAiPlan(bulk) && store.Load().Length == 34 && board.Cards.Count == 34,
+                Check(panels.Apply(bulk) is null && store.Load().Length == 34 && board.Cards.Count == 34,
                     "all 32 suggested groups get independent cards on the desktop");
-                Check(panels.ApplyAiPlan(bulk) && store.Load().Length == 34 &&
+                Check(panels.Apply(bulk) is null && store.Load().Length == 34 &&
                     store.Load().Single(panel => panel.Id == firstPanel.Id).Name == "课程",
                     "reapplying preserves manual cards without duplicates");
                 var saved = store.Load();
@@ -292,8 +292,11 @@ public partial class MainWindow
             Check(_desktopPanels.Rename(Guid.NewGuid(), "序号外") is not null,
                 "renaming a partition that no longer exists reports instead of silently passing");
             DeletePanel(_desktopPanels.Panels.Single(p => p.Name == "资料").Id);
-            Check(_desktopPanels.Panels.Select(p => p.Name).SequenceEqual(["课程资料", "工具"]) &&
+            Check(ConfirmOpen && _desktopPanels.Panels.Length == 3,
+                "deleting a partition asks inside the page instead of opening a dialog");
+            Check(Confirm() is null && !ConfirmOpen && _desktopPanels.Panels.Select(p => p.Name).SequenceEqual(["课程资料", "工具"]) &&
                 PanelList.Items.Count == 2, "deleting a partition removes only its card and references");
+            Check(!ConfirmOpen, "the in-page confirmation bar closes after the action runs");
             await Capture($"{folder}/03-panels-managed.png");
 
             // ---------- 页面切换、设置与教程 ----------
@@ -353,7 +356,8 @@ public partial class MainWindow
             var resetPanels = _desktopPanels.Panels.Length;
             Check(_desktopPanels.ResetSummary().Panels == resetPanels,
                 "reset summary is computed from the live partition set");
-            Check(ResetAll(), "one confirmation cancels every partition");
+            Check(ResetAll() && ConfirmOpen, "cancel-all asks inside the page instead of opening a dialog");
+            Check(Confirm() is null, "confirming in the page cancels every partition");
             Check(_desktopPanels.Panels.Length == 0 && _desktopPanels.Board is null &&
                 PanelList.Items.Count == 0 && PanelsEmpty.Visibility == Visibility.Visible,
                 "cancel-all removes the cards and leaves the page empty");

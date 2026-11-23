@@ -35,6 +35,7 @@ public partial class MainWindow : Window
     private int _exitCode;
     private bool _observationInvalidationQueued;
     private Guid? _naming;
+    private (string Message, Func<string?> Run)? _confirm;
     private int _guideStep;
     private string? _guideMarkerPath;
     private string _page = "分区";
@@ -69,15 +70,8 @@ public partial class MainWindow : Window
             ContentRendered += FirstLaunchGuide_ContentRendered;
         }
         InitializeComponent();
-        _desktopPanels = new DesktopPanels(this, (session as NativeSession)?.Store.RootPath, _mock is null)
-        {
-            // 卡片菜单与托盘入口都回到这个窗口完成输入。
-            CreateRequested = () => BeginName(null),
-            ArchiveRequested = ShowPanels,
-            RenameRequested = BeginRename,
-            DeleteRequested = DeletePanel,
-            RevealRequested = _ => ShowPanels()
-        };
+        // 卡片菜单、托盘与分区页都调用这个窗口的公开入口，输入与确认只在页面里发生。
+        _desktopPanels = new DesktopPanels(this, (session as NativeSession)?.Store.RootPath, _mock is null);
         DataContext = Workspace;
         Workspace.PropertyChanged += WorkspaceChanged;
         if (_session is NativeSession observationSource) observationSource.ObservationInvalidated += ObservationInvalidated;
@@ -378,6 +372,41 @@ public partial class MainWindow : Window
         NameBox.Text = string.Empty;
     }
 
+    // ---------- 同页确认 ----------
+
+    /// <summary>在页面里二次确认不可撤销的操作；确认后执行并把结果写进状态行。</summary>
+    private void Ask(string message, Func<string?> run)
+    {
+        ShowPanels();
+        _confirm = (message, run);
+        ConfirmLabel.Text = message;
+        ConfirmPanel.Visibility = Visibility.Visible;
+        ConfirmAcceptButton.Focus();
+        Status("请确认这次操作，或点「取消」放弃。");
+    }
+
+    private void ConfirmAccept_Click(object sender, RoutedEventArgs e) => Confirm();
+    private void ConfirmCancel_Click(object sender, RoutedEventArgs e) => EndConfirm();
+
+    /// <summary>执行待确认操作；返回结果文字，出错时保留在状态行。</summary>
+    internal string? Confirm()
+    {
+        if (_confirm is not { } pending) return "没有待确认的操作。";
+        EndConfirm();
+        var result = pending.Run();
+        if (result is not null) Status(result);
+        return result;
+    }
+
+    private void EndConfirm()
+    {
+        _confirm = null;
+        ConfirmPanel.Visibility = Visibility.Collapsed;
+        ConfirmLabel.Text = string.Empty;
+    }
+
+    internal bool ConfirmOpen => ConfirmPanel.Visibility == Visibility.Visible;
+
     // ---------- 分区行操作 ----------
 
     private static Guid? IdOf(object sender) =>
@@ -416,46 +445,48 @@ public partial class MainWindow : Window
     {
         var panel = _desktopPanels.Panels.FirstOrDefault(item => item.Id == id);
         if (panel is null) return;
-        var question = $"删除分区「{panel.Name}」？分区里的项目可以继续从原路径或收纳目录打开，文件不会被删除。";
-        if (!_uiSelfTest && MessageBox.Show(this, question, "删除分区",
-                MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
-        var error = _desktopPanels.Delete(id);
-        if (error is not null) { Status(error); return; }
-        RefreshPanels();
-        Status($"已删除分区「{panel.Name}」。");
+        Ask($"删除分区「{panel.Name}」？分区里的项目可以继续从原路径或收纳目录打开，文件不会被删除。",
+            () =>
+            {
+                var error = _desktopPanels.Delete(id);
+                if (error is not null) return error;
+                RefreshPanels();
+                Status($"已删除分区「{panel.Name}」。");
+                return null;
+            });
     }
 
     private void ResetAll_Click(object sender, RoutedEventArgs e) => ResetAll();
 
-    /// <summary>一次确认完成「取消所有分区并恢复桌面」；无归档时直接提交空分区集合。</summary>
+    /// <summary>一次同页确认完成「取消所有分区并恢复桌面」；无归档时直接提交空分区集合。</summary>
     internal bool ResetAll()
     {
         var summary = _desktopPanels.ResetSummary();
-        if (summary.Total > 0 && !_uiSelfTest)
-        {
-            var question = $"{summary.Describe()}\n\n确认后不可撤销；已收纳的项目会回到个人桌面，图标位置由 Windows 安排。";
-            if (MessageBox.Show(this, question, "取消所有分区并恢复桌面",
-                    MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK) return false;
-        }
-        var ok = _desktopPanels.ResetAll(this);
-        RefreshPanels();
-        Status(ok ? "已取消全部分区并恢复桌面。" : "取消分区未完成，原有分区保持不变。");
-        return ok;
+        if (summary.Total == 0) return Apply(_desktopPanels.ResetAll(), "已取消全部分区并恢复桌面。") is null;
+        Ask($"{summary.Describe()}\n\n确认后不可撤销；已收纳的项目会回到个人桌面，图标位置由 Windows 安排。",
+            () => Apply(_desktopPanels.ResetAll(), "已取消全部分区并恢复桌面。"));
+        return true;
     }
 
     private void RestoreOne_Click(object sender, RoutedEventArgs e)
     {
         if (((FrameworkElement)sender).DataContext is not ArchiveRow row) return;
-        if (_desktopPanels.RestoreArchive(this, [row.Item])) Status("已恢复到桌面。");
-        RefreshPanels();
+        Apply(_desktopPanels.RestoreArchive([row.Item]), "已恢复到桌面。");
     }
 
     private void RestoreAll_Click(object sender, RoutedEventArgs e)
     {
         var items = _desktopPanels.ArchiveItems;
         if (items.Length == 0) return;
-        if (_desktopPanels.RestoreArchive(this, items)) Status($"已恢复 {items.Length} 个项目到桌面。");
+        Apply(_desktopPanels.RestoreArchive(items), $"已恢复 {items.Length} 个项目到桌面。");
+    }
+
+    /// <summary>把命令结果落成状态文字：null 表示成功并显示成功文案，否则原样显示原因。</summary>
+    private string? Apply(string? error, string success)
+    {
         RefreshPanels();
+        Status(error ?? success);
+        return error;
     }
 
     private void RevealBoardButton_Click(object sender, RoutedEventArgs e)
@@ -537,7 +568,9 @@ public partial class MainWindow : Window
         var view = new OrganizeView(source, Workspace.CaptureAiTemplate(), baseline ?? [],
             _session.Shell as IAiDesktopMetadata, _aiSettings, _mock is not null, candidates)
         {
-            ApplyPlan = plan => !_observationInvalidationQueued && !_closing && _desktopPanels.ApplyAiPlan(plan),
+            ApplyPlan = plan => _observationInvalidationQueued || _closing
+                ? "桌面已变化或窗口正在关闭，请重新扫描后再应用。"
+                : _desktopPanels.Apply(plan),
             CanApply = () => !_observationInvalidationQueued && !_closing,
             Applied = _ => OrganizeApplied()
         };

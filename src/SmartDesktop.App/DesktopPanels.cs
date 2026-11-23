@@ -1,0 +1,297 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using Forms = System.Windows.Forms;
+
+namespace SmartDesktop.App;
+
+internal sealed class DesktopPanels : IDisposable
+{
+    private sealed record DraggedItem(Guid Source, string Path);
+    private const string ItemFormat = "SmartDesktop.DesktopPanel.Item";
+    private static readonly StringComparer Paths = StringComparer.OrdinalIgnoreCase;
+    private readonly MainWindow _manager;
+    private readonly DesktopPanelStore _store;
+    private readonly bool _native;
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(650) };
+    private readonly Dictionary<Guid, DesktopPanelWindow> _windows = [];
+    private DesktopPanel[] _panels = [];
+    private Forms.NotifyIcon? _tray;
+    private bool _invalidStore;
+    private bool _naming;
+    private Rect _workArea;
+    private DraggedItem? _draggedItem;
+
+    internal DesktopPanels(MainWindow manager, string? root, bool nativeDesktop)
+    {
+        _manager = manager;
+        _native = nativeDesktop;
+        _store = new(root);
+        _timer.Tick += (_, _) => Restack();
+    }
+
+    internal bool HasResidentPanels => _windows.Count != 0 && _tray?.Visible == true;
+
+    internal void Start()
+    {
+        try { _panels = _store.Load(); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
+        {
+            _invalidStore = true;
+            return;
+        }
+        foreach (var panel in _panels) Show(panel);
+    }
+
+    internal void Create()
+    {
+        if (_invalidStore)
+        {
+            MessageBox.Show(_manager, "分区设置无法读取。请检查用户数据目录中的 desktop-panels.json。", "桌面分区");
+            return;
+        }
+        if (_panels.Length >= DesktopPanelStore.MaxPanels)
+        {
+            MessageBox.Show(_manager, $"最多可创建 {DesktopPanelStore.MaxPanels} 个分区。", "桌面分区");
+            return;
+        }
+        if (EditName(_manager, "新建桌面分区", "新分区") is not { } name) return;
+        var area = SystemParameters.WorkArea;
+        var offset = _panels.Length % 7 * 34;
+        var panel = new DesktopPanel(Guid.NewGuid(), name, area.Right - 324 - offset, area.Top + 32 + offset, []);
+        if (!Commit([.. _panels, panel], null)) return;
+        Show(panel);
+        // Bring the new panel into view when the manager currently covers that part of the desktop.
+        _manager.WindowState = WindowState.Minimized;
+    }
+
+    private void Show(DesktopPanel panel)
+    {
+        var window = new DesktopPanelWindow(this, panel);
+        _windows.Add(panel.Id, window);
+        window.Show();
+        if (!_native) return;
+        EnsureTray();
+        Restack();
+        _timer.Start();
+    }
+
+    private void Restack()
+    {
+        if (_draggedItem is not null) return;
+        var area = SystemParameters.WorkArea;
+        if (_workArea != area)
+        {
+            foreach (var window in _windows.Values) window.SetPosition(window.Left, window.Top);
+            _workArea = area;
+        }
+        DesktopPanelHost.Restack(_windows.Values.Where(window => window.IsVisible && window.WindowState == WindowState.Normal)
+            .Select(window => window.Handle).Where(handle => handle != 0).ToArray());
+    }
+
+    private void EnsureTray()
+    {
+        if (_tray is not null) return;
+        var menu = new Forms.ContextMenuStrip();
+        menu.Items.Add("打开 SmartDesktop", null, (_, _) => OpenManager());
+        menu.Items.Add("新建桌面分区", null, (_, _) => { OpenManager(); Create(); });
+        menu.Items.Add("退出 SmartDesktop", null, (_, _) => _manager.ExitDesktopPanels());
+        var icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ??
+            (System.Drawing.Icon)System.Drawing.SystemIcons.Application.Clone();
+        _tray = new Forms.NotifyIcon { Icon = icon, Text = "SmartDesktop", ContextMenuStrip = menu, Visible = true };
+        _tray.DoubleClick += (_, _) => OpenManager();
+    }
+
+    internal void OpenManager()
+    {
+        if (!_manager.IsVisible) _manager.Show();
+        if (_manager.WindowState == WindowState.Minimized) _manager.WindowState = WindowState.Normal;
+        _manager.Activate();
+    }
+
+    internal void Rename(DesktopPanelWindow window)
+    {
+        var panel = Get(window);
+        if (EditName(window, "重命名分区", panel.Name) is { } name)
+            Commit([.. _panels.Select(current => current.Id == panel.Id ? current with { Name = name } : current)], window);
+    }
+
+    internal void Delete(DesktopPanelWindow window)
+    {
+        if (MessageBox.Show(window, "删除这个分区及其中的引用？原文件仍保留在原位置。", "删除桌面分区",
+                MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (!Commit([.. _panels.Where(panel => panel.Id != window.PanelId)], window)) return;
+        _windows.Remove(window.PanelId);
+        window.ClosePanel();
+        if (_windows.Count != 0) return;
+        _timer.Stop();
+        OpenManager();
+        ReleaseTray();
+    }
+
+    internal void Place(DesktopPanelWindow window)
+    {
+        var panel = Get(window);
+        if (panel.Left == window.Left && panel.Top == window.Top) return;
+        if (!Commit([.. _panels.Select(current => current.Id == panel.Id ?
+                current with { Left = window.Left, Top = window.Top } : current)], window))
+            window.SetPosition(panel.Left, panel.Top);
+    }
+
+    internal void Open(DesktopPanelWindow window, string path)
+    {
+        if (!_native)
+        {
+            window.SetStatus("演示模式 · 打开引用");
+            return;
+        }
+        try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true })?.Dispose(); }
+        catch (Exception error) when (error is Win32Exception or IOException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            window.SetStatus("无法打开。请检查原项目是否已移动，或是否有可用的打开方式。");
+        }
+    }
+
+    internal void Remove(DesktopPanelWindow window, string path)
+    {
+        var panel = Get(window);
+        Commit([.. _panels.Select(current => current.Id == panel.Id ?
+            current with { Paths = [.. current.Paths.Where(item => !Paths.Equals(item, path))] } : current)], window);
+    }
+
+    internal bool Add(DesktopPanelWindow window, IEnumerable<string> paths)
+    {
+        var panel = Get(window);
+        var added = paths.Select(DesktopPanelStore.LocalPath).OfType<string>()
+            .Except(panel.Paths, Paths).Take(DesktopPanelStore.MaxItems - panel.Paths.Length + 1).ToArray();
+        if (added.Length == 0)
+        {
+            window.SetStatus(panel.Paths.Length == DesktopPanelStore.MaxItems ? "这个分区已满。" : "请拖入新的本地文件或文件夹。");
+            return false;
+        }
+        if (added.Length + panel.Paths.Length > DesktopPanelStore.MaxItems)
+        {
+            window.SetStatus("此次拖入的项目超过分区剩余容量，请减少选择后重试。");
+            return false;
+        }
+        return Commit([.. _panels.Select(current => current.Id == panel.Id ?
+            current with { Paths = [.. current.Paths, .. added] } : current)], window);
+    }
+
+    internal void Drag(DesktopPanelWindow window, string path)
+    {
+        _draggedItem = new(window.PanelId, path);
+        try
+        {
+            // A private marker only. Explorer never receives a real file move or copy from this drag.
+            DragDrop.DoDragDrop(window, new DataObject(ItemFormat, "reference"), DragDropEffects.Move);
+        }
+        finally { _draggedItem = null; }
+    }
+
+    internal DragDropEffects DropEffect(IDataObject data, DragDropEffects supported)
+    {
+        if (_draggedItem is not null && data.GetDataPresent(ItemFormat, false))
+            return supported & DragDropEffects.Move;
+        if (!data.GetDataPresent(DataFormats.FileDrop, false)) return DragDropEffects.None;
+        return (supported & DragDropEffects.Link) != 0 ? DragDropEffects.Link : supported & DragDropEffects.Copy;
+    }
+
+    internal bool Drop(DesktopPanelWindow target, IDataObject data, string? before)
+    {
+        if (_draggedItem is { } item && data.GetDataPresent(ItemFormat, false))
+            return MoveReference(item.Source, target, item.Path, before);
+        return data.GetData(DataFormats.FileDrop, false) is string[] files && Add(target, files);
+    }
+
+    internal bool MoveReference(Guid sourceId, DesktopPanelWindow window, string path, string? before)
+    {
+        var target = Get(window);
+        var source = _panels.FirstOrDefault(panel => panel.Id == sourceId);
+        if (source is null || !source.Paths.Contains(path, Paths)) return false;
+        if (sourceId == target.Id && Paths.Equals(path, before)) return true;
+        var items = target.Paths.Where(item => !Paths.Equals(item, path)).ToList();
+        if (items.Count == DesktopPanelStore.MaxItems)
+        {
+            window.SetStatus("这个分区已满。");
+            return false;
+        }
+        var insert = items.FindIndex(item => Paths.Equals(item, before));
+        items.Insert(insert < 0 ? items.Count : insert, path);
+        var updated = _panels.Select(panel =>
+            panel.Id == target.Id ? panel with { Paths = [.. items] } :
+            panel.Id == sourceId ? panel with { Paths = [.. panel.Paths.Where(item => !Paths.Equals(item, path))] } :
+            panel).ToArray();
+        return Commit(updated, window);
+    }
+
+    private DesktopPanel Get(DesktopPanelWindow window) => _panels.Single(panel => panel.Id == window.PanelId);
+
+    private bool Commit(DesktopPanel[] panels, DesktopPanelWindow? window)
+    {
+        try { _store.Save(panels); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"Desktop panel save failed ({error.HResult:X8}).");
+            const string notice = "分区设置无法保存。请检查本机数据目录后重试。";
+            if (window is null) MessageBox.Show(_manager, notice, "桌面分区");
+            else window.SetStatus(notice);
+            return false;
+        }
+        _panels = panels;
+        foreach (var panel in panels)
+            if (_windows.TryGetValue(panel.Id, out var view)) view.UpdatePanel(panel);
+        return true;
+    }
+
+    private string? EditName(Window owner, string title, string initial)
+    {
+        if (_naming) return null;
+        _naming = true;
+        try { return PromptName(owner, title, initial); }
+        finally { _naming = false; }
+    }
+
+    private static string? PromptName(Window owner, string title, string initial)
+    {
+        var input = new TextBox { Text = initial, MaxLength = 48, MinWidth = 260, Margin = new Thickness(0, 7, 0, 16) };
+        var panel = new StackPanel { Margin = new Thickness(20) };
+        var label = new Label { Content = "分区名称", Target = input, Padding = new Thickness(0) };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        var accept = new Button { Content = "确定", IsDefault = true, Style = (Style)owner.FindResource("Primary") };
+        var cancel = new Button { Content = "取消", IsCancel = true };
+        row.Children.Add(accept);
+        row.Children.Add(cancel);
+        panel.Children.Add(label);
+        panel.Children.Add(input);
+        panel.Children.Add(row);
+        var dialog = new Window { Owner = owner, Title = title, Content = panel, SizeToContent = SizeToContent.WidthAndHeight,
+            ShowInTaskbar = false, ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        accept.Click += (_, _) => { if (input.Text.Trim().Length > 0) dialog.DialogResult = true; };
+        dialog.Loaded += (_, _) => { input.Focus(); input.SelectAll(); };
+        return dialog.ShowDialog() == true ? input.Text.Trim() : null;
+    }
+
+    private void ReleaseTray()
+    {
+        if (_tray is null) return;
+        _tray.Visible = false;
+        var icon = _tray.Icon;
+        _tray.ContextMenuStrip?.Dispose();
+        _tray.Dispose();
+        icon?.Dispose();
+        _tray = null;
+    }
+
+    public void Dispose()
+    {
+        _timer.Stop();
+        ReleaseTray();
+        foreach (var window in _windows.Values) window.ClosePanel();
+        _windows.Clear();
+    }
+}

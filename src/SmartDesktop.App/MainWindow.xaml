@@ -50,6 +50,7 @@
             <DockPanel LastChildFill="False" VerticalAlignment="Center">
                 <TextBlock Text="桌面图标整理" Foreground="{StaticResource Muted}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                 <Button DockPanel.Dock="Right" x:Name="GuideButton" Content="新手教程" Click="Guide_Click" Margin="14,0,0,0" Padding="12,5" ToolTip="重新查看基本操作（F1）"/>
+                <Button DockPanel.Dock="Right" x:Name="NewDesktopPanelButton" Content="新建桌面分区" Click="NewDesktopPanel_Click" Margin="14,0,0,0" Padding="12,5"/>
                 <TextBlock DockPanel.Dock="Right" x:Name="AdapterBadge" Foreground="{StaticResource Accent}" FontWeight="SemiBold" VerticalAlignment="Center"/>
             </DockPanel>
         </Border>

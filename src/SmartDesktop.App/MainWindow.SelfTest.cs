@@ -52,6 +52,35 @@ public partial class MainWindow
         }
         try
         {
+            var panelRoot = Path.Combine(folder, $"desktop-panels-{Guid.NewGuid():N}");
+            var firstPanel = new DesktopPanel(Guid.NewGuid(), "课程", 40, 70, []);
+            var secondPanel = new DesktopPanel(Guid.NewGuid(), "工具", 440, 70, []);
+            var store = new DesktopPanelStore(panelRoot);
+            store.Save([firstPanel, secondPanel]);
+            using (var panels = new DesktopPanels(this, panelRoot, nativeDesktop: false))
+            {
+                panels.Start();
+                var views = System.Windows.Application.Current.Windows.OfType<DesktopPanelWindow>().ToArray();
+                var first = views.Single(window => window.PanelId == firstPanel.Id);
+                var second = views.Single(window => window.PanelId == secondPanel.Id);
+                var sampleFile = Path.GetFullPath(Path.Combine(panelRoot, "测试任务.txt"));
+                File.WriteAllText(sampleFile, "synthetic");
+                var external = new DataObject(DataFormats.FileDrop, new[] { sampleFile });
+                Check(panels.DropEffect(external, DragDropEffects.Move) == DragDropEffects.None &&
+                    panels.DropEffect(external, DragDropEffects.Move | DragDropEffects.Copy) == DragDropEffects.Copy,
+                    "desktop panels never return the external file move effect");
+                Check(panels.Drop(first, external, null) && !panels.Drop(first, external, null) &&
+                    store.Load()[0].Paths.SequenceEqual([sampleFile]), "external drop saves one normalized reference");
+                Check(panels.MoveReference(first.PanelId, second, sampleFile, null) &&
+                    store.Load()[0].Paths.Length == 0 && store.Load()[1].Paths.SequenceEqual([sampleFile]),
+                    "one atomic save moves the reference between panels");
+                Check(panels.Add(second, [Path.GetFullPath(Path.Combine(panelRoot, "另一个任务.txt"))]) &&
+                    panels.MoveReference(second.PanelId, second, sampleFile, null) &&
+                    store.Load()[1].Paths.Last() == sampleFile, "reordering a reference persists");
+                panels.Remove(second, sampleFile);
+                Check(File.ReadAllText(sampleFile) == "synthetic" && !store.Load()[1].Paths.Contains(sampleFile),
+                    "removing a reference preserves the original file");
+            }
             Check(!ConfirmButton.IsEnabled && !ClassifyButton.IsEnabled, "initial controls disabled without scan");
             Check(Equals(ScanButton.Content, "扫描演示桌面(_S)"), "Mock scan action identifies the demo desktop");
             await Capture($"{folder}/01-home.png");

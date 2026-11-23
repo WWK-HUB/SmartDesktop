@@ -23,16 +23,7 @@ internal static class DesktopPanelHost
         if (panels.Length == 0) return;
         var desktop = GetShellWindow();
         if (desktop == 0) return;
-        _ = GetWindowThreadProcessId(desktop, out var explorer);
-        var iconHost = desktop;
-        EnumWindows((hwnd, parameter) =>
-        {
-            _ = GetWindowThreadProcessId(hwnd, out var process);
-            if (process != explorer || !IsWindowVisible(hwnd) ||
-                FindWindowEx(hwnd, 0, "SHELLDLL_DefView", null) == 0) return true;
-            iconHost = hwnd;
-            return false;
-        }, 0);
+        var iconHost = FindIconHost(desktop);
 
         if (Array.IndexOf(panels, GetWindow(iconHost, PreviousWindow)) >= 0)
         {
@@ -53,9 +44,42 @@ internal static class DesktopPanelHost
         }
     }
 
+    internal static bool IsPointerOverDesktop()
+    {
+        var desktop = GetShellWindow();
+        if (desktop == 0 || !GetCursorPos(out var point)) return false;
+        var target = GetAncestor(WindowFromPoint(point), 2); // GA_ROOT
+        return target != 0 && (target == desktop || target == FindIconHost(desktop));
+    }
+
+    private static nint FindIconHost(nint desktop)
+    {
+        _ = GetWindowThreadProcessId(desktop, out var explorer);
+        var iconHost = desktop;
+        EnumWindows((hwnd, parameter) =>
+        {
+            _ = GetWindowThreadProcessId(hwnd, out var process);
+            if (process != explorer || !IsWindowVisible(hwnd) ||
+                FindWindowEx(hwnd, 0, "SHELLDLL_DefView", null) == 0) return true;
+            iconHost = hwnd;
+            return false;
+        }, 0);
+        return iconHost;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ScreenPoint
+    {
+        public int X;
+        public int Y;
+    }
+
     private delegate bool EnumCallback(nint window, nint parameter);
 
     [DllImport("user32.dll")] private static extern nint GetShellWindow();
+    [DllImport("user32.dll")] private static extern bool GetCursorPos(out ScreenPoint point);
+    [DllImport("user32.dll")] private static extern nint WindowFromPoint(ScreenPoint point);
+    [DllImport("user32.dll")] private static extern nint GetAncestor(nint window, uint flags);
     [DllImport("user32.dll")] private static extern nint GetWindow(nint window, uint command);
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumCallback callback, nint parameter);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(nint window);

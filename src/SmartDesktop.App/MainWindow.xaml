@@ -121,6 +121,11 @@
                             </ContentControl>
                             <TextBlock Text="安全执行顺序" Style="{StaticResource Section}"/>
                             <TextBlock Text="预览 → 明确确认 → 重新扫描 → 保存并复读快照 → 执行 → 逐项回读。取消、计划过期或备份失败时，不发起新的坐标写入。" Style="{StaticResource Body}"/>
+                            <TextBlock Text="取消所有分区" Style="{StaticResource Section}"/>
+                            <TextBlock x:Name="ResetSummaryText" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" Style="{StaticResource Body}"/>
+                            <WrapPanel Margin="0,6,0,0">
+                                <Button x:Name="ResetAllButton" Content="取消所有分区并恢复桌面" Click="ResetAll_Click" Padding="12,5"/>
+                            </WrapPanel>
                         </StackPanel>
                         <StackPanel Visibility="{Binding Page, Converter={StaticResource PageVisibility}, ConverterParameter=Classification}">
                             <TextBlock Text="分类与人工修正" Style="{StaticResource Section}"/>

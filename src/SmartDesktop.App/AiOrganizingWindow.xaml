@@ -37,12 +37,27 @@
                                  AutomationProperties.Name="整理需求"/>
                         <WrapPanel Margin="0,4,0,8">
                             <Button x:Name="AnalyzeButton" Style="{StaticResource Primary}" Content="生成整理方案" Click="Analyze_Click"/>
+                            <Button x:Name="RetryButton" Content="重试未完成批次" Click="Retry_Click" IsEnabled="False"/>
                             <Button x:Name="CancelRequest" Content="停止请求" Click="Stop_Click" IsEnabled="False"/>
                             <Button x:Name="InspectButton" Content="查看发送内容" Click="Inspect_Click"/>
                             <Button Content="模型连接设置" Click="Settings_Click"/>
                         </WrapPanel>
                         <TextBlock x:Name="Service" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                        <TextBlock x:Name="ConstraintNotice" TextWrapping="Wrap" Margin="0,0,0,10" Visibility="Collapsed"
+                                   AutomationProperties.LiveSetting="Polite"/>
                         <TextBlock Text="选择要交给模型分析的图标。确认方案后，选中的个人桌面项目会移入本机收纳目录。" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                        <WrapPanel Margin="0,0,0,6">
+                            <TextBlock Text="显示" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <ComboBox x:Name="SourceFilter" Width="150" SelectedIndex="0" SelectionChanged="SourceFilter_Changed"
+                                      AutomationProperties.Name="候选图标来源筛选">
+                                <ComboBoxItem Content="全部"/>
+                                <ComboBoxItem Content="桌面剩余"/>
+                                <ComboBoxItem Content="已在分区"/>
+                            </ComboBox>
+                            <Button Content="全选" Click="SelectAllIcons_Click" Margin="8,0,0,0"/>
+                            <Button Content="清空" Click="SelectNoneIcons_Click"/>
+                            <TextBlock x:Name="SourceSummary" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                        </WrapPanel>
                     </StackPanel>
                     <DataGrid x:Name="IconsGrid" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
                               AutomationProperties.Name="本次参与整理的图标">
@@ -57,8 +72,11 @@
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
                             <DataGridTextColumn Header="图标" Binding="{Binding Name}" IsReadOnly="True" Width="*"/>
-                            <DataGridTextColumn Header="当前分类" Binding="{Binding Original}" IsReadOnly="True" Width="160"/>
-                            <DataGridTextColumn Header="类型" Binding="{Binding Kind}" IsReadOnly="True" Width="110"/>
+                            <DataGridTextColumn Header="来源" Binding="{Binding Origin}" IsReadOnly="True" Width="96"/>
+                            <DataGridTextColumn Header="已收纳" Binding="{Binding ArchivedText}" IsReadOnly="True" Width="72"/>
+                            <DataGridTextColumn Header="所在分区" Binding="{Binding PanelName}" IsReadOnly="True" Width="120"/>
+                            <DataGridTextColumn Header="当前分类" Binding="{Binding Original}" IsReadOnly="True" Width="140"/>
+                            <DataGridTextColumn Header="类型" Binding="{Binding Kind}" IsReadOnly="True" Width="96"/>
                         </DataGrid.Columns>
                     </DataGrid>
                 </DockPanel>

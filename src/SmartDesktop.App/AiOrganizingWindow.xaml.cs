@@ -25,10 +25,14 @@ public partial class AiOrganizingWindow : Window
     private readonly bool _mock;
     private readonly HttpClient _http = ModelOrganizer.CreateClient();
     private readonly CategoryAssignment[] _baseline;
+    private readonly AiCandidateSet _candidates;
     private readonly IconRow[] _icons;
     private readonly ObservableCollection<GroupRow> _groups = [];
     private readonly List<SuggestionRow> _suggestions = [];
     private CancellationTokenSource? _operation;
+    private AiOrganizeSession? _session;
+    private AiRequest? _request;
+    private int[]? _retry;
     private SavedAiSettings? _saved;
     private bool _loading = true;
     private bool _closed;
@@ -40,7 +44,8 @@ public partial class AiOrganizingWindow : Window
     internal Func<AiDesktopPanelPlan, bool>? ApplyPlan { get; set; }
 
     internal AiOrganizingWindow(DesktopSnapshot source, LayoutTemplate template, CategoryAssignment[] baseline,
-        IAiDesktopMetadata? metadata, AiSettingsFile file, bool mock)
+        IAiDesktopMetadata? metadata, AiSettingsFile file, bool mock, AiCandidateSet? candidates = null,
+        IReadOnlyDictionary<string, string>? pathByItemId = null)
     {
         _source = source;
         _template = template;
@@ -48,11 +53,34 @@ public partial class AiOrganizingWindow : Window
         _metadata = metadata;
         _file = file;
         _mock = mock;
-        _icons = source.Items.Select((item, index) => new IconRow(item, $"i{index + 1}",
-            baseline.FirstOrDefault(a => a.ItemId == item.ItemId))).ToArray();
+        _candidates = candidates ?? AiCandidateSet.Empty;
+        var paths = pathByItemId ?? new Dictionary<string, string>(StringComparer.Ordinal);
+        // 三个来源合成一份候选清单：桌面图标带 DesktopItem，分区与收纳来源只有路径。
+        var byPath = new Dictionary<string, AiCandidate>(StringComparer.OrdinalIgnoreCase);
+        foreach (var candidate in _candidates.Items) byPath[candidate.Path] = candidate;
+        var rows = new List<IconRow>(source.Items.Length + _candidates.Items.Length);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in source.Items)
+        {
+            paths.TryGetValue(item.ItemId, out var path);
+            var key = DesktopPanelStore.LocalPath(path);
+            byPath.TryGetValue(key ?? string.Empty, out var candidate);
+            if (key is not null) seen.Add(key);
+            rows.Add(Row(item, $"i{rows.Count + 1}", candidate, key));
+        }
+        foreach (var candidate in _candidates.Items.OrderBy(item => item.Source).ThenBy(item => item.Name, StringComparer.CurrentCulture))
+        {
+            if (!candidate.Selectable || !seen.Add(candidate.Path)) continue;
+            rows.Add(Row(null, $"i{rows.Count + 1}", candidate, candidate.Path));
+        }
+        _icons = [.. rows];
+
+        IconRow Row(DesktopItem? item, string reference, AiCandidate? candidate, string? path) =>
+            new(item, reference, item is null ? null : baseline.FirstOrDefault(a => a.ItemId == item.ItemId), candidate, path,
+                item is not null && (!item.Movable || _template.LockedPersistentKeys.Contains(item.PersistentKey, StringComparer.Ordinal)));
 
         InitializeComponent();
-        IconsGrid.ItemsSource = _icons;
+        ApplyFilter();
         GroupsGrid.ItemsSource = _groups;
         foreach (var icon in _icons) icon.PropertyChanged += (_, _) => ResetDraft();
         try
@@ -75,6 +103,54 @@ public partial class AiOrganizingWindow : Window
         _loading = false;
         UpdateConnection();
         if (!_mock && ReadProfile(requireSaved: true) is null) Tabs.SelectedItem = SettingsTab;
+    }
+
+    /// <summary>按来源筛选候选清单：全部 / 桌面剩余 / 已在分区。</summary>
+    private AiCandidateFilter CurrentFilter => SourceFilter?.SelectedIndex switch
+    {
+        1 => AiCandidateFilter.DesktopRemaining,
+        2 => AiCandidateFilter.InPanels,
+        _ => AiCandidateFilter.All
+    };
+
+    private static bool InFilter(IconRow row, AiCandidateFilter filter) => filter switch
+    {
+        // 没有候选记录的行只可能来自桌面扫描，按「桌面剩余」处理。
+        AiCandidateFilter.DesktopRemaining => row.Candidate is null ||
+            row.Candidate is { Source: AiCandidateSource.Desktop, Archived: false, PanelName: null },
+        AiCandidateFilter.InPanels => row.Candidate?.PanelName is not null,
+        _ => true
+    };
+
+    private void ApplyFilter()
+    {
+        if (IconsGrid is null) return;
+        var filter = CurrentFilter;
+        var rows = _icons.Where(row => InFilter(row, filter)).ToArray();
+        IconsGrid.ItemsSource = rows;
+        var archived = _candidates.Items.Count(item => item.Archived);
+        var inPanels = _candidates.Items.Count(item => item.PanelName is not null);
+        SourceSummary.Text = filter == AiCandidateFilter.All
+            ? $"共 {rows.Length} 个候选，其中 {archived} 个已收纳、{inPanels} 个已在分区。"
+            : $"当前显示 {rows.Length} 个；全部候选 {_icons.Length} 个，其中 {archived} 个已收纳、{inPanels} 个已在分区。";
+    }
+
+    private void SourceFilter_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading) return;
+        ApplyFilter();
+    }
+
+    private void SelectAllIcons_Click(object sender, RoutedEventArgs e)
+    {
+        var filter = CurrentFilter;
+        foreach (var row in _icons.Where(row => InFilter(row, filter) && row.Selectable)) row.Included = true;
+    }
+
+    private void SelectNoneIcons_Click(object sender, RoutedEventArgs e)
+    {
+        var filter = CurrentFilter;
+        foreach (var row in _icons.Where(row => InFilter(row, filter))) row.Included = false;
     }
 
     private ModelProfile? ReadProfile(bool requireSaved = false)
@@ -114,6 +190,8 @@ public partial class AiOrganizingWindow : Window
             _file.SessionKey is not null ? "密钥仅为本次应用运行保留。" : "本机免鉴权服务可留空。";
         var busy = _operation is not null;
         AnalyzeButton.IsEnabled = !busy && !_stale && (_mock || ready is not null);
+        // 只有存在失败批次且会话仍然可用时才允许「重试未完成批次」。
+        RetryButton.IsEnabled = !busy && !_stale && _retry is { Length: > 0 } && _session is not null;
         InspectButton.IsEnabled = AnalyzeButton.IsEnabled;
         TestButton.IsEnabled = !busy && (_mock || ready is not null);
         CancelRequest.IsEnabled = StopSettingsRequest.IsEnabled = busy;
@@ -143,6 +221,16 @@ public partial class AiOrganizingWindow : Window
         _groups.Clear();
         DraftGrid.ItemsSource = null;
         DraftTab.IsEnabled = false;
+        // 输入或设置一变，上一次的批次划分就失效了，重试按钮必须跟着失效。
+        _session = null;
+        _request = null;
+        _retry = null;
+        if (RetryButton is not null) RetryButton.IsEnabled = false;
+        if (ConstraintNotice is not null)
+        {
+            ConstraintNotice.Text = string.Empty;
+            ConstraintNotice.Visibility = Visibility.Collapsed;
+        }
         UpdateConnection();
     }
 
@@ -265,53 +353,67 @@ public partial class AiOrganizingWindow : Window
             details.ShowDialog();
         }, "正在核对本次发送范围…");
 
-    private async void Analyze_Click(object sender, RoutedEventArgs e)
+    private async void Analyze_Click(object sender, RoutedEventArgs e) => await AnalyzeAsync(null);
+
+    private async void Retry_Click(object sender, RoutedEventArgs e) => await AnalyzeAsync(_retry);
+
+    private async Task AnalyzeAsync(int[]? only)
     {
+        // 重试要沿用上次的请求与会话（含已确定的分区名和已完成批次），因此必须在 ResetDraft 之前取走。
+        var reuseRequest = only is null ? null : _request;
+        var reuseSession = only is null ? null : _session;
         ResetDraft();
         await RunAsync(async ct =>
         {
             var profile = ReadProfile(requireSaved: true);
             if (!_mock && (profile is null || _file.BlockRequests)) { Status.Text = "请先启用模型。"; return; }
-            var request = await CreateRequestAsync(ct);
+            var request = reuseRequest ?? await CreateRequestAsync(ct);
             if (request is null) return;
-            var byName = new Dictionary<string, AiGroup>(StringComparer.OrdinalIgnoreCase);
-            var byKey = new Dictionary<string, AiGroup>(StringComparer.Ordinal);
-            var assignments = new List<AiAssignment>();
-            var existing = BaselineGroups().ToArray();
-            var batches = request.Icons.Chunk(ModelOrganizer.MaxIcons).ToArray();
-            for (var index = 0; index < batches.Length; index++)
-            {
-                ct.ThrowIfCancellationRequested();
-                Status.Text = $"正在分析图标 · {index + 1}/{batches.Length} 批";
-                var current = request with
-                {
-                    Icons = batches[index],
-                    Groups = byKey.Values.Concat(existing).DistinctBy(g => g.Key).Take(ModelOrganizer.MaxGroups).ToArray()
-                };
-                var response = _mock ? SyntheticDraft(current) : await RequestAsync(profile!, current, ct);
-                ct.ThrowIfCancellationRequested();
-                if (!response.Ok) { Status.Text = response.Message + " 可重试或继续使用离线整理。"; return; }
-                var draft = response.Data!;
-                var localKeys = new Dictionary<string, string>(StringComparer.Ordinal);
-                foreach (var group in draft.Groups)
-                {
-                    if (!byName.TryGetValue(group.Label.Trim(), out var canonical))
-                    {
-                        var key = byKey.ContainsKey(group.Key) ? "ai-" + Guid.NewGuid().ToString("N") : group.Key;
-                        canonical = new AiGroup(key, group.Label.Trim(), AiAnchor.Any);
-                        byName.Add(canonical.Label, canonical);
-                        byKey.Add(canonical.Key, canonical);
-                    }
-                    localKeys.Add(group.Key, canonical.Key);
-                }
-                assignments.AddRange(draft.Assignments.Select(row => row with { Group = localKeys[row.Group] }));
-            }
+            var session = reuseSession ?? new AiOrganizeSession(_mock ? MockOrganizer() : NetworkOrganizer(), request);
+            _session = session;
+            _request = request;
+            var result = await session.RunAsync(profile ?? DemoProfile, CurrentSecret(), _file.BlockRequests ? null : _saved?.Consent,
+                only, ct, (index, total) => Status.Text = $"{(only is null ? "正在分析图标" : "正在重试未完成批次")} · {index + 1}/{total} 批");
+            ct.ThrowIfCancellationRequested();
             if (_stale || _closed) return;
+            if (!result.AnySuccess)
+            {
+                // 全部批次都失败时保留错误可操作信息，并允许只重试失败批次。
+                Status.Text = DescribeFailures(result);
+                RetryButton.IsEnabled = result.FailedBatches.Length > 0;
+                _retry = result.FailedBatches;
+                return;
+            }
+            _retry = result.FailedBatches;
             _draftPaths = request.Icons.Where(icon => !icon.Locked).Select(icon =>
                 (icon.Ref, Path: DesktopPanelStore.LocalPath(icon.Path))).Where(icon => icon.Path is not null)
                 .ToDictionary(icon => icon.Ref, icon => icon.Path!, StringComparer.Ordinal);
-            PublishDraft(byKey.Values, assignments);
+            PublishDraft(result);
         }, "正在分析桌面…");
+    }
+
+    private string DescribeFailures(AiOrganizeResult result)
+    {
+        var first = result.Failures[0];
+        var extra = result.Failures.Length > 1 ? $"另有 {result.Failures.Length - 1} 批失败。" : string.Empty;
+        return $"{first.Message}{extra}可重试未完成批次，或继续使用离线整理。";
+    }
+
+    private string? CurrentSecret() =>
+        _saved?.ProtectedKey is { } protectedKey ? AiSettingsFile.Unprotect(protectedKey) : _file.SessionKey;
+
+    private static ModelProfile DemoProfile =>
+        new(ModelOrganizer.NormalizeAddress("https://example.invalid/v1")!, ModelProtocol.OpenAi, "synthetic-demo", ModelOutput.JsonObject);
+
+    private IAiOrganizer NetworkOrganizer() => new ModelOrganizer(_http);
+
+    /// <summary>离线演示用的确定性整理器，只读合成图标，不发起网络请求。</summary>
+    private static IAiOrganizer MockOrganizer() => new DemoOrganizer();
+
+    private sealed class DemoOrganizer : IAiOrganizer
+    {
+        public Task<Result<AiDraft>> AnalyzeAsync(ModelProfile profile, string? key, ModelConsent? consent,
+            AiRequest request, CancellationToken ct) => Task.FromResult(SyntheticDraft(request));
     }
 
     private async Task<AiRequest?> CreateRequestAsync(CancellationToken ct)
@@ -325,23 +427,26 @@ public partial class AiOrganizingWindow : Window
             return null;
         }
         if (!_mock && (ReadProfile(requireSaved: true) is null || _file.BlockRequests)) return null;
+        // 只有带 DesktopItem 的行需要向 Shell 复核路径与快捷方式目标；分区与收纳行用已保存的路径。
         var paths = new Dictionary<string, AiMetadata>(StringComparer.Ordinal);
-        if (_metadata is not null)
+        var ids = selected.Where(i => i.Item is not null).Select(i => i.Item!.ItemId).Distinct(StringComparer.Ordinal).ToArray();
+        if (_metadata is not null && ids.Length != 0)
         {
-            var metadata = await _metadata.ReadAsync(_source, selected.Select(i => i.Item.ItemId).ToArray(), ct);
+            var metadata = await _metadata.ReadAsync(_source, ids, ct);
             if (!metadata.Ok) { Status.Text = metadata.Message; return null; }
             paths = metadata.Data!.ToDictionary(p => p.ItemId, StringComparer.Ordinal);
         }
         ct.ThrowIfCancellationRequested();
         var icons = selected.Select(i =>
         {
-            paths.TryGetValue(i.Item.ItemId, out var path);
-            var displayName = i.Name == i.Item.PersistentKey
-                ? path?.Path is { } file ? Path.GetFileName(file) : "未命名图标"
+            var path = i.Path;
+            paths.TryGetValue(i.Item?.ItemId ?? string.Empty, out var probe);
+            var shortcut = probe?.ShortcutTarget;
+            var displayName = i.Name == i.Item?.PersistentKey
+                ? path is { } file ? Path.GetFileName(file) : "未命名图标"
                 : i.Name;
-            return new AiIcon(i.Ref, displayName, i.Kind, _mock ? $@"C:\SmartDesktop-Demo\{i.Ref}.txt" : path?.Path, path?.ShortcutTarget,
-                i.Item.Metadata?.Extension, i.Item.Metadata?.AppName, i.Baseline?.CategoryId, i.Item.CurrentCell,
-                !i.Item.Movable || _template.LockedPersistentKeys.Contains(i.Item.PersistentKey, StringComparer.Ordinal));
+            return new AiIcon(i.Ref, displayName, i.Kind, _mock ? $@"C:\SmartDesktop-Demo\{i.Ref}.txt" : path, shortcut,
+                i.Item?.Metadata?.Extension, i.Item?.Metadata?.AppName, i.Baseline?.CategoryId, i.Item?.CurrentCell, i.Locked);
         }).ToArray();
         return new AiRequest(intent, _source.Grid.Columns, _source.Grid.Rows, icons, BaselineGroups().ToArray());
     }
@@ -365,22 +470,60 @@ public partial class AiOrganizingWindow : Window
             request.Icons.Select(i => i.Ref).Except(classified.Select(i => i.Ref)).ToArray()));
     }
 
-    private void PublishDraft(IEnumerable<AiGroup> groups, IEnumerable<AiAssignment> assignments)
+    private void PublishDraft(AiOrganizeResult result)
     {
-        foreach (var group in groups) _groups.Add(new GroupRow(group.Key, group.Label));
-        var mapped = assignments.ToDictionary(a => a.Ref, StringComparer.Ordinal);
+        foreach (var group in result.Groups) _groups.Add(new GroupRow(group.Key, group.Label));
+        var mapped = result.Assignments.ToDictionary(a => a.Ref, StringComparer.Ordinal);
         foreach (var row in _icons.Where(i => i.Included))
         {
             mapped.TryGetValue(row.Ref, out var assignment);
-            var eligible = _draftPaths.ContainsKey(row.Ref);
+            var eligible = _draftPaths.ContainsKey(row.Ref) && row.Selectable;
             _suggestions.Add(new SuggestionRow(row, _groups, eligible ? assignment?.Group : null,
-                eligible ? assignment?.Reason ?? "可手动选择分区。" : "没有可用的本地路径，或图标已锁定。", assignment?.Confidence)
+                eligible ? assignment?.Reason ?? "可手动选择分区。" :
+                    row.Selectable ? "没有可用的本地路径，或图标已锁定。" : row.Candidate?.Unavailable ?? "找不到这个项目。",
+                assignment?.Confidence)
             { Eligible = eligible });
         }
+        // 模型一个分区都没给出时仍然可用：放入一个空的「我的分区」，由用户把图标拖进下拉框选定。
+        var manual = _groups.Count == 0;
+        if (manual && _suggestions.Any(s => s.Eligible))
+            _groups.Add(new GroupRow("ai-" + Guid.NewGuid().ToString("N"), "我的分区"));
         DraftGrid.ItemsSource = _suggestions;
         DraftTab.IsEnabled = _suggestions.Count > 0;
         Tabs.SelectedItem = DraftTab;
-        Status.Text = $"建议 {_groups.Count} 个分区，{_suggestions.Count(r => r.Group is not null)} 个图标可加入。";
+        var adopted = _suggestions.Count(r => r.Group is not null);
+        if (manual)
+        {
+            Status.Text = result.Failures.Length > 0
+                ? $"没有拿到可用的分区，{result.Failures.Length} 批未完成。可重试未完成批次，或自行新建分区。"
+                : "模型没有给出分区。已放入一个空分区，可自行选择图标归属后预览。";
+            RetryButton.IsEnabled = result.Failures.Length > 0;
+            ShowConstraints(result.Constraints, _groups.Select(g => g.Label).ToArray());
+            return;
+        }
+        // 一批失败时仍给出已完成部分的建议，并明确还能只重试失败批次。
+        var partial = result.Failures.Length == 0
+            ? string.Empty
+            : $" {result.CompletedBatches}/{result.TotalBatches} 批已完成，{result.Failures.Length} 批未完成。";
+        Status.Text = $"建议 {_groups.Count} 个分区，{adopted} 个图标可加入。{partial}".TrimEnd();
+        RetryButton.IsEnabled = result.Failures.Length > 0;
+        ShowConstraints(result.Constraints, _groups.Select(g => g.Label).ToArray());
+    }
+
+    /// <summary>把「你要求 N 个分区」「保留 X」这类硬约束的核对结果直接摆在生成按钮下方。</summary>
+    private void ShowConstraints(AiConstraintReport report, string[] produced)
+    {
+        var notes = report.Deviations.ToList();
+        if (notes.Count == 0)
+        {
+            ConstraintNotice.Text = report.ExpectedGroups is { } expected
+                ? $"已按你的要求得到 {produced.Length} 个分区（要求 {expected} 个）。"
+                : string.Empty;
+            ConstraintNotice.Visibility = string.IsNullOrEmpty(ConstraintNotice.Text) ? Visibility.Collapsed : Visibility.Visible;
+            return;
+        }
+        ConstraintNotice.Text = string.Join("\n", notes);
+        ConstraintNotice.Visibility = Visibility.Visible;
     }
 
     private void SelectAll_Click(object sender, RoutedEventArgs e)
@@ -431,9 +574,16 @@ public partial class AiOrganizingWindow : Window
         var candidates = _suggestions.Where(row => row.Adopt && row.Group is not null && _draftPaths.ContainsKey(row.Icon.Ref))
             .ToLookup(row => row.Group!, StringComparer.Ordinal);
         var desktop = _mock ? null : DesktopArchive.UserDesktop;
+        // 每条按来源决定动作：桌面文件搬入收纳、已收纳项只重新分组、分区外的引用只改引用、未选中保持原状。
         var groups = _groups.Select(group => new AiPanelGroup(group.Label.Trim(), candidates[group.Key]
-            .Select(row => new AiPanelItem(row.Icon.Item.ItemId, row.Name, _draftPaths[row.Icon.Ref],
-                DesktopArchive.IsDirectChild(_draftPaths[row.Icon.Ref], desktop)))
+            .Select(row =>
+            {
+                var path = _draftPaths[row.Icon.Ref];
+                var action = row.Icon.Candidate is { } candidate
+                    ? AiCandidates.Decide(candidate, selected: true, canArchive: DesktopArchive.IsDirectChild(path, desktop))
+                    : DesktopArchive.IsDirectChild(path, desktop) ? AiCandidateAction.Archive : AiCandidateAction.Reference;
+                return new AiPanelItem(row.Icon.Item?.ItemId ?? row.Icon.Ref, row.Name, path, action);
+            })
             .Where(item => seen.Add(item.Path)).ToArray())).Where(group => group.Count > 0).ToArray();
         if (groups.Length == 0) { Status.Text = "请至少采纳一个具有本地路径的图标。"; return; }
         if (groups.Any(g => g.Name.Length is < 1 or > 32 || g.Name.Any(char.IsControl)) ||
@@ -449,16 +599,21 @@ public partial class AiOrganizingWindow : Window
         {
             if (!_mock)
             {
-                var entries = groups.SelectMany(group => group.Items).ToArray();
-                if (_metadata is null) return;
-                var verified = await _metadata.ReadAsync(_source, entries.Select(item => item.Id).ToArray(), ct);
-                ct.ThrowIfCancellationRequested();
-                if (!verified.Ok) { Status.Text = verified.Message; return; }
-                var paths = verified.Data!.ToDictionary(item => item.ItemId, item => DesktopPanelStore.LocalPath(item.Path), StringComparer.Ordinal);
-                if (entries.Any(item => !StringComparer.OrdinalIgnoreCase.Equals(item.Path, paths.GetValueOrDefault(item.Id))))
+                // 只用桌面扫描来的图标做路径复核；分区与收纳来源的路径来自本机存储，由应用阶段再校验。
+                var onDesktop = _source.Items.Select(item => item.ItemId).ToHashSet(StringComparer.Ordinal);
+                var entries = groups.SelectMany(group => group.Items)
+                    .Where(item => onDesktop.Contains(item.Id)).ToArray();
+                if (_metadata is not null && entries.Length != 0)
                 {
-                    Status.Text = "有图标路径发生变化，请重新扫描并生成方案。";
-                    return;
+                    var verified = await _metadata.ReadAsync(_source, entries.Select(item => item.Id).ToArray(), ct);
+                    ct.ThrowIfCancellationRequested();
+                    if (!verified.Ok) { Status.Text = verified.Message; return; }
+                    var paths = verified.Data!.ToDictionary(item => item.ItemId, item => DesktopPanelStore.LocalPath(item.Path), StringComparer.Ordinal);
+                    if (entries.Any(item => !StringComparer.OrdinalIgnoreCase.Equals(item.Path, paths.GetValueOrDefault(item.Id))))
+                    {
+                        Status.Text = "有图标路径发生变化，请重新扫描并生成方案。";
+                        return;
+                    }
                 }
             }
             ct.ThrowIfCancellationRequested();
@@ -484,7 +639,8 @@ public partial class AiOrganizingWindow : Window
         catch (OperationCanceledException) { if (!_stale && !_closed) Status.Text = "已取消本次操作。"; }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            if (!_closed) Status.Text = "操作未完成，请检查模型设置或返回离线整理。";
+            // 不再把所有异常压成一句话：保留异常类型和消息，便于用户回报具体失败原因。
+            if (!_closed) Status.Text = $"{message.Replace("正在", string.Empty).TrimEnd('…', '。')}未完成（{ex.GetType().Name}）：{ex.Message}";
         }
         finally
         {
@@ -566,15 +722,31 @@ public partial class AiOrganizingWindow : Window
         return null;
     }
 
-    public sealed class IconRow(DesktopItem item, string reference, CategoryAssignment? baseline) : RowModel
+    /// <summary>一行候选：桌面图标带 DesktopItem，分区／收纳来源只有候选记录与路径。</summary>
+    public sealed class IconRow(DesktopItem? item, string reference, CategoryAssignment? baseline,
+        AiCandidate? candidate, string? path, bool locked) : RowModel
     {
-        public DesktopItem Item { get; } = item;
+        private bool _included = item is null or { Kind: not ItemKind.Unsupported } && !locked;
+        public DesktopItem? Item { get; } = item;
         public string Ref { get; } = reference;
         public CategoryAssignment? Baseline { get; } = baseline;
-        public string Name => Item.DisplayName;
-        public string Kind => Item.Kind.ToString();
+        public AiCandidate? Candidate { get; } = candidate;
+        public string? Path { get; } = path;
+        public bool Locked { get; } = locked;
+        public string Name => Item?.DisplayName ?? Candidate?.Name ?? AiCandidate.NameOf(Path ?? string.Empty);
+        public string Kind => Item?.Kind.ToString() ?? "引用";
         public string Original => DesktopWorkspace.CategoryLabel(Baseline?.CategoryId);
-        private bool _included = item.Kind != ItemKind.Unsupported;
+        public string Origin => Candidate?.Source switch
+        {
+            AiCandidateSource.Desktop => "桌面",
+            AiCandidateSource.Panel => "分区",
+            AiCandidateSource.Archive => "已收纳",
+            _ => Item is null ? "分区" : "桌面"
+        };
+        public string ArchivedText => Candidate?.Archived == true ? "是" : "否";
+        public string PanelName => Candidate?.PanelName ?? string.Empty;
+        /// <summary>文件找不到时不允许参与，避免把已丢失的项目当作可搬移对象。</summary>
+        public bool Selectable => Candidate?.Selectable ?? true;
         public bool Included { get => _included; set => Set(ref _included, value); }
     }
 

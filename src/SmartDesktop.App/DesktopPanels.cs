@@ -5,13 +5,14 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using SmartDesktop.Application;
 using Forms = System.Windows.Forms;
 
 namespace SmartDesktop.App;
 
 internal sealed class DesktopPanels : IDisposable
 {
-    private sealed record DraggedItem(Guid Source, string Path);
+    private sealed record DraggedItem(Guid Source, string Path, string Token);
     private const string ItemFormat = "SmartDesktop.DesktopPanel.Item";
     private static readonly StringComparer Paths = StringComparer.OrdinalIgnoreCase;
     private readonly MainWindow _manager;
@@ -121,9 +122,13 @@ internal sealed class DesktopPanels : IDisposable
         var locations = archived.ToDictionary(item => item.OriginalPath, item => item.StoredPath, Paths);
         string Reference(string path) => locations.GetValueOrDefault(path, path);
         var assigned = plan.Groups.SelectMany(group => group.Items).Select(item => Reference(item.Path)).ToHashSet(Paths);
-        var prior = Retarget(locations);
-        var auto = prior.Where(panel => panel.AiManaged)
-            .Select(panel => panel with { Paths = [.. panel.Paths.Where(path => !assigned.Contains(path))] }).ToList();
+        var prior = Retarget(_panels, locations);
+        // 所有分区都要清掉已重新分配的引用，否则手动分区的旧引用会指向已被智能整理接管的项目。
+        var cleaned = prior.Select(panel => panel with
+        {
+            Paths = [.. panel.Paths.Where(path => !assigned.Contains(path))]
+        }).ToList();
+        var auto = cleaned.Where(panel => panel.AiManaged).ToList();
         foreach (var group in plan.Groups)
         {
             var index = auto.FindIndex(panel => Paths.Equals(panel.Name, group.Name));
@@ -135,12 +140,12 @@ internal sealed class DesktopPanels : IDisposable
         }
         var existingIds = prior.Select(panel => panel.Id).ToHashSet();
         var byId = auto.ToDictionary(panel => panel.Id);
-        return Commit([.. prior.Select(panel => byId.GetValueOrDefault(panel.Id, panel)),
+        return Commit([.. cleaned.Select(panel => byId.GetValueOrDefault(panel.Id, panel)),
             .. auto.Where(panel => !existingIds.Contains(panel.Id))], null, panels => _archive.Apply(panels, archived));
     }
 
-    private DesktopPanel[] Retarget(IReadOnlyDictionary<string, string> paths) => paths.Count == 0 ? _panels :
-        [.. _panels.Select(panel => panel with
+    private static DesktopPanel[] Retarget(DesktopPanel[] panels, IReadOnlyDictionary<string, string> paths) => paths.Count == 0 ? panels :
+        [.. panels.Select(panel => panel with
         {
             Paths = [.. panel.Paths.Select(path => paths.GetValueOrDefault(path, path)).Distinct(Paths)]
         })];
@@ -156,10 +161,35 @@ internal sealed class DesktopPanels : IDisposable
         window.ShowDialog();
     }
 
+    /// <summary>智能整理的候选来源之一：已保存的分区成员，含分区名。</summary>
+    internal AiCandidatePanel[] CandidatePanels() =>
+        [.. _panels.Select(panel => new AiCandidatePanel(panel.Name, panel.Paths, panel.AiManaged))];
+
+    /// <summary>智能整理的候选来源之一：收纳记录，已收纳项目按收纳路径参与而不是桌面路径。</summary>
+    internal AiCandidateArchive[] CandidateArchive() => _invalidStore ? [] : _archive.Candidates();
+
+    /// <summary>「取消所有分区并恢复桌面」在同页确认前显示的数量摘要。</summary>
+    internal AiResetSummary ResetSummary() => _invalidStore
+        ? AiResetSummary.Empty
+        : AiReset.Summarize(CandidatePanels(), CandidateArchive());
+
+    /// <summary>同页确认后调用：清空全部分区，并把收纳中的项目全部放回个人桌面。</summary>
+    internal bool ResetAll(Window owner)
+    {
+        if (_invalidStore)
+        {
+            MessageBox.Show(owner, "无法读取分区或收纳设置。请检查数据目录后重启应用。", "取消全部分区");
+            return false;
+        }
+        if (!Commit([], null, panels => _archive.RestoreAll(panels), owner)) return false;
+        OpenManager();
+        return true;
+    }
+
     internal bool RestoreArchive(Window owner, ArchivedDesktopItem[] entries)
     {
         var retarget = entries.ToDictionary(item => item.StoredPath, item => item.OriginalPath, Paths);
-        return Commit(Retarget(retarget), null, panels => _archive.Restore(panels, entries), owner);
+        return Commit(Retarget(_panels, retarget), null, panels => _archive.Restore(panels, entries), owner);
     }
 
     private void Restack()
@@ -235,19 +265,20 @@ internal sealed class DesktopPanels : IDisposable
         }
     }
 
-    internal void Remove(DesktopPanelCard window, string path)
-    {
-        var panel = Get(window);
-        Commit([.. _panels.Select(current => current.Id == panel.Id ?
-            current with { Paths = [.. current.Paths.Where(item => !Paths.Equals(item, path))] } : current)], window);
-    }
+    internal void Remove(DesktopPanelCard window, string path) => Commit(WithoutReference(window.PanelId, path), window);
 
-    internal bool Add(DesktopPanelCard window, IEnumerable<string> paths)
+    private DesktopPanel[] WithoutReference(Guid panelId, string path) =>
+        [.. _panels.Select(panel => panel.Id == panelId ?
+            panel with { Paths = [.. panel.Paths.Where(item => !Paths.Equals(item, path))] } : panel)];
+
+    internal bool Add(DesktopPanelCard window, IEnumerable<string> paths, bool archiveDesktopShortcuts = false)
     {
         var panel = Get(window);
-        var added = paths.Select(DesktopPanelStore.LocalPath).OfType<string>()
-            .Except(panel.Paths, Paths).Take(DesktopPanelStore.MaxItems - panel.Paths.Length + 1).ToArray();
-        if (added.Length == 0)
+        var incoming = paths.Select(DesktopPanelStore.LocalPath).OfType<string>().Distinct(Paths).ToArray();
+        var added = incoming.Except(panel.Paths, Paths).ToArray();
+        var shortcuts = archiveDesktopShortcuts
+            ? incoming.Where(path => _archive.IsOnDesktop(path) && IsShortcutFile(path)).ToArray() : [];
+        if (added.Length == 0 && shortcuts.Length == 0)
         {
             window.SetStatus(panel.Paths.Length == DesktopPanelStore.MaxItems ? "这个分区已满。" : "请拖入新的本地文件或文件夹。");
             return false;
@@ -257,34 +288,87 @@ internal sealed class DesktopPanels : IDisposable
             window.SetStatus("此次拖入的项目超过分区剩余容量，请减少选择后重试。");
             return false;
         }
-        return Commit([.. _panels.Select(current => current.Id == panel.Id ?
-            current with { Paths = [.. current.Paths, .. added] } : current)], window);
+        var updated = _panels.Select(current => current.Id == panel.Id ?
+            current with { Paths = [.. current.Paths, .. added] } : current).ToArray();
+        if (shortcuts.Length == 0) return Commit(updated, window);
+
+        try
+        {
+            var archived = _archive.Prepare(shortcuts);
+            var locations = archived.ToDictionary(item => item.OriginalPath, item => item.StoredPath, Paths);
+            return Commit(Retarget(updated, locations), window, panels => _archive.Apply(panels, archived));
+        }
+        catch (IOException error)
+        {
+            window.SetStatus(error.Message);
+            return false;
+        }
+    }
+
+    private static bool IsShortcutFile(string path) =>
+        (Paths.Equals(Path.GetExtension(path), ".lnk") || Paths.Equals(Path.GetExtension(path), ".url")) && File.Exists(path);
+
+    private ArchivedDesktopItem? FindArchivedItem(string path) => _archive.Items.FirstOrDefault(item => Paths.Equals(item.StoredPath, path));
+
+    internal bool ReturnShortcutToDesktop(DesktopPanelCard card, string path)
+    {
+        if (!IsShortcutFile(path) || !Get(card).Paths.Contains(path, Paths)) return false;
+        var updated = WithoutReference(card.PanelId, path);
+        if (FindArchivedItem(path) is { } item)
+        {
+            var location = new Dictionary<string, string>(Paths) { [path] = item.OriginalPath };
+            return Commit(Retarget(updated, location), card, panels => _archive.Restore(panels, [item]));
+        }
+        return _archive.IsOnDesktop(path) && Commit(updated, card);
     }
 
     internal void Drag(DesktopPanelCard window, string path)
     {
-        _draggedItem = new(window.PanelId, path);
+        var item = new DraggedItem(window.PanelId, path, Guid.NewGuid().ToString("N"));
+        var data = new DataObject(ItemFormat, item.Token);
+        var exportShortcut = _native && IsShortcutFile(path);
+        if (exportShortcut) data.SetData(DataFormats.FileDrop, new[] { path });
+        var canReturn = exportShortcut && (FindArchivedItem(path) is not null || _archive.IsOnDesktop(path));
+        var returnRequested = false;
+        void CheckRelease(object sender, QueryContinueDragEventArgs e)
+        {
+            if (e.EscapePressed || e.KeyStates.HasFlag(DragDropKeyStates.LeftMouseButton) ||
+                e.KeyStates.HasFlag(DragDropKeyStates.ControlKey) || !DesktopPanelHost.IsPointerOverDesktop()) return;
+            returnRequested = true;
+            e.Action = DragAction.Cancel;
+            e.Handled = true;
+        }
+        _draggedItem = item;
+        if (canReturn) DragDrop.AddPreviewQueryContinueDragHandler(window, CheckRelease);
         try
         {
-            // A private marker only. Explorer never receives a real file move or copy from this drag.
-            DragDrop.DoDragDrop(window, new DataObject(ItemFormat, "reference"), DragDropEffects.Move);
+            // OLE copies exports. Internal drops and a desktop return commit through the archive owner.
+            DragDrop.DoDragDrop(window, data, exportShortcut ? DragDropEffects.Copy : DragDropEffects.Move);
         }
-        finally { _draggedItem = null; }
+        finally
+        {
+            if (canReturn) DragDrop.RemovePreviewQueryContinueDragHandler(window, CheckRelease);
+            _draggedItem = null;
+        }
+        if (returnRequested) ReturnShortcutToDesktop(window, path);
     }
+
+    private DraggedItem? ReadInternalDrag(IDataObject data) => _draggedItem is { } item &&
+        data.GetDataPresent(ItemFormat, false) && data.GetData(ItemFormat, false) is string token && token == item.Token ? item : null;
 
     internal DragDropEffects DropEffect(IDataObject data, DragDropEffects supported)
     {
-        if (_draggedItem is not null && data.GetDataPresent(ItemFormat, false))
-            return supported & DragDropEffects.Move;
+        if (ReadInternalDrag(data) is not null)
+            return supported & (DragDropEffects.Move | DragDropEffects.Copy);
         if (!data.GetDataPresent(DataFormats.FileDrop, false)) return DragDropEffects.None;
         return (supported & DragDropEffects.Link) != 0 ? DragDropEffects.Link : supported & DragDropEffects.Copy;
     }
 
     internal bool Drop(DesktopPanelCard target, IDataObject data, string? before)
     {
-        if (_draggedItem is { } item && data.GetDataPresent(ItemFormat, false))
+        if (ReadInternalDrag(data) is { } item)
             return MoveReference(item.Source, target, item.Path, before);
-        return data.GetData(DataFormats.FileDrop, false) is string[] files && Add(target, files);
+        return data.GetData(DataFormats.FileDrop, false) is string[] files && Add(target, files, archiveDesktopShortcuts: true);
     }
 
     internal bool MoveReference(Guid sourceId, DesktopPanelCard window, string path, string? before)

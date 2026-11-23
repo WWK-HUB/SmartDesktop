@@ -68,7 +68,7 @@ public partial class MainWindow
             var manual = new DesktopPanel(Guid.NewGuid(), "手动收藏", 60, 80, [document]);
             archiveStore.Save([manual]);
             var archivedPlan = new AiDesktopPanelPlan([new("已收纳资料",
-                original.Select((path, index) => new AiPanelItem($"p{index}", Path.GetFileName(path), path, true)).ToArray())], 0);
+                original.Select((path, index) => new AiPanelItem($"p{index}", Path.GetFileName(path), path, AiCandidateAction.Archive)).ToArray())], 0);
             using (var archivedPanels = new DesktopPanels(this, false, archive))
             {
                 archivedPanels.Start();
@@ -125,6 +125,35 @@ public partial class MainWindow
             Check(blockedFailed && File.Exists(document) && File.Exists(shortcut) &&
                 !File.Exists(blockedMoves[0].StoredPath) && archiveStore.Read().Pending is null,
                 "a locked source rolls back the earlier rename and clears the transaction");
+
+            var other = new DesktopPanel(Guid.NewGuid(), "另一个分区", 0, 0, []);
+            archiveStore.Save([manual with { Paths = [shortcut] }, other with { Paths = [shortcut] }]);
+            using (var shortcuts = new DesktopPanels(this, false, new DesktopArchive(archiveStore, desktop, archivePath)))
+            {
+                shortcuts.Start();
+                var first = shortcuts.Board!.Cards[0];
+                var second = shortcuts.Board.Cards[1];
+                var intake = new DataObject(DataFormats.FileDrop, new[] { shortcut });
+                Check(shortcuts.Drop(first, intake, null), "dropping a legacy desktop reference archives the actual shortcut");
+                var archived = archiveStore.Read().Archive!.Single();
+                Check(!File.Exists(shortcut) && File.ReadAllText(archived.StoredPath) == "synthetic shortcut bytes" &&
+                    archiveStore.Load().All(panel => panel.Paths.SequenceEqual([archived.StoredPath])),
+                    "desktop drop preserves shortcut contents and retargets other references");
+                File.WriteAllText(shortcut, "unrelated replacement");
+                Check(!shortcuts.ReturnShortcutToDesktop(first, archived.StoredPath) &&
+                    File.ReadAllText(shortcut) == "unrelated replacement" && File.Exists(archived.StoredPath) &&
+                    archiveStore.Load()[0].Paths.SequenceEqual([archived.StoredPath]),
+                    "a conflicting desktop drop preserves the file, reference and archive record");
+                File.Delete(shortcut);
+                Check(shortcuts.ReturnShortcutToDesktop(first, archived.StoredPath) &&
+                    File.ReadAllText(shortcut) == "synthetic shortcut bytes" && !File.Exists(archived.StoredPath) &&
+                    archiveStore.Read().Archive!.Length == 0 && archiveStore.Read().Pending is null &&
+                    archiveStore.Load()[0].Paths.Length == 0 && archiveStore.Load()[1].Paths.SequenceEqual([shortcut]),
+                    "dragging out restores the archive transactionally and detaches only the dragged reference");
+                Check(shortcuts.ReturnShortcutToDesktop(second, shortcut) && File.Exists(shortcut) &&
+                    archiveStore.Load()[1].Paths.Length == 0,
+                    "dragging out a legacy reference keeps the existing desktop shortcut without making a duplicate");
+            }
             var panelRoot = Path.Combine(folder, $"desktop-panels-{Guid.NewGuid():N}");
             var firstPanel = new DesktopPanel(Guid.NewGuid(), "课程", 40, 70, []);
             var secondPanel = new DesktopPanel(Guid.NewGuid(), "工具", 440, 70, []);

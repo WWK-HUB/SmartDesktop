@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.IO;
 using System.Runtime.InteropServices;
+using SmartDesktop.Application;
 
 namespace SmartDesktop.App;
 
@@ -10,6 +11,8 @@ internal sealed class DesktopArchive(DesktopPanelStore store, string? desktop, s
     private DesktopPanelState _state = new(1, []);
 
     internal IReadOnlyList<ArchivedDesktopItem> Items => _state.Archive ?? [];
+
+    internal bool IsOnDesktop(string path) => IsDirectChild(path, desktop);
 
     internal static string? UserDesktop => DesktopPanelStore.LocalPath(
         Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
@@ -40,13 +43,20 @@ internal sealed class DesktopArchive(DesktopPanelStore store, string? desktop, s
         return _state.Panels;
     }
 
-    internal ArchivedDesktopItem[] Prepare(IEnumerable<AiPanelItem> items)
+    internal ArchivedDesktopItem[] Prepare(IEnumerable<AiPanelItem> items) =>
+        Prepare(items.Where(item => item.Archive).Select(item => item.Path));
+
+    internal ArchivedDesktopItem[] Prepare(IEnumerable<string> paths)
     {
         var batch = root is null ? null : Path.Combine(root, Guid.NewGuid().ToString("N"));
-        return items.Where(item => item.Archive).Select(item => batch is not null && IsDirectChild(item.Path, desktop)
-            ? new ArchivedDesktopItem(item.Path, Path.Combine(batch, Path.GetFileName(item.Path)))
+        return paths.Select(path => batch is not null && IsOnDesktop(path)
+            ? new ArchivedDesktopItem(path, Path.Combine(batch, Path.GetFileName(path)))
             : throw new IOException("桌面或收纳目录已变化。请重新生成方案。")).ToArray();
     }
+
+    /// <summary>收纳记录按原始路径索引，供候选收集与「已在分区」筛选使用。</summary>
+    internal AiCandidateArchive[] Candidates() =>
+        [.. Items.Select(item => new AiCandidateArchive(item.OriginalPath, item.StoredPath))];
 
     internal void Save(DesktopPanel[] panels)
     {
@@ -66,6 +76,13 @@ internal sealed class DesktopArchive(DesktopPanelStore store, string? desktop, s
             throw new IOException("收纳记录已变化，请重新选择。");
         var selected = returning.ToHashSet();
         Transition(panels, [.. Items.Where(item => !selected.Contains(item))], new(true, returning));
+    }
+
+    /// <summary>取消全部分区：把收纳中的每一项都放回个人桌面，收纳记录随之清空。</summary>
+    internal void RestoreAll(DesktopPanel[] panels)
+    {
+        if (Items.Count == 0) { Save(panels); return; }
+        Transition(panels, [], new(true, [.. Items]));
     }
 
     private void Transition(DesktopPanel[] panels, ArchivedDesktopItem[] archive, DesktopArchiveTransaction pending)

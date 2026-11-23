@@ -1,8 +1,10 @@
 using System.Windows;
 using System.Windows.Controls;
+using SmartDesktop.Application;
 
 namespace SmartDesktop.App;
 
+/// <summary>确认前的最后一道闸：每一类动作分开计数，避免把「只改引用」看成「搬文件」。</summary>
 internal sealed class AiPanelPreviewWindow : Window
 {
     internal Button ConfirmButton { get; }
@@ -32,14 +34,23 @@ internal sealed class AiPanelPreviewWindow : Window
             Text = "确认后，所有分区会在桌面右侧排列。可上下滚动浏览，单击图标打开项目。",
             Style = (Style)owner.FindResource("Body"), Margin = new Thickness(0, 8, 0, 6)
         });
-        var moving = plan.Groups.Sum(group => group.Items.Count(item => item.Archive));
+        var counts = plan.Groups.SelectMany(group => group.Items)
+            .GroupBy(item => item.Action).ToDictionary(group => group.Key, group => group.Count());
+        int Count(AiCandidateAction action) => counts.GetValueOrDefault(action);
+        var archive = Count(AiCandidateAction.Archive);
+        var regroup = Count(AiCandidateAction.Regroup);
+        var reference = Count(AiCandidateAction.Reference);
         header.Children.Add(new TextBlock
         {
-            Text = $"搬移 {moving} 项到本机收纳目录 · 添加 {plan.Count - moving} 项引用。" +
-                (moving > 0 ? " 可从「恢复收纳」移回桌面。同步桌面的变更可能同步到其他设备。" : ""),
+            Text = $"桌面搬入收纳 {archive} 项 · 已收纳项目重新分组 {regroup} 项 · 仅移动分区引用 {reference} 项 · 保持原状 {plan.Omitted} 项。",
             FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6)
         });
-        if (plan.Omitted > 0) header.Children.Add(new TextBlock { Text = $"本次跳过 {plan.Omitted} 项未采纳、无法识别路径或重复的图标。", TextWrapping = TextWrapping.Wrap });
+        if (archive > 0)
+            header.Children.Add(new TextBlock
+            {
+                Text = "搬到本机收纳目录的项目可从「恢复收纳」移回桌面。同步桌面的变更可能同步到其他设备。",
+                TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6)
+            });
         DockPanel.SetDock(header, Dock.Top);
         layout.Children.Add(header);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
@@ -55,7 +66,11 @@ internal sealed class AiPanelPreviewWindow : Window
         {
             var items = new StackPanel { Margin = new Thickness(14, 2, 0, 6) };
             foreach (var item in group.Items)
-                items.Children.Add(new TextBlock { Text = item.Name + (item.Archive ? " · 搬移" : " · 引用"), ToolTip = item.Path, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 0) });
+                items.Children.Add(new TextBlock
+                {
+                    Text = $"{item.Name} · {item.Verb}", ToolTip = item.Path,
+                    TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 0)
+                });
             groups.Children.Add(new Expander
             {
                 Header = $"{group.Name} · {group.Count} 项", Content = items,

@@ -127,6 +127,29 @@ public partial class MainWindow : Window
     private void NewDesktopPanel_Click(object sender, RoutedEventArgs e) => _desktopPanels.Create();
     private void DesktopArchive_Click(object sender, RoutedEventArgs e) => _desktopPanels.ShowArchive();
 
+    /// <summary>一次确认完成「取消所有分区并恢复桌面」：先给出数量摘要，再在确认框里一次性确认。</summary>
+    private void ResetAll_Click(object sender, RoutedEventArgs e)
+    {
+        var summary = _desktopPanels.ResetSummary();
+        if (summary.Total == 0)
+        {
+            MessageBox.Show(this, summary.Describe(), "取消所有分区", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var question = $"{summary.Describe()}\n\n确认后不可撤销；已收纳的项目会回到个人桌面，图标位置由 Windows 安排。";
+        var approved = MessageBox.Show(this, question, "取消所有分区并恢复桌面",
+            MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) == MessageBoxResult.OK;
+        if (!approved) return;
+        _desktopPanels.ResetAll(this);
+        RefreshResetSummary();
+    }
+
+    private void RefreshResetSummary()
+    {
+        if (ResetSummaryText is null) return;
+        ResetSummaryText.Text = _desktopPanels.ResetSummary().Describe();
+    }
+
     internal void ExitDesktopPanels()
     {
         _exitDesktopPanels = true;
@@ -167,12 +190,23 @@ public partial class MainWindow : Window
         await EditAiOrganizingAsync(source, Workspace.CaptureAiTemplate(), baseline.Data!);
     }
 
+    /// <summary>「取消所有分区并恢复桌面」的一次性摘要，供同页确认。</summary>
+    internal AiResetSummary ResetSummary() => _desktopPanels.ResetSummary();
+
     private void PreviewBack_Click(object sender, RoutedEventArgs e) => Start(Workspace.ShowTemplatesAsync);
 
-    private Task EditAiOrganizingAsync(DesktopSnapshot source, LayoutTemplate template, CategoryAssignment[] baseline)
+    private async Task EditAiOrganizingAsync(DesktopSnapshot source, LayoutTemplate template, CategoryAssignment[] baseline)
     {
+        // 分区与收纳记录不依赖桌面扫描；桌面路径要另外读一次元数据才能拿到。
+        var paths = await ReadDesktopPathsAsync(source);
+        var candidates = AiCandidates.Collect(
+            [.. paths.Values.Select(item => item.Path).OfType<string>()
+                .Select(DesktopPanelStore.LocalPath).OfType<string>()
+                .Distinct(StringComparer.OrdinalIgnoreCase)],
+            _desktopPanels.CandidatePanels(), _desktopPanels.CandidateArchive(),
+            _mock is null ? File.Exists : null);
         var window = new AiOrganizingWindow(source, template, baseline, _session.Shell as IAiDesktopMetadata,
-            _aiSettings, _mock is not null)
+            _aiSettings, _mock is not null, candidates)
         {
             Owner = this,
             ApplyPlan = plan => !_observationInvalidationQueued && !_closing && _desktopPanels.ApplyAiPlan(plan)
@@ -184,8 +218,25 @@ public partial class MainWindow : Window
                 WindowState = WindowState.Minimized;
         }
         finally { _aiWindow = null; }
-        return Task.CompletedTask;
     }
+
+    private async Task<IReadOnlyDictionary<string, AiMetadata>> ReadDesktopPathsAsync(DesktopSnapshot source)
+    {
+        if (_mock is not null || _session.Shell is not IAiDesktopMetadata reader) return new Dictionary<string, AiMetadata>();
+        try
+        {
+            var metadata = await reader.ReadAsync(source, source.Items.Select(item => item.ItemId).ToArray(), CancellationToken.None);
+            return metadata.Ok
+                ? metadata.Data!.ToDictionary(item => item.ItemId, StringComparer.Ordinal)
+                : new Dictionary<string, AiMetadata>();
+        }
+        catch (Exception problem) when (problem is not OutOfMemoryException)
+        {
+            // 读不到桌面路径不影响打开窗口：分区与收纳记录仍然可以参与整理。
+            return new Dictionary<string, AiMetadata>();
+        }
+    }
+
     private void Home_Click(object sender, RoutedEventArgs e) => Start(Workspace.ShowHomeAsync);
     private void Classify_Click(object sender, RoutedEventArgs e) => Start(Workspace.ShowClassificationAsync);
     private void Templates_Click(object sender, RoutedEventArgs e) =>
@@ -288,6 +339,7 @@ public partial class MainWindow : Window
     {
         await action();
         UpdateChrome();
+        RefreshResetSummary();
         await Dispatcher.InvokeAsync(() =>
         {
             PageTitle.Focus();
@@ -302,6 +354,7 @@ public partial class MainWindow : Window
         WriteCountText.Text = _mock is { } mock
             ? $"Mock 写入批次：{mock.Shell.WriteCalls}  ·  视觉：{_session.Coordinator.VisualState}  ·  状态：{_session.Coordinator.State}"
             : $"真实适配器  ·  视觉：{_session.Coordinator.VisualState}  ·  状态：{_session.Coordinator.State}  ·  未确认的操作不会写入";
+        RefreshResetSummary();
         var page = Workspace.Page;
         foreach (var (button, active) in new[]
         {

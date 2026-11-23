@@ -2,8 +2,12 @@ using SmartDesktop.Application;
 
 namespace SmartDesktop.App;
 
-/// <summary>Action 决定这一条在确认后做什么：搬入收纳、重新分组、只改引用或保持原状。</summary>
-internal sealed record AiPanelItem(string Id, string Name, string Path, AiCandidateAction Action = AiCandidateAction.Archive)
+/// <summary>
+/// Action 决定这一条在确认后做什么：搬入收纳、重新分组、只改引用或保持原状。
+/// 默认是最保守的「只改引用」——没有明确判定为桌面直系子项时绝不搬文件。
+/// </summary>
+internal sealed record AiPanelItem(string Id, string Name, string Path,
+    AiCandidateAction Action = AiCandidateAction.Reference)
 {
     internal bool Archive => Action == AiCandidateAction.Archive;
 

@@ -49,6 +49,77 @@ internal sealed class DesktopPanels : IDisposable
     internal DesktopPanelBoard? Board => _board;
     internal bool HasResidentPanels => _board is not null && _tray?.Visible == true;
     internal bool UseShellIcons => _native;
+    internal bool StoreInvalid => _invalidStore;
+    internal DesktopPanel[] Panels => _panels;
+    internal ArchivedDesktopItem[] ArchiveItems => _invalidStore ? [] : [.. _archive.Items];
+    /// <summary>页面接管新建命名：设置后托盘与卡片入口都回到页面输入，不再弹窗。</summary>
+    internal Action? CreateRequested { get; set; }
+    /// <summary>页面接管「恢复收纳」：设置后入口唤醒同一窗口内的恢复页。</summary>
+    internal Action? ArchiveRequested { get; set; }
+    /// <summary>页面接管卡片菜单：设置后重命名/删除回到同一窗口，不再弹独立对话框。</summary>
+    internal Action<Guid>? RenameRequested { get; set; }
+    internal Action<Guid>? DeleteRequested { get; set; }
+    internal Action<Guid>? RevealRequested { get; set; }
+
+    internal string? NameError(string name)
+    {
+        var trimmed = name.Trim();
+        if (trimmed.Length is < 1 or > 48) return "分区名称需要 1–48 个字符。";
+        if (trimmed.Any(char.IsControl)) return "分区名称不能包含控制字符。";
+        return null;
+    }
+
+    /// <summary>页面内新建：命名在页面里完成，失败原因直接回给页面。</summary>
+    internal string? Create(string name)
+    {
+        if (_invalidStore) return "分区设置无法读取。请检查用户数据目录中的 desktop-panels.json。";
+        if (_panels.Length >= DesktopPanelStore.MaxPanels) return $"最多可创建 {DesktopPanelStore.MaxPanels} 个分区。";
+        if (NameError(name) is { } invalid) return invalid;
+        var panel = new DesktopPanel(Guid.NewGuid(), name.Trim(), 0, 0, []);
+        if (!Commit([.. _panels, panel], null, owner: _manager)) return "分区设置无法保存。请检查本机数据目录后重试。";
+        _board?.Reveal(panel.Id);
+        return null;
+    }
+
+    internal string? Rename(Guid id, string name)
+    {
+        if (_invalidStore) return "分区设置无法读取。请检查用户数据目录中的 desktop-panels.json。";
+        if (NameError(name) is { } invalid) return invalid;
+        var trimmed = name.Trim();
+        if (_panels.FirstOrDefault(panel => panel.Id == id) is not { } panel) return "分区已不存在，请刷新后重试。";
+        if (Paths.Equals(panel.Name, trimmed)) return null;
+        return Commit([.. _panels.Select(current => current.Id == id ? current with { Name = trimmed } : current)], null, owner: _manager)
+            ? null : "分区设置无法保存。请检查本机数据目录后重试。";
+    }
+
+    internal string? Delete(Guid id)
+    {
+        if (_invalidStore) return "分区设置无法读取。请检查用户数据目录中的 desktop-panels.json。";
+        if (_panels.All(panel => panel.Id != id)) return "分区已不存在，请刷新后重试。";
+        return Commit([.. _panels.Where(panel => panel.Id != id)], null, owner: _manager)
+            ? null : "分区设置无法保存。请检查本机数据目录后重试。";
+    }
+
+    internal string? Move(Guid id, int offset)
+    {
+        var from = Array.FindIndex(_panels, panel => panel.Id == id);
+        var to = from + offset;
+        if (from < 0 || to < 0 || to >= _panels.Length) return null;
+        var updated = (DesktopPanel[])_panels.Clone();
+        (updated[from], updated[to]) = (updated[to], updated[from]);
+        if (!Commit(updated, null, owner: _manager)) return "分区设置无法保存。请检查本机数据目录后重试。";
+        _board?.Reveal(id);
+        return null;
+    }
+
+    internal string? RemoveItem(Guid id, string path)
+    {
+        if (_panels.All(panel => panel.Id != id)) return "分区已不存在，请刷新后重试。";
+        return Commit(WithoutReference(id, path), null, owner: _manager)
+            ? null : "分区设置无法保存。请检查本机数据目录后重试。";
+    }
+
+    internal void Reveal(Guid id) => _board?.Reveal(id);
 
     internal void Start()
     {
@@ -71,6 +142,13 @@ internal sealed class DesktopPanels : IDisposable
         if (_panels.Length >= DesktopPanelStore.MaxPanels)
         {
             MessageBox.Show(_manager, $"最多可创建 {DesktopPanelStore.MaxPanels} 个分区。", "桌面分区");
+            return;
+        }
+        // 托盘和卡片入口都回到同一个管理窗口输入名称，不再单独弹窗。
+        if (CreateRequested is { } request)
+        {
+            OpenManager();
+            request();
             return;
         }
         if (EditName(_manager, "新建桌面分区", "新分区") is not { } name) return;
@@ -152,13 +230,9 @@ internal sealed class DesktopPanels : IDisposable
 
     internal void ShowArchive()
     {
-        if (_invalidStore)
-        {
-            MessageBox.Show(_manager, "无法读取收纳设置或完成上次恢复。请检查数据目录后重启应用。", "恢复收纳");
-            return;
-        }
-        var window = new DesktopArchiveWindow(_manager, _archive.Items, RestoreArchive);
-        window.ShowDialog();
+        // 收纳恢复已经并入管理窗口的「分区」页，卡片与托盘只负责把人带过去。
+        OpenManager();
+        ArchiveRequested?.Invoke();
     }
 
     /// <summary>智能整理的候选来源之一：已保存的分区成员，含分区名。</summary>
@@ -228,12 +302,24 @@ internal sealed class DesktopPanels : IDisposable
     internal void Rename(DesktopPanelCard window)
     {
         var panel = Get(window);
+        if (RenameRequested is { } request)
+        {
+            OpenManager();
+            request(panel.Id);
+            return;
+        }
         if (EditName(Window.GetWindow(window) ?? _manager, "重命名分区", panel.Name) is { } name)
             Commit([.. _panels.Select(current => current.Id == panel.Id ? current with { Name = name } : current)], window);
     }
 
     internal void Delete(DesktopPanelCard window)
     {
+        if (DeleteRequested is { } request)
+        {
+            OpenManager();
+            request(window.PanelId);
+            return;
+        }
         if (MessageBox.Show(Window.GetWindow(window) ?? _manager,
                 "删除这个分区及其中的引用？项目可以继续从原路径或收纳目录打开。", "删除桌面分区",
                 MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;

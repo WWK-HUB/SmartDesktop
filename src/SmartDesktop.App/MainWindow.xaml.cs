@@ -1,9 +1,12 @@
 using System.ComponentModel;
 using System.IO;
+using System.Text.Json;
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using SmartDesktop.Application;
@@ -11,6 +14,10 @@ using SmartDesktop.Contracts;
 
 namespace SmartDesktop.App;
 
+/// <summary>
+/// 单窗口管理界面：分区、智能整理、设置三页，加上同页新手教程与命名条。
+/// 桌面右侧的分区卡片仍是独立工具窗口，由 <see cref="DesktopPanels"/> 维护。
+/// </summary>
 public partial class MainWindow : Window
 {
     private readonly IAppSession _session;
@@ -20,15 +27,34 @@ public partial class MainWindow : Window
     private readonly AiSettingsFile _aiSettings;
     private readonly DesktopPanels _desktopPanels;
     private bool _exitDesktopPanels;
-    private AiOrganizingWindow? _aiWindow;
+    private OrganizeView? _organize;
     private Task _pendingOperation = Task.CompletedTask;
     private Task _startupOperation = Task.CompletedTask;
     private bool _closing;
     private bool _released;
     private int _exitCode;
     private bool _observationInvalidationQueued;
+    private Guid? _naming;
+    private int _guideStep;
+    private string? _guideMarkerPath;
+    private string _page = "分区";
     private DesktopWorkspace Workspace => _session.Workspace;
-    private bool _testApproval = true;
+
+    private static readonly (string Title, string Body, string Hint)[] GuideSteps =
+    [
+        ("桌面分区",
+            "分区卡片固定在桌面右侧，滚轮可以浏览全部卡片。卡片内部滚到底后，滚轮会继续滚动整个分区区域。",
+            "把文件或文件夹直接拖进卡片即可加入；在卡片之间拖动图标可以换分区；拖到桌面上会移出分区。"),
+        ("新建与整理",
+            "点「新建分区」命名后就能拖入文件。也可以到「智能整理」让模型按你的要求分组，候选来自桌面、已有分区和已收纳项目。",
+            "智能整理需要先在「模型连接」里填写服务地址、模型并同意数据授权；不授权也能手动建分区。"),
+        ("预览与确认",
+            "智能整理分三步：选择图标与需求 → 编辑方案 → 确认应用。确认前会列出桌面搬入收纳、已收纳重新分组、仅移动引用、保持原状各多少项。",
+            "应用后分区会出现在桌面右侧，原有分区顺序保留。"),
+        ("恢复与退出",
+            "「分区」页可以一键取消所有分区并恢复桌面，已收纳的项目会回到个人桌面，图标位置由 Windows 安排。",
+            "关闭窗口后程序驻留托盘，分区继续显示；F1 随时重开本教程。")
+    ];
 
     public MainWindow(IAppSession session, bool smoke = false, bool uiSelfTest = false)
     {
@@ -43,25 +69,41 @@ public partial class MainWindow : Window
             ContentRendered += FirstLaunchGuide_ContentRendered;
         }
         InitializeComponent();
-        _desktopPanels = new DesktopPanels(this, (session as NativeSession)?.Store.RootPath, _mock is null);
+        _desktopPanels = new DesktopPanels(this, (session as NativeSession)?.Store.RootPath, _mock is null)
+        {
+            // 卡片菜单与托盘入口都回到这个窗口完成输入。
+            CreateRequested = () => BeginName(null),
+            ArchiveRequested = ShowPanels,
+            RenameRequested = BeginRename,
+            DeleteRequested = DeletePanel,
+            RevealRequested = _ => ShowPanels()
+        };
         DataContext = Workspace;
         Workspace.PropertyChanged += WorkspaceChanged;
-        if (_session is NativeSession native) native.ObservationInvalidated += ObservationInvalidated;
-        if (smoke || uiSelfTest) { WindowStartupLocation = WindowStartupLocation.Manual; Left = -20000; Top = -20000; ShowInTaskbar = false; }
-        // Fault injection exists only for the Mock composition and is never a product surface.
-        DevPanel.Visibility = _mock is null ? Visibility.Collapsed : Visibility.Visible;
+        if (_session is NativeSession observationSource) observationSource.ObservationInvalidated += ObservationInvalidated;
+        if (smoke || uiSelfTest)
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Left = -20000;
+            Top = -20000;
+            ShowInTaskbar = false;
+        }
         AdapterText.Text = $"适配器：{_session.AdapterSummary}";
         AvailabilityText.Text = _session.AvailabilityNote;
-        InitializeAdapterChrome();
+        AdapterBadge.Text = _mock is null ? "Native" : "Mock";
+        StorageText.Text = _session is NativeSession storageSource
+            ? $"分区、收纳记录与模型设置保存在 {storageSource.Store.RootPath}。删除分区不会删除文件本身。"
+            : "演示模式使用内存中的合成数据，不读写真实桌面或个人文件。";
         Loaded += OnLoaded;
-        UpdateChrome();
+        ShowPage("分区");
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         Loaded -= OnLoaded;
         _desktopPanels.Start();
-        ScanButton.Focus();
+        NewPanelButton.Focus();
+        RefreshPanels();
         if (_smoke || _uiSelfTest || _session.Mode == AdapterMode.Native)
             _startupOperation = InitializeAsync();
     }
@@ -76,14 +118,7 @@ public partial class MainWindow : Window
         try
         {
             if (_uiSelfTest) await RunUiSelfTest();
-            else
-            {
-                await Workspace.ScanAsync();
-                await Workspace.ShowClassificationAsync();
-                await Workspace.ShowTemplatesAsync();
-                await Workspace.PreviewAsync();
-                await Capture("artifacts/wpf-smoke.png");
-            }
+            else await Capture("artifacts/wpf-smoke.png");
         }
         catch (Exception ex)
         {
@@ -111,6 +146,7 @@ public partial class MainWindow : Window
         try { await Task.WhenAll(_startupOperation, _pendingOperation); }
         catch (Exception ex) { Console.Error.WriteLine(ex.GetType().Name); _exitCode = 1; }
         Workspace.PropertyChanged -= WorkspaceChanged;
+        _organize?.Dispose();
         _desktopPanels.Dispose();
         if (_session is NativeSession native) native.ObservationInvalidated -= ObservationInvalidated;
         try { await _session.DisposeAsync(); }
@@ -124,31 +160,461 @@ public partial class MainWindow : Window
         });
     }
 
-    private void NewDesktopPanel_Click(object sender, RoutedEventArgs e) => _desktopPanels.Create();
-    private void DesktopArchive_Click(object sender, RoutedEventArgs e) => _desktopPanels.ShowArchive();
+    // ---------- 页面切换 ----------
 
-    /// <summary>一次确认完成「取消所有分区并恢复桌面」：先给出数量摘要，再在确认框里一次性确认。</summary>
-    private void ResetAll_Click(object sender, RoutedEventArgs e)
+    internal string Page => _page;
+
+    private void ShowPage(string page)
     {
-        var summary = _desktopPanels.ResetSummary();
-        if (summary.Total == 0)
+        _page = page;
+        PanelsPage.Visibility = page == "分区" ? Visibility.Visible : Visibility.Collapsed;
+        OrganizePage.Visibility = page == "智能整理" ? Visibility.Visible : Visibility.Collapsed;
+        SettingsPage.Visibility = page == "设置" ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var (button, active) in new[] { (PanelsNav, page == "分区"), (OrganizeNav, page == "智能整理"), (SettingsNav, page == "设置") })
         {
-            MessageBox.Show(this, summary.Describe(), "取消所有分区", MessageBoxButton.OK, MessageBoxImage.Information);
+            button.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
+            button.Foreground = active ? Brushes.White : (Brush)FindResource("Ink");
+            button.Background = active ? (Brush)FindResource("Accent") : Brushes.Transparent;
+        }
+        if (page == "分区") RefreshPanels();
+        if (page == "智能整理") RefreshOrganizeChrome();
+        if (page == "设置") RefreshSettings();
+        Animate(PageOf(page));
+    }
+
+    private FrameworkElement PageOf(string page) => page switch
+    {
+        "智能整理" => OrganizePage,
+        "设置" => SettingsPage,
+        _ => PanelsPage
+    };
+
+    /// <summary>
+    /// 轻微上移 + 淡入，150 ms。只在页面切换时跑一次，列表滚动和卡片拖动不参与动画。
+    /// 系统关闭动画效果时直接跳过，不做折中时长。
+    /// </summary>
+    private static void Animate(FrameworkElement element)
+    {
+        element.BeginAnimation(OpacityProperty, null);
+        var translate = element.RenderTransform as TranslateTransform;
+        if (translate is null)
+        {
+            translate = new TranslateTransform();
+            element.RenderTransform = translate;
+        }
+
+        translate.BeginAnimation(TranslateTransform.YProperty, null);
+        if (!SystemParameters.ClientAreaAnimation || element.Visibility != Visibility.Visible)
+        {
+            element.Opacity = 1;
+            translate.Y = 0;
             return;
         }
-        var question = $"{summary.Describe()}\n\n确认后不可撤销；已收纳的项目会回到个人桌面，图标位置由 Windows 安排。";
-        var approved = MessageBox.Show(this, question, "取消所有分区并恢复桌面",
-            MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) == MessageBoxResult.OK;
-        if (!approved) return;
-        _desktopPanels.ResetAll(this);
+
+        var duration = TimeSpan.FromMilliseconds(150);
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        element.Opacity = 0;
+        translate.Y = 8;
+        element.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, duration) { EasingFunction = ease });
+        translate.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(8, 0, duration) { EasingFunction = ease });
+    }
+
+    private void PanelsNav_Click(object sender, RoutedEventArgs e) => ShowPanels();
+    private void OrganizeNav_Click(object sender, RoutedEventArgs e) => ShowOrganize();
+    private void SettingsNav_Click(object sender, RoutedEventArgs e) => ShowPage("设置");
+
+    internal void ShowPanels()
+    {
+        ShowPage("分区");
+        RefreshPanels();
+    }
+
+    internal void ShowOrganize() => ShowPage("智能整理");
+
+    private void RefreshOrganizeChrome()
+    {
+        var open = _organize is not null;
+        OrganizeIntro.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
+        OrganizeHost.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        StartOrganizeButton.IsEnabled = !open && !_closing;
+        OrganizeStateText.Text = open
+            ? "整理页已打开：选择图标与需求 → 编辑方案 → 确认应用。"
+            : "点「开始整理」会扫描桌面并打开整理页。分区与收纳记录不依赖扫描，扫描失败也能整理它们。";
+    }
+
+    private void RefreshSettings()
+    {
+        AiStateText.Text = _mock is not null
+            ? "演示模式使用合成响应，不发起网络请求，也不需要授权。"
+            : ModelState();
+    }
+
+    private string ModelState()
+    {
+        try
+        {
+            var saved = _aiSettings.Load();
+            if (saved is null) return "尚未配置模型。可手动建分区；要使用智能整理，请先填写服务地址、模型并同意数据授权。";
+            var consent = saved.Consent is null ? "未授权，智能整理不可用。" : "已授权当前模型服务。";
+            var key = saved.ProtectedKey is null ? "未保存密钥。" : "密钥已在本机加密保存。";
+            return $"地址 {saved.Address} · 模型 {saved.Model} · {consent}{key}";
+        }
+        catch (Exception problem) when (problem is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return "无法读取模型设置。请打开模型连接重新填写。";
+        }
+    }
+
+    // ---------- 分区列表 ----------
+
+    /// <summary>分区页的一行：名称、项数、Id。</summary>
+    internal sealed record PanelRow(Guid Id, string Name, string Summary);
+
+    /// <summary>收纳页的一行：显示名、原路径与原始记录。</summary>
+    internal sealed record ArchiveRow(string Name, string OriginalPath, ArchivedDesktopItem Item);
+
+    private void RefreshPanels()
+    {
+        if (PanelList is null) return;
+        var rows = _desktopPanels.Panels
+            .Select(panel => new PanelRow(panel.Id, panel.Name, panel.Paths.Length == 0 ? "空分区" : $"{panel.Paths.Length} 项"))
+            .ToArray();
+        PanelList.ItemsSource = rows;
+        PanelsEmpty.Visibility = rows.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        PanelsSummary.Text = _desktopPanels.StoreInvalid
+            ? "分区设置无法读取。请检查用户数据目录中的 desktop-panels.json。"
+            : rows.Length == 0
+                ? "当前没有分区。"
+                : $"共 {rows.Length} 个分区，按保存顺序排列；卡片在桌面右侧同序显示。";
+
+        var archived = _desktopPanels.ArchiveItems
+            .Select(item => new ArchiveRow(Path.GetFileName(item.OriginalPath), item.OriginalPath, item))
+            .ToArray();
+        ArchiveList.ItemsSource = archived;
+        ArchiveEmpty.Visibility = archived.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ArchiveHeading.Visibility = archived.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        ArchiveHint.Visibility = archived.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        RestoreAllButton.IsEnabled = archived.Length != 0;
         RefreshResetSummary();
     }
 
-    private void RefreshResetSummary()
+    internal void RefreshResetSummary()
     {
         if (ResetSummaryText is null) return;
         ResetSummaryText.Text = _desktopPanels.ResetSummary().Describe();
     }
+
+    // ---------- 新建 / 改名（同页输入） ----------
+
+    private void NewPanel_Click(object sender, RoutedEventArgs e) => BeginName(null);
+
+    internal void BeginRename(Guid id)
+    {
+        var panel = _desktopPanels.Panels.FirstOrDefault(item => item.Id == id);
+        if (panel is null) return;
+        ShowPanels();
+        BeginName(id, panel.Name);
+    }
+
+    internal void BeginName(Guid? id, string initial = "")
+    {
+        _naming = id;
+        NameLabel.Text = id is null ? "新建分区名称" : "重命名分区";
+        NameBox.Text = initial;
+        NamePanel.Visibility = Visibility.Visible;
+        NameBox.Focus();
+        NameBox.SelectAll();
+        Status(id is null ? "输入名称后按回车或点「确定」。" : "输入新名称后按回车或点「确定」；留空取消。");
+    }
+
+    private void NameCancel_Click(object sender, RoutedEventArgs e) => EndName();
+
+    private void NameBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) ConfirmName();
+        else if (e.Key == Key.Escape) EndName();
+        e.Handled = true;
+    }
+
+    private void NameConfirm_Click(object sender, RoutedEventArgs e) => ConfirmName();
+
+    /// <summary>同页确认：名称合法才写入，失败时保持输入框可见以便修正。</summary>
+    internal string? ConfirmName()
+    {
+        var name = NameBox.Text.Trim();
+        if (name.Length == 0) { EndName(); return null; }
+        var renaming = _naming;
+        var error = renaming is { } id ? _desktopPanels.Rename(id, name) : _desktopPanels.Create(name);
+        if (error is not null) { Status(error); return error; }
+        EndName();
+        RefreshPanels();
+        Status(renaming is null ? $"已创建分区「{name}」。" : $"已改名为「{name}」。");
+        return null;
+    }
+
+    private void EndName()
+    {
+        _naming = null;
+        NamePanel.Visibility = Visibility.Collapsed;
+        NameBox.Text = string.Empty;
+    }
+
+    // ---------- 分区行操作 ----------
+
+    private static Guid? IdOf(object sender) =>
+        ((FrameworkElement)sender).DataContext is PanelRow row ? row.Id : null;
+
+    private void PanelUp_Click(object sender, RoutedEventArgs e) => MovePanel(IdOf(sender), -1);
+    private void PanelDown_Click(object sender, RoutedEventArgs e) => MovePanel(IdOf(sender), 1);
+
+    private void MovePanel(Guid? id, int offset)
+    {
+        if (id is not { } panel) return;
+        var error = _desktopPanels.Move(panel, offset);
+        if (error is not null) { Status(error); return; }
+        RefreshPanels();
+        Status("分区顺序已保存，桌面卡片同步更新。");
+    }
+
+    private void PanelReveal_Click(object sender, RoutedEventArgs e)
+    {
+        if (IdOf(sender) is not { } id) return;
+        _desktopPanels.Reveal(id);
+        Status("已在桌面右侧定位该分区。");
+    }
+
+    private void PanelRename_Click(object sender, RoutedEventArgs e)
+    {
+        if (IdOf(sender) is { } id) BeginRename(id);
+    }
+
+    private void PanelDelete_Click(object sender, RoutedEventArgs e)
+    {
+        if (IdOf(sender) is { } id) DeletePanel(id);
+    }
+
+    internal void DeletePanel(Guid id)
+    {
+        var panel = _desktopPanels.Panels.FirstOrDefault(item => item.Id == id);
+        if (panel is null) return;
+        var question = $"删除分区「{panel.Name}」？分区里的项目可以继续从原路径或收纳目录打开，文件不会被删除。";
+        if (!_uiSelfTest && MessageBox.Show(this, question, "删除分区",
+                MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+        var error = _desktopPanels.Delete(id);
+        if (error is not null) { Status(error); return; }
+        RefreshPanels();
+        Status($"已删除分区「{panel.Name}」。");
+    }
+
+    private void ResetAll_Click(object sender, RoutedEventArgs e) => ResetAll();
+
+    /// <summary>一次确认完成「取消所有分区并恢复桌面」；无归档时直接提交空分区集合。</summary>
+    internal bool ResetAll()
+    {
+        var summary = _desktopPanels.ResetSummary();
+        if (summary.Total > 0 && !_uiSelfTest)
+        {
+            var question = $"{summary.Describe()}\n\n确认后不可撤销；已收纳的项目会回到个人桌面，图标位置由 Windows 安排。";
+            if (MessageBox.Show(this, question, "取消所有分区并恢复桌面",
+                    MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK) return false;
+        }
+        var ok = _desktopPanels.ResetAll(this);
+        RefreshPanels();
+        Status(ok ? "已取消全部分区并恢复桌面。" : "取消分区未完成，原有分区保持不变。");
+        return ok;
+    }
+
+    private void RestoreOne_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is not ArchiveRow row) return;
+        if (_desktopPanels.RestoreArchive(this, [row.Item])) Status("已恢复到桌面。");
+        RefreshPanels();
+    }
+
+    private void RestoreAll_Click(object sender, RoutedEventArgs e)
+    {
+        var items = _desktopPanels.ArchiveItems;
+        if (items.Length == 0) return;
+        if (_desktopPanels.RestoreArchive(this, items)) Status($"已恢复 {items.Length} 个项目到桌面。");
+        RefreshPanels();
+    }
+
+    private void RevealBoardButton_Click(object sender, RoutedEventArgs e)
+    {
+        _desktopPanels.OpenManager();
+        Status("桌面右侧显示分区卡片，可继续拖入文件或调整顺序。");
+    }
+
+    private void ScanPanelButton_Click(object sender, RoutedEventArgs e) => Start(ScanAsync);
+
+    private async Task ScanAsync()
+    {
+        await Workspace.ScanAsync();
+        Status(Workspace.ScanSummary ?? "已重新扫描桌面。");
+        ShowPanels();
+    }
+
+    // ---------- 智能整理 ----------
+
+    private void StartOrganize_Click(object sender, RoutedEventArgs e) => Start(OpenOrganizeAsync);
+
+    private void OrganizeSettings_Click(object sender, RoutedEventArgs e)
+    {
+        ShowOrganize();
+        var view = _organize ?? OpenOrganizeForSettings();
+        view?.ShowSettings();
+    }
+
+    /// <summary>只打开设置入口时不必先扫描桌面：分区与收纳记录仍可参与整理。</summary>
+    private OrganizeView? OpenOrganizeForSettings()
+    {
+        var view = EnsureOrganize(Workspace.Snapshot, null);
+        ShowOrganize();
+        return view;
+    }
+
+    internal void OrganizeApplied()
+    {
+        _organize?.Dispose();
+        _organize = null;
+        OrganizeHost.Content = null;
+        ShowPanels();
+        Status("已应用桌面分区，卡片按保存顺序显示在桌面右侧。");
+    }
+
+    private async Task OpenOrganizeAsync()
+    {
+        await Dispatcher.Yield(DispatcherPriority.Background);
+        if (_closing) return;
+        var baseline = (CategoryAssignment[]?)null;
+        try { await Workspace.ScanAsync(); }
+        catch (Exception problem) when (problem is not OutOfMemoryException)
+        {
+            // 扫描失败也要能整理分区与收纳记录。
+            Status($"扫描桌面失败（{problem.GetType().Name}）：{problem.Message} 仍可整理已有分区与收纳项目。");
+        }
+        if (_closing) return;
+        if (Workspace.Snapshot is { } source)
+        {
+            var result = await Workspace.GetAiBaselineAsync(source, CancellationToken.None);
+            if (result.Ok) baseline = result.Data;
+            else Status("无法读取当前分类，将在没有基线分组的条件下整理。");
+        }
+        EnsureOrganize(Workspace.Snapshot, baseline);
+        ShowOrganize();
+    }
+
+    private OrganizeView EnsureOrganize(DesktopSnapshot? source, CategoryAssignment[]? baseline)
+    {
+        if (_organize is not null) return _organize;
+        source ??= EmptySnapshot();
+        var paths = ReadDesktopPaths(source);
+        var candidates = AiCandidates.Collect(
+            [.. paths.Values.Select(item => item.Path).OfType<string>()
+                .Select(DesktopPanelStore.LocalPath).OfType<string>()
+                .Distinct(StringComparer.OrdinalIgnoreCase)],
+            _desktopPanels.CandidatePanels(), _desktopPanels.CandidateArchive(),
+            _mock is null ? File.Exists : null);
+        var view = new OrganizeView(source, Workspace.CaptureAiTemplate(), baseline ?? [],
+            _session.Shell as IAiDesktopMetadata, _aiSettings, _mock is not null, candidates)
+        {
+            ApplyPlan = plan => !_observationInvalidationQueued && !_closing && _desktopPanels.ApplyAiPlan(plan),
+            CanApply = () => !_observationInvalidationQueued && !_closing,
+            Applied = _ => OrganizeApplied()
+        };
+        _organize = view;
+        OrganizeHost.Content = view;
+        return view;
+    }
+
+    private static DesktopSnapshot EmptySnapshot() => new(
+        ContractVersion.Schema, Guid.NewGuid(), DateTimeOffset.UtcNow, [],
+        new DesktopGrid(0, 0, 0, 0, new Contracts.Point(0, 0),
+            new DisplayInfo(0, 0, 0, 96, 96, string.Empty, false, false), false),
+        string.Empty, false, []);
+
+    private IReadOnlyDictionary<string, AiMetadata> ReadDesktopPaths(DesktopSnapshot source)
+    {
+        if (_mock is not null || _session.Shell is not IAiDesktopMetadata reader) return new Dictionary<string, AiMetadata>();
+        if (source.Items.Length == 0) return new Dictionary<string, AiMetadata>();
+        try
+        {
+            var metadata = reader.ReadAsync(source, source.Items.Select(item => item.ItemId).ToArray(), CancellationToken.None)
+                .GetAwaiter().GetResult();
+            return metadata.Ok
+                ? metadata.Data!.ToDictionary(item => item.ItemId, StringComparer.Ordinal)
+                : new Dictionary<string, AiMetadata>();
+        }
+        catch (Exception problem) when (problem is not OutOfMemoryException)
+        {
+            // 读不到桌面路径不影响打开整理页：分区与收纳记录仍然可以参与整理。
+            return new Dictionary<string, AiMetadata>();
+        }
+    }
+
+    // ---------- 新手教程 ----------
+
+    private void FirstLaunchGuide_ContentRendered(object? sender, EventArgs e)
+    {
+        ContentRendered -= FirstLaunchGuide_ContentRendered;
+        if (_guideMarkerPath is null || File.Exists(_guideMarkerPath)) return;
+        ShowGuide();
+        try { File.WriteAllText(_guideMarkerPath, DateTimeOffset.UtcNow.ToString("O")); }
+        catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine(problem.GetType().Name);
+        }
+    }
+
+    private void Guide_Click(object sender, RoutedEventArgs e) => ShowGuide();
+
+    internal void ShowGuide()
+    {
+        _guideStep = 0;
+        GuidePanel.Visibility = Visibility.Visible;
+        RenderGuide();
+    }
+
+    internal void CloseGuide() => GuidePanel.Visibility = Visibility.Collapsed;
+
+    internal bool GuideOpen => GuidePanel.Visibility == Visibility.Visible;
+
+    private void RenderGuide()
+    {
+        var step = GuideSteps[_guideStep];
+        GuideStepCounter.Text = $"第 {_guideStep + 1} 步，共 {GuideSteps.Length} 步";
+        GuideTitle.Text = step.Title;
+        GuideBody.Text = step.Body;
+        GuideHint.Text = step.Hint;
+        GuideBackButton.IsEnabled = _guideStep > 0;
+        GuideNextButton.Content = _guideStep < GuideSteps.Length - 1 ? "下一步" : "开始使用";
+        GuideTitle.Focus();
+        if (System.Windows.Automation.Peers.AutomationPeer.ListenerExists(
+                System.Windows.Automation.Peers.AutomationEvents.LiveRegionChanged))
+            UIElementAutomationPeer.CreatePeerForElement(GuideTitle)
+                ?.RaiseAutomationEvent(System.Windows.Automation.Peers.AutomationEvents.LiveRegionChanged);
+    }
+
+    private void GuideNext_Click(object sender, RoutedEventArgs e) => GuideNext();
+
+    internal void GuideNext()
+    {
+        if (_guideStep < GuideSteps.Length - 1) { _guideStep++; RenderGuide(); return; }
+        CloseGuide();
+    }
+
+    private void GuideBack_Click(object sender, RoutedEventArgs e) => GuideBack();
+
+    internal void GuideBack()
+    {
+        if (_guideStep == 0) return;
+        _guideStep--;
+        RenderGuide();
+    }
+
+    private void GuideClose_Click(object sender, RoutedEventArgs e) => CloseGuide();
+
+    // ---------- 环境与生命周期 ----------
 
     internal void ExitDesktopPanels()
     {
@@ -161,7 +627,7 @@ public partial class MainWindow : Window
         {
             if (_closing || _observationInvalidationQueued) return;
             _observationInvalidationQueued = true;
-            _aiWindow?.InvalidateObservation();
+            _organize?.InvalidateObservation();
             try
             {
                 while (!_closing && !_pendingOperation.IsCompleted) await _pendingOperation;
@@ -171,164 +637,20 @@ public partial class MainWindow : Window
             finally { _observationInvalidationQueued = false; }
         });
 
-    private void Scan_Click(object sender, RoutedEventArgs e) => Start(Workspace.ScanAsync);
-    private void AiOrganizing_Click(object sender, RoutedEventArgs e) => Start(OpenAiOrganizingAsync);
-
-    private async Task OpenAiOrganizingAsync()
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        await Dispatcher.Yield(DispatcherPriority.Background);
-        if (Workspace.HasUnknownWrite) return;
-        await Workspace.ScanAsync();
-        if (Workspace.Snapshot is not { } source || Workspace.HasUnknownWrite || _closing) return;
-        var baseline = await Workspace.GetAiBaselineAsync(source, CancellationToken.None);
-        if (!baseline.Ok)
+        if (e.Key == Key.F1) { ShowGuide(); e.Handled = true; return; }
+        if (e.Key == Key.Escape && GuideOpen) { CloseGuide(); e.Handled = true; return; }
+        if (Keyboard.Modifiers == ModifierKeys.Alt)
         {
-            MessageBox.Show(this, "无法读取当前分类，请检查规则设置后重试。", "智能整理",
-                MessageBoxButton.OK, MessageBoxImage.Information);
+            var page = e.SystemKey switch { Key.D1 => "分区", Key.D2 => "智能整理", Key.D3 => "设置", _ => null };
+            if (page is not null) { ShowPage(page); e.Handled = true; }
             return;
         }
-        await EditAiOrganizingAsync(source, Workspace.CaptureAiTemplate(), baseline.Data!);
+        if (e.Key == Key.F5) { Start(ScanAsync); e.Handled = true; }
     }
 
-    /// <summary>「取消所有分区并恢复桌面」的一次性摘要，供同页确认。</summary>
-    internal AiResetSummary ResetSummary() => _desktopPanels.ResetSummary();
-
-    private void PreviewBack_Click(object sender, RoutedEventArgs e) => Start(Workspace.ShowTemplatesAsync);
-
-    private async Task EditAiOrganizingAsync(DesktopSnapshot source, LayoutTemplate template, CategoryAssignment[] baseline)
-    {
-        // 分区与收纳记录不依赖桌面扫描；桌面路径要另外读一次元数据才能拿到。
-        var paths = await ReadDesktopPathsAsync(source);
-        var candidates = AiCandidates.Collect(
-            [.. paths.Values.Select(item => item.Path).OfType<string>()
-                .Select(DesktopPanelStore.LocalPath).OfType<string>()
-                .Distinct(StringComparer.OrdinalIgnoreCase)],
-            _desktopPanels.CandidatePanels(), _desktopPanels.CandidateArchive(),
-            _mock is null ? File.Exists : null);
-        var window = new AiOrganizingWindow(source, template, baseline, _session.Shell as IAiDesktopMetadata,
-            _aiSettings, _mock is not null, candidates)
-        {
-            Owner = this,
-            ApplyPlan = plan => !_observationInvalidationQueued && !_closing && _desktopPanels.ApplyAiPlan(plan)
-        };
-        _aiWindow = window;
-        try
-        {
-            if (window.ShowDialog() == true && window.Accepted is not null && _mock is null)
-                WindowState = WindowState.Minimized;
-        }
-        finally { _aiWindow = null; }
-    }
-
-    private async Task<IReadOnlyDictionary<string, AiMetadata>> ReadDesktopPathsAsync(DesktopSnapshot source)
-    {
-        if (_mock is not null || _session.Shell is not IAiDesktopMetadata reader) return new Dictionary<string, AiMetadata>();
-        try
-        {
-            var metadata = await reader.ReadAsync(source, source.Items.Select(item => item.ItemId).ToArray(), CancellationToken.None);
-            return metadata.Ok
-                ? metadata.Data!.ToDictionary(item => item.ItemId, StringComparer.Ordinal)
-                : new Dictionary<string, AiMetadata>();
-        }
-        catch (Exception problem) when (problem is not OutOfMemoryException)
-        {
-            // 读不到桌面路径不影响打开窗口：分区与收纳记录仍然可以参与整理。
-            return new Dictionary<string, AiMetadata>();
-        }
-    }
-
-    private void Home_Click(object sender, RoutedEventArgs e) => Start(Workspace.ShowHomeAsync);
-    private void Classify_Click(object sender, RoutedEventArgs e) => Start(Workspace.ShowClassificationAsync);
-    private void Templates_Click(object sender, RoutedEventArgs e) =>
-        Start(Workspace.ShowTemplatesAsync);
-    private void Cancel_Click(object sender, RoutedEventArgs e) => Start(Workspace.CancelAsync);
-    private void History_Click(object sender, RoutedEventArgs e) => Start(Workspace.ShowHistoryAsync);
-    private void Restore_Click(object sender, RoutedEventArgs e) => Start(Workspace.PreviewRestoreAsync);
-    private void DeleteHistory_Click(object sender, RoutedEventArgs e) =>
-        Start(() => Workspace.DeleteSelectedHistoryAsync(selected =>
-            MessageBox.Show(this, $"删除 {selected.SavedAt} 的{selected.Kind}？删除后不能用此记录恢复布局。",
-                "确认删除快照", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes));
-
-    private void RecoverWrite_Click(object sender, RoutedEventArgs e)
-    {
-        if (!Workspace.CanRecoverWrite) return;
-        var confirmed = MessageBox.Show(this,
-            "请先确认前一次 Explorer 写入调用已经结束。仅重开 SmartDesktop 不足以确认。若无法确认，请选择否。\n\n确认后会只读重扫并解除写入锁。",
-            "确认前次调用已结束", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
-        if (confirmed) Start(() => Workspace.RecoverWriteAsync(true));
-    }
-    private void Result_Click(object sender, RoutedEventArgs e) => Start(Workspace.ShowResultAsync);
-    private void Hide_Click(object sender, RoutedEventArgs e) => Start(Workspace.HideZonesAsync);
-    private void ShowZones_Click(object sender, RoutedEventArgs e) => Start(Workspace.ShowZonesAsync);
-    private void ApplyCategory_Click(object sender, RoutedEventArgs e) => Start(Workspace.ApplyCategoryAsync);
-    private void ClearCategory_Click(object sender, RoutedEventArgs e) => Start(Workspace.ClearCategoryAsync);
-    private void SaveRegion_Click(object sender, RoutedEventArgs e) => Start(Workspace.SaveRegionAsync);
-    private void RemoveRegion_Click(object sender, RoutedEventArgs e) => Start(Workspace.RemoveRegionAsync);
-    private void CategoryUp_Click(object sender, RoutedEventArgs e) => Start(() => Workspace.MoveCategoryAsync(-1));
-    private void CategoryDown_Click(object sender, RoutedEventArgs e) => Start(() => Workspace.MoveCategoryAsync(1));
-    private void NewTemplate_Click(object sender, RoutedEventArgs e) => Start(Workspace.NewTemplateAsync);
-    private void SaveTemplate_Click(object sender, RoutedEventArgs e) => Start(Workspace.SaveTemplateAsync);
-    private void ReloadTemplates_Click(object sender, RoutedEventArgs e) => Start(Workspace.ReloadTemplatesAsync);
-    private void Lock_Click(object sender, RoutedEventArgs e) => Start(() => Workspace.ToggleLockAsync(true));
-    private void Unlock_Click(object sender, RoutedEventArgs e) => Start(() => Workspace.ToggleLockAsync(false));
-
-    private void Template_Changed(object sender, SelectionChangedEventArgs e)
-    {
-        if (!IsLoaded || Workspace.IsBusy || TemplatePicker.SelectedItem is not LayoutTemplate template ||
-            ReferenceEquals(template, Workspace.SelectedTemplate)) return;
-        Start(() => Workspace.SelectTemplateAsync(template));
-    }
-
-    private void Mode_Changed(object sender, SelectionChangedEventArgs e)
-    {
-        if (!IsLoaded || ModePicker.SelectedItem is not ModeOption option) return;
-        if (option.Mode == Workspace.Draft.Mode) return;
-        Start(() => Workspace.SwitchModeAsync(option.Mode));
-    }
-
-    private void Confirm_Click(object sender, RoutedEventArgs e)
-    {
-        if (!Workspace.CanConfirm) return;
-        var approved = _uiSelfTest
-            ? _testApproval
-            : MessageBox.Show(this, Workspace.ConfirmationText, "确认本次操作",
-                MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) == MessageBoxResult.OK;
-        if (approved && ScenarioPicker.SelectedIndex == 2) _mock?.Shell.SimulateExternalChange();
-        Start(() => Workspace.ConfirmAsync(approved));
-    }
-
-    private void Scenario_Changed(object sender, SelectionChangedEventArgs e)
-    {
-        if (!IsLoaded || _mock is not { } mock) return;
-        mock.Store.FailSave = ScenarioPicker.SelectedIndex == 1;
-        mock.Zones.FailShow = ScenarioPicker.SelectedIndex == 5;
-        mock.Shell.NextExecutionStatus = ScenarioPicker.SelectedIndex switch
-        {
-            3 => ExecutionStatus.Partial, 4 => ExecutionStatus.Unknown,
-            7 => ExecutionStatus.Failed, 8 => ExecutionStatus.Blocked, _ => ExecutionStatus.Ok
-        };
-        if (Workspace.CanCancel) Start(Workspace.CancelAsync);
-    }
-
-    private void Preview_Click(object sender, RoutedEventArgs e) => Start(PreviewWithScenarioAsync);
-    private async Task PreviewWithScenarioAsync()
-    {
-        if (ScenarioPicker.SelectedIndex == 6) await PrepareBlockingDraftAsync();
-        await Workspace.PreviewAsync();
-    }
-
-    /// <summary>场景6：把开发区域压到1格，规划器应报告容量不足并阻断方案。</summary>
-    private async Task PrepareBlockingDraftAsync()
-    {
-        Workspace.SelectedCategoryId = "dev";
-        Workspace.RegionCol = "0";
-        Workspace.RegionRow = "0";
-        Workspace.RegionWidth = "1";
-        Workspace.RegionHeight = "1";
-        await Workspace.SaveRegionAsync();
-    }
-
-    /// <summary>Double clicks and keyboard repeats collapse into the same busy guard: no re-entry.</summary>
+    /// <summary>键盘与按钮重复触发都走同一个忙保护，不会重入。</summary>
     private void Start(Func<Task> action)
     {
         if (_closing || Workspace.IsBusy || !_pendingOperation.IsCompleted) return;
@@ -338,46 +660,40 @@ public partial class MainWindow : Window
     private async Task Perform(Func<Task> action)
     {
         await action();
-        UpdateChrome();
-        RefreshResetSummary();
-        await Dispatcher.InvokeAsync(() =>
-        {
-            PageTitle.Focus();
-            PageTitle.BringIntoView();
-        }, DispatcherPriority.ContextIdle);
+        RefreshPanels();
     }
 
-    private void WorkspaceChanged(object? sender, PropertyChangedEventArgs e) => UpdateChrome();
-    private void UpdateChrome()
-    {
-        if (!IsInitialized) return;
-        WriteCountText.Text = _mock is { } mock
-            ? $"Mock 写入批次：{mock.Shell.WriteCalls}  ·  视觉：{_session.Coordinator.VisualState}  ·  状态：{_session.Coordinator.State}"
-            : $"真实适配器  ·  视觉：{_session.Coordinator.VisualState}  ·  状态：{_session.Coordinator.State}  ·  未确认的操作不会写入";
-        RefreshResetSummary();
-        var page = Workspace.Page;
-        foreach (var (button, active) in new[]
-        {
-            (HomeNav, page == WorkspacePage.Scan), (ClassificationNav, page == WorkspacePage.Classification),
-            (TemplateNav, page == WorkspacePage.Template), (PreviewNav, page == WorkspacePage.Preview),
-            (ResultNav, page == WorkspacePage.Result), (HistoryNav, page == WorkspacePage.History),
-            (SettingsNav, page == WorkspacePage.Settings)
-        })
-        {
-            button.Background = active ? (Brush)FindResource("Mint") : Brushes.Transparent;
-            button.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
-            button.Foreground = (Brush)FindResource(active ? "Pine" : "RailText");
-        }
-        SyncScroll();
-    }
+    private void WorkspaceChanged(object? sender, PropertyChangedEventArgs e) => RefreshResetSummary();
 
-    private async Task Capture(string path)
+    internal void Status(string message) => StatusText.Text = message;
+
+    internal async Task Capture(string path)
     {
         await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
         UpdateLayout();
         var surface = (FrameworkElement)Content;
+        // 离屏位图没有子像素合成，ClearType 会在截图里留下彩边和重影；
+        // 只在取图期间改用灰度抗锯齿，屏幕上仍是系统默认渲染。
+        var previous = TextOptions.GetTextRenderingMode(surface);
+        TextOptions.SetTextRenderingMode(surface, TextRenderingMode.Grayscale);
+        var bounds = new Rect(0, 0, surface.ActualWidth, surface.ActualHeight);
+        // Content 本身是透明的，窗口底色不在里面；先铺一层底色，截图才和屏幕一致。
+        var backdrop = new System.Windows.Media.DrawingVisual();
+        using (var context = backdrop.RenderOpen())
+        {
+            context.DrawRectangle(Background ?? Brushes.White, null, bounds);
+        }
+
+        var composed = new System.Windows.Media.DrawingVisual();
+        using (var context = composed.RenderOpen())
+        {
+            context.DrawRectangle(new VisualBrush(backdrop) { Stretch = Stretch.None }, null, bounds);
+            context.DrawRectangle(new VisualBrush(surface) { Stretch = Stretch.None }, null, bounds);
+        }
+
         var bitmap = new RenderTargetBitmap((int)surface.ActualWidth, (int)surface.ActualHeight, 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(surface);
+        bitmap.Render(composed);
+        TextOptions.SetTextRenderingMode(surface, previous);
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);

@@ -16,8 +16,11 @@ using SmartDesktop.Contracts;
 
 namespace SmartDesktop.App;
 
-public partial class AiOrganizingWindow : Window
+public partial class OrganizeView : UserControl
 {
+    /// <summary>同页三步：选图标与需求 → 编辑方案 → 确认应用（原独立预览窗口）。</summary>
+    private enum Step { Choose, Draft, Review, Settings }
+
     private readonly DesktopSnapshot _source;
     private readonly LayoutTemplate _template;
     private readonly IAiDesktopMetadata? _metadata;
@@ -38,12 +41,18 @@ public partial class AiOrganizingWindow : Window
     private bool _closed;
     private bool _stale;
     private bool _clearKey;
+    private Step _step = Step.Choose;
+    private AiDesktopPanelPlan? _pending;
 
     private Dictionary<string, string> _draftPaths = new(StringComparer.Ordinal);
     internal AiDesktopPanelPlan? Accepted { get; private set; }
     internal Func<AiDesktopPanelPlan, bool>? ApplyPlan { get; set; }
+    /// <summary>应用成功后的回调：管理窗口用它退回分区页并刷新。</summary>
+    internal Action<AiDesktopPanelPlan>? Applied { get; set; }
+    /// <summary>模型设置变化后由宿主决定是否重新开始（换设置就作废旧方案）。</summary>
+    internal Func<bool>? CanApply { get; set; }
 
-    internal AiOrganizingWindow(DesktopSnapshot source, LayoutTemplate template, CategoryAssignment[] baseline,
+    internal OrganizeView(DesktopSnapshot source, LayoutTemplate template, CategoryAssignment[] baseline,
         IAiDesktopMetadata? metadata, AiSettingsFile file, bool mock, AiCandidateSet? candidates = null,
         IReadOnlyDictionary<string, string>? pathByItemId = null)
     {
@@ -62,11 +71,11 @@ public partial class AiOrganizingWindow : Window
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var item in source.Items)
         {
-            paths.TryGetValue(item.ItemId, out var path);
-            var key = DesktopPanelStore.LocalPath(path);
-            byPath.TryGetValue(key ?? string.Empty, out var candidate);
-            if (key is not null) seen.Add(key);
-            rows.Add(Row(item, $"i{rows.Count + 1}", candidate, key));
+            paths.TryGetValue(item.ItemId, out var raw);
+            var path = DesktopPanelStore.LocalPath(raw);
+            byPath.TryGetValue(path ?? string.Empty, out var candidate);
+            if (path is not null) seen.Add(path);
+            rows.Add(Row(item, $"i{rows.Count + 1}", candidate, path ?? candidate?.Path));
         }
         foreach (var candidate in _candidates.Items.OrderBy(item => item.Source).ThenBy(item => item.Name, StringComparer.CurrentCulture))
         {
@@ -102,8 +111,42 @@ public partial class AiOrganizingWindow : Window
         }
         _loading = false;
         UpdateConnection();
-        if (!_mock && ReadProfile(requireSaved: true) is null) Tabs.SelectedItem = SettingsTab;
+        // 真实模式下未完成授权就直接把人带到连接设置，免得在需求页反复点不动。
+        if (!_mock && ReadProfile(requireSaved: true) is null) ShowStep(Step.Settings);
     }
+
+    /// <summary>当前位置：宿主用它决定返回键行为。</summary>
+    internal bool CanGoBack => _step is Step.Draft or Step.Review or Step.Settings;
+
+    internal void Back()
+    {
+        if (_operation is not null) return;
+        ShowStep(_step == Step.Settings ? Step.Choose : _step == Step.Review ? Step.Draft : Step.Choose);
+    }
+
+    private void ShowStep(Step step)
+    {
+        _step = step;
+        Step1Panel.Visibility = step == Step.Choose ? Visibility.Visible : Visibility.Collapsed;
+        Step2Panel.Visibility = step == Step.Draft ? Visibility.Visible : Visibility.Collapsed;
+        Step3Panel.Visibility = step == Step.Review ? Visibility.Visible : Visibility.Collapsed;
+        SettingsPanel.Visibility = step == Step.Settings ? Visibility.Visible : Visibility.Collapsed;
+        Step1Button.FontWeight = step == Step.Choose ? FontWeights.SemiBold : FontWeights.Normal;
+        Step2Button.FontWeight = step == Step.Draft ? FontWeights.SemiBold : FontWeights.Normal;
+        Step3Button.FontWeight = step == Step.Review ? FontWeights.SemiBold : FontWeights.Normal;
+        Step2Button.IsEnabled = _groups.Count > 0 || _suggestions.Count > 0;
+        Step3Button.IsEnabled = _pending is not null;
+        if (step == Step.Choose) Intent.Focus();
+        else if (step == Step.Review) ConfirmButton.Focus();
+    }
+
+    internal void ShowSettings() => ShowStep(Step.Settings);
+
+    internal void ShowChoose() => ShowStep(Step.Choose);
+
+    private void Step1_Click(object sender, RoutedEventArgs e) => ShowStep(Step.Choose);
+    private void Step2_Click(object sender, RoutedEventArgs e) { if (Step2Button.IsEnabled) ShowStep(Step.Draft); }
+    private void Step3_Click(object sender, RoutedEventArgs e) { if (Step3Button.IsEnabled) ShowStep(Step.Review); }
 
     /// <summary>按来源筛选候选清单：全部 / 桌面剩余 / 已在分区。</summary>
     private AiCandidateFilter CurrentFilter => SourceFilter?.SelectedIndex switch
@@ -215,12 +258,12 @@ public partial class AiOrganizingWindow : Window
 
     private void ResetDraft()
     {
-        if (_loading || _closed || DraftTab is null) return;
+        if (_loading || _closed || DraftGrid is null) return;
         _draftPaths.Clear();
         _suggestions.Clear();
         _groups.Clear();
         DraftGrid.ItemsSource = null;
-        DraftTab.IsEnabled = false;
+        _pending = null;
         // 输入或设置一变，上一次的批次划分就失效了，重试按钮必须跟着失效。
         _session = null;
         _request = null;
@@ -231,6 +274,8 @@ public partial class AiOrganizingWindow : Window
             ConstraintNotice.Text = string.Empty;
             ConstraintNotice.Visibility = Visibility.Collapsed;
         }
+        // 方案一失效，后两步就没有内容可看了，必须退回第一步。
+        if (_step != Step.Settings) ShowStep(Step.Choose);
         UpdateConnection();
     }
 
@@ -240,10 +285,10 @@ public partial class AiOrganizingWindow : Window
         _stale = true;
         _operation?.Cancel();
         ResetDraft();
-        Status.Text = "桌面已变化。关闭智能整理窗口后重新扫描。";
+        Status.Text = "桌面已变化。请重新扫描后再整理。";
     }
 
-    private void Settings_Click(object sender, RoutedEventArgs e) => Tabs.SelectedItem = SettingsTab;
+    private void Settings_Click(object sender, RoutedEventArgs e) => ShowStep(Step.Settings);
     private void Stop_Click(object sender, RoutedEventArgs e) => _operation?.Cancel();
 
     private void ClearKey_Click(object sender, RoutedEventArgs e)
@@ -342,16 +387,12 @@ public partial class AiOrganizingWindow : Window
         {
             var request = await CreateRequestAsync(ct);
             if (request is null) return;
-            var text = JsonSerializer.Serialize(request, new JsonSerializerOptions { WriteIndented = true });
-            var details = new Window
-            {
-                Owner = this, Title = "本次请求数据 · 本机预览", Width = 760, Height = 500,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                Content = new TextBox { Text = text, IsReadOnly = true, TextWrapping = TextWrapping.Wrap,
-                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(14) }
-            };
-            details.ShowDialog();
+            InspectText.Text = JsonSerializer.Serialize(request, new JsonSerializerOptions { WriteIndented = true });
+            InspectPanel.Visibility = Visibility.Visible;
+            Status.Text = "已列出本次将发送的内容。确认无隐私后再生成方案。";
         }, "正在核对本次发送范围…");
+
+    private void InspectClose_Click(object sender, RoutedEventArgs e) => InspectPanel.Visibility = Visibility.Collapsed;
 
     private async void Analyze_Click(object sender, RoutedEventArgs e) => await AnalyzeAsync(null);
 
@@ -489,8 +530,7 @@ public partial class AiOrganizingWindow : Window
         if (manual && _suggestions.Any(s => s.Eligible))
             _groups.Add(new GroupRow("ai-" + Guid.NewGuid().ToString("N"), "我的分区"));
         DraftGrid.ItemsSource = _suggestions;
-        DraftTab.IsEnabled = _suggestions.Count > 0;
-        Tabs.SelectedItem = DraftTab;
+        ShowStep(Step.Draft);
         var adopted = _suggestions.Count(r => r.Group is not null);
         if (manual)
         {
@@ -593,15 +633,56 @@ public partial class AiOrganizingWindow : Window
             return;
         }
         var plan = new AiDesktopPanelPlan(groups, _source.Items.Length - seen.Count);
-        var approved = new AiPanelPreviewWindow(this, plan).ShowDialog() == true;
-        if (!approved || _stale || _closed) return;
+        ShowPreview(plan);
+    }
+
+    /// <summary>第 3 步：把方案摆在同一页，确认与返回都不再开新窗口。</summary>
+    private void ShowPreview(AiDesktopPanelPlan plan)
+    {
+        _pending = plan;
+        PreviewHeader.Text = $"{plan.Groups.Length} 个分区 · {plan.Count} 个图标";
+        var counts = plan.Groups.SelectMany(group => group.Items)
+            .GroupBy(item => item.Action).ToDictionary(group => group.Key, group => group.Count());
+        int Count(AiCandidateAction action) => counts.GetValueOrDefault(action);
+        var archive = Count(AiCandidateAction.Archive);
+        PreviewCounts.Text =
+            $"桌面搬入收纳 {archive} 项 · 已收纳项目重新分组 {Count(AiCandidateAction.Regroup)} 项 · " +
+            $"仅移动分区引用 {Count(AiCandidateAction.Reference)} 项 · 保持原状 {plan.Omitted} 项。";
+        PreviewWarning.Text = "搬到本机收纳目录的项目可从「分区」页的恢复入口移回桌面。同步桌面的变更可能同步到其他设备。";
+        PreviewWarning.Visibility = archive > 0 ? Visibility.Visible : Visibility.Collapsed;
+        PreviewGroups.Children.Clear();
+        foreach (var group in plan.Groups)
+        {
+            var items = new StackPanel();
+            foreach (var item in group.Items)
+                items.Children.Add(new TextBlock
+                {
+                    Text = $"{item.Name} · {item.Verb}", ToolTip = item.Path,
+                    Style = (Style)FindResource("Body"), Margin = new Thickness(12, 2, 0, 2)
+                });
+            PreviewGroups.Children.Add(new Expander
+            {
+                Header = $"{group.Name} · {group.Count} 项", Content = items,
+                IsExpanded = plan.Groups.Length <= 4, Margin = new Thickness(0, 0, 0, 8)
+            });
+        }
+        ShowStep(Step.Review);
+    }
+
+    private void PreviewBack_Click(object sender, RoutedEventArgs e) => ShowStep(Step.Draft);
+
+    private async void ConfirmPreview_Click(object sender, RoutedEventArgs e)
+    {
+        if (_pending is not { } plan || _stale || _closed) return;
+        if (!_mock && (ReadProfile(requireSaved: true) is null || _file.BlockRequests)) return;
+        if (CanApply?.Invoke() == false) return;
         await RunAsync(async ct =>
         {
             if (!_mock)
             {
                 // 只用桌面扫描来的图标做路径复核；分区与收纳来源的路径来自本机存储，由应用阶段再校验。
                 var onDesktop = _source.Items.Select(item => item.ItemId).ToHashSet(StringComparer.Ordinal);
-                var entries = groups.SelectMany(group => group.Items)
+                var entries = plan.Groups.SelectMany(group => group.Items)
                     .Where(item => onDesktop.Contains(item.Id)).ToArray();
                 if (_metadata is not null && entries.Length != 0)
                 {
@@ -624,7 +705,9 @@ public partial class AiOrganizingWindow : Window
                 return;
             }
             Accepted = plan;
-            DialogResult = true;
+            _pending = null;
+            Status.Text = $"已应用 {plan.Groups.Length} 个分区，共 {plan.Count} 个图标。";
+            Applied?.Invoke(plan);
         }, "正在复核引用并应用桌面分区…");
     }
 
@@ -649,12 +732,15 @@ public partial class AiOrganizingWindow : Window
         }
     }
 
-    protected override void OnClosed(EventArgs e)
+    private void OnUnloaded(object sender, RoutedEventArgs e) => Dispose();
+
+    /// <summary>页面被替换或窗口关闭时释放网络连接并取消在途请求。</summary>
+    internal void Dispose()
     {
+        if (_closed) return;
         _closed = true;
         _operation?.Cancel();
         _http.Dispose();
-        base.OnClosed(e);
     }
 
     internal async Task ExerciseDemoAsync()
@@ -665,7 +751,7 @@ public partial class AiOrganizingWindow : Window
             throw new InvalidOperationException("参与复选框没有更新发送范围。");
         AnalyzeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         while (_operation is not null) await Task.Yield();
-        if (!DraftTab.IsEnabled || _suggestions.Count == 0)
+        if (Step2Panel.Visibility != Visibility.Visible || _suggestions.Count == 0)
             throw new InvalidOperationException("智能整理演示未进入方案编辑。");
         if (_suggestions.Any(row => ReferenceEquals(row.Icon, _icons[0])))
             throw new InvalidOperationException("被排除的图标仍进入建议。");
@@ -678,22 +764,19 @@ public partial class AiOrganizingWindow : Window
         ((IValueProvider)groupPeer.GetPattern(PatternInterface.Value)!).SetValue("已改名的工具组");
         if (toolsGroup.Label != "已改名的工具组")
             throw new InvalidOperationException("分组名称编辑没有更新当前方案。");
-        async Task Review(bool accept)
-        {
-            var driver = Dispatcher.InvokeAsync(() =>
-            {
-                var review = System.Windows.Application.Current.Windows.OfType<AiPanelPreviewWindow>().Single();
-                if (accept) review.ConfirmButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                else review.Close();
-            }, DispatcherPriority.ApplicationIdle).Task;
-            PreviewButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            await driver;
-            while (_operation is not null) await Task.Yield();
-        }
-        await Review(false);
-        if (Accepted is not null || toolsGroup.Label != "已改名的工具组")
+        // 返回编辑：同一页退回第 2 步，草稿与改名都要保留。
+        PreviewButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        if (Step3Panel.Visibility != Visibility.Visible || _pending is null)
+            throw new InvalidOperationException("预览应停留在同一页的第 3 步。");
+        PreviewBackButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        if (Accepted is not null || Step2Panel.Visibility != Visibility.Visible || toolsGroup.Label != "已改名的工具组")
             throw new InvalidOperationException("返回编辑应保留本次分区草稿并取消确认。");
-        await Review(true);
+        PreviewButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        ConfirmButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        while (_operation is not null) await Task.Yield();
         if (Accepted is null)
             throw new InvalidOperationException("智能整理演示未生成预览：" + Status.Text);
     }

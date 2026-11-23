@@ -24,10 +24,14 @@ public partial class MainWindow
         PresentationTraceSources.DataBindingSource.Listeners.Add(bindingErrors);
         PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Error;
         var checks = new List<string>();
+        var progress = Path.Combine(folder, "progress.log");
+        File.WriteAllText(progress, string.Empty);
         void Check(bool condition, string name)
         {
             if (!condition) throw new InvalidOperationException(name);
             checks.Add(name);
+            // 逐条落盘，卡住时能看出停在哪一句。
+            File.AppendAllText(progress, $"{checks.Count:D3} {name}{Environment.NewLine}");
         }
         async Task Click(Button button)
         {
@@ -36,19 +40,6 @@ public partial class MainWindow
             button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await _pendingOperation;
             await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
-        }
-        async Task Preview(int scenario = 0, LayoutMode mode = LayoutMode.Native)
-        {
-            ScenarioPicker.SelectedIndex = scenario;
-            await _pendingOperation;
-            _mock!.Shell.SetCurrentForTest(DemoFixture.Snapshot());
-            await Click(HomeNav);
-            await Click(ScanButton);
-            await Click(ClassifyButton);
-            await Click(TemplateNav);
-            TemplatePicker.SelectedItem = Workspace.Templates.First(t => t.Mode == mode);
-            await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
-            await Click(GenerateButton);
         }
         try
         {
@@ -81,8 +72,10 @@ public partial class MainWindow
                     File.ReadAllText(destinations[1]) == "synthetic shortcut bytes" &&
                     File.ReadAllText(Path.Combine(destinations[2], "child.txt")) == "nested payload",
                     "original file, shortcut and directory are moved without changing their contents");
+                // 被智能整理接管的项目会从旧分区移走引用（「仅移动分区引用」），
+                // 保留旧引用会让同一项目在两张卡片里重复出现。
                 Check(state.Panels.Single(panel => panel.AiManaged).Paths.SequenceEqual(destinations) &&
-                    state.Panels.Single(panel => panel.Id == manual.Id).Paths.SequenceEqual([destinations[0]]) &&
+                    state.Panels.Single(panel => panel.Id == manual.Id).Paths.Length == 0 &&
                     state.Pending is null,
                     "existing and new components open the new paths after an atomic commit");
                 File.WriteAllText(document, "new unrelated document");
@@ -237,232 +230,191 @@ public partial class MainWindow
                 Check(store.Load()[1].Id == firstPanel.Id && board.Cards[1].PanelId == firstPanel.Id,
                     "card order is saved and updated immediately");
             }
-            Check(!ConfirmButton.IsEnabled && !ClassifyButton.IsEnabled, "initial controls disabled without scan");
-            Check(Equals(ScanButton.Content, "扫描演示桌面(_S)"), "Mock scan action identifies the demo desktop");
-            await Capture($"{folder}/01-home.png");
-            await Click(ScanButton);
-            Check(Workspace.Items.Length == 8, "scan renders eight synthetic icons");
-            Check(ScanButton.Focus() && ScanButton.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next)) &&
-                Keyboard.FocusedElement == ClassifyButton, "synthesized WPF focus traversal reaches next primary action");
-            await Click(ClassifyButton);
-            Check(Workspace.Items.All(i => i.Category != "待分类"), "classification and reasons bound");
 
-            // ---------- A-07: settings/rules surface is reachable and honest ----------
+            // ---------- 单窗口：分区页与同页命名 ----------
+            Check(Page == "分区" && PanelsPage.Visibility == Visibility.Visible &&
+                OrganizePage.Visibility == Visibility.Collapsed && SettingsPage.Visibility == Visibility.Collapsed,
+                "the management window opens on the partition page with the other pages hidden");
+            Check(PanelsEmpty.Visibility == Visibility.Visible && PanelsSummary.Text.Contains("当前没有分区"),
+                "an empty partition page explains the current state");
+            Check(ResetSummaryText.Text.Contains("没有分区") && !RestoreAllButton.IsEnabled,
+                "reset summary and archive restore stay disabled while nothing exists");
+            Check(Equals(NewPanelButton.Content, "新建分区") && NewPanelButton.IsEnabled,
+                "the primary create action is a partition command");
+            await Capture($"{folder}/01-panels-empty.png");
+
+            await Click(NewPanelButton);
+            Check(NamePanel.Visibility == Visibility.Visible && NameBox.IsKeyboardFocusWithin &&
+                NameLabel.Text.Contains("新建分区"), "create opens an in-page name bar with focus in the field");
+            NameBox.Text = "   ";
+            Check(ConfirmName() is null && NamePanel.Visibility == Visibility.Collapsed &&
+                _desktopPanels.Panels.Length == 0, "a blank name cancels without creating a partition");
+            await Click(NewPanelButton);
+            NameBox.Text = "课程";
+            Check(ConfirmName() is null, "a valid name commits from the same page");
+            var 课程 = _desktopPanels.Panels.Single();
+            Check(课程.Name == "课程" && PanelList.Items.Count == 1 && PanelsEmpty.Visibility == Visibility.Collapsed &&
+                _desktopPanels.Board!.Cards.Single().PanelName == "课程",
+                "the new partition appears in the list and as a desktop card");
+            await Click(NewPanelButton);
+            NameBox.Text = "工具";
+            Check(ConfirmName() is null, "a second partition can be created without leaving the page");
+            await Click(NewPanelButton);
+            NameBox.Text = "资料";
+            Check(ConfirmName() is null, "a third partition is accepted");
+            Check(_desktopPanels.Panels.Select(p => p.Name).SequenceEqual(["课程", "工具", "资料"]),
+                "list order follows the save order");
+            Check(PanelsSummary.Text.Contains("共 3 个分区") && PanelList.Items.Count == 3,
+                "the page summarises how many partitions exist and how they are ordered");
+            Check(ResetSummaryText.Text.Contains("将移除 3 个分区"),
+                "reset summary counts the partitions that a one-click reset would remove");
+            await Capture($"{folder}/02-panels-created.png");
+
+            // 改名、顺序与删除都在同一页完成。
+            BeginRename(课程.Id);
+            Check(NamePanel.Visibility == Visibility.Visible && NameBox.Text == "课程" && NameLabel.Text.Contains("重命名"),
+                "rename reuses the in-page bar with the current name prefilled");
+            NameBox.Text = "课程资料";
+            Check(ConfirmName() is null && _desktopPanels.Panels[0].Name == "课程资料" &&
+                _desktopPanels.Board!.Cards[0].PanelName == "课程资料",
+                "renaming updates the same partition and its card");
+            Check(_desktopPanels.Move(课程.Id, 1) is null &&
+                _desktopPanels.Panels.Select(p => p.Name).SequenceEqual(["工具", "课程资料", "资料"]),
+                "moving a partition persists the new order");
+            RefreshPanels();
+            Check(_desktopPanels.Board!.Cards[1].PanelName == "课程资料",
+                "the desktop card order follows the saved order after a move");
+            Check(_desktopPanels.Move(课程.Id, -1) is null &&
+                _desktopPanels.Panels.Select(p => p.Name).SequenceEqual(["课程资料", "工具", "资料"]),
+                "moving back restores the earlier order");
+            Check(_desktopPanels.Create("   ") is not null || _desktopPanels.Panels.Length == 3,
+                "the store rejects a blank partition name before it reaches the list");
+            Check(_desktopPanels.Rename(Guid.NewGuid(), "序号外") is not null,
+                "renaming a partition that no longer exists reports instead of silently passing");
+            DeletePanel(_desktopPanels.Panels.Single(p => p.Name == "资料").Id);
+            Check(_desktopPanels.Panels.Select(p => p.Name).SequenceEqual(["课程资料", "工具"]) &&
+                PanelList.Items.Count == 2, "deleting a partition removes only its card and references");
+            await Capture($"{folder}/03-panels-managed.png");
+
+            // ---------- 页面切换、设置与教程 ----------
+            await Click(OrganizeNav);
+            Check(Page == "智能整理" && OrganizePage.Visibility == Visibility.Visible &&
+                OrganizeIntro.Visibility == Visibility.Visible && OrganizeStateText.Text.Contains("开始整理"),
+                "the organizing page explains the entry action before anything is scanned");
+            Check(StartOrganizeButton.IsEnabled, "the organizing entry is enabled without a prior scan");
+            await Capture($"{folder}/04-organize-intro.png");
             await Click(SettingsNav);
-            Check(Workspace.Page == WorkspacePage.Settings && SaveSettingsButton.IsEnabled, "settings page opens with an enabled save action");
-            Check(Workspace.SettingsFeedback.Length > 0 || Workspace.SettingsSummary.Length > 0, "settings page shows persistence and feedback text");
-            ShowZonesPreference.IsChecked = true;
-            await Click(SaveSettingsButton);
-            Check(string.IsNullOrEmpty(Workspace.ErrorCode) && Workspace.SettingsFeedback.Contains("保存"), "settings save reports success without an error page");
-            Check(Workspace.ShowZonesWhenValid, "saved preference is reflected back in the page");
-            RuleCategoryPicker.SelectedValue = "dev";
-            RulePatternBox.Text = "";
-            RulePriorityBox.Text = "10";
-            await Click(AddRuleButton);
-            Check(Workspace.RuleRows.Length == 0 && Workspace.SettingsFeedback.Contains("规则未保存"),
-                "invalid rule is rejected inline and nothing is persisted");
-            RulePatternBox.Text = "Codex";
-            await Click(AddRuleButton);
-            Check(Workspace.RuleRows.Length == 1, "valid rule appears in the rule list");
-            RuleGrid.SelectedItem = Workspace.RuleRows[0];
-            await Click(RemoveRuleButton);
-            Check(Workspace.RuleRows.Length == 0, "rule removal clears the persisted rule");
-            await Capture($"{folder}/10-settings.png");
+            Check(Page == "设置" && SettingsPage.Visibility == Visibility.Visible &&
+                StorageText.Text.Contains("演示模式") && AiStateText.Text.Contains("演示模式"),
+                "the settings page reports where data lives and why no model is needed in demo mode");
+            await Capture($"{folder}/05-settings.png");
+            await Click(PanelsNav);
+            Check(Page == "分区" && PanelsPage.Visibility == Visibility.Visible,
+                "the navigation returns to the partition page");
 
-            await Capture($"{folder}/02-classification.png");
-            await Click(TemplateNav);
-            Check(TemplatePicker.Items.Count == 2, "Native and Zones fixture variants available");
-            await Capture($"{folder}/03-template.png");
-            await Click(GenerateButton);
-            Check(Workspace.CanConfirm && Workspace.PlanSummary.Contains("拟移动 7 项"), "valid preview counts seven changed icons");
-            var planBeforeGuide = _session.Coordinator.Plan!.PlanId;
-            Check(GuideButton.IsEnabled, "help is available on the preview page");
-            var readGuide = Dispatcher.InvokeAsync(() =>
-            {
-                var guide = System.Windows.Application.Current.Windows.OfType<GettingStartedWindow>().Single();
-                try
-                {
-                    void Advance() => guide.NextButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    Check(guide.Owner == this && Equals(guide.DismissButton.Content, "关闭") &&
-                        guide.StepTitle.Text == "扫描桌面" && !guide.BackButton.IsEnabled, "help opens the owned guide at the first step");
-                    Advance();
-                    Check(guide.StepHint.Text.Contains("数据授权") && guide.BackButton.IsEnabled, "guide explains model consent and enables going back");
-                    guide.BackButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    Check(guide.StepTitle.Text == "扫描桌面" && !guide.BackButton.IsEnabled, "going back returns to the first step");
-                    Advance();
-                    Advance();
-                    Check(guide.StepBody.Text.Contains("确认整理"), "guide describes explicit confirmation");
-                    Advance();
-                    Check(guide.StepBody.Text.Contains("预览所选恢复") && Equals(guide.NextButton.Content, "完成"),
-                        "final step shows how to preview a restore and finish");
-                    Advance();
-                }
-                finally { if (guide.IsVisible) guide.Close(); }
-            }, DispatcherPriority.ApplicationIdle).Task;
             GuideButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            await readGuide;
-            Check(Workspace.Page == WorkspacePage.Preview && Workspace.CanConfirm &&
-                _session.Coordinator.Plan?.PlanId == planBeforeGuide && _mock!.Shell.WriteCalls == 0,
-                "replaying the guide preserves the confirmable preview and writes zero");
-            Check(ConfirmButton.FocusVisualStyle is not null && ScanButton.Focusable && KeyboardNavigation.GetIsTabStop(ScanButton), "primary controls have keyboard focus affordances");
-            await Capture($"{folder}/04-preview.png");
-            Width = 1040; Height = 760;
-            await Capture($"{folder}/04-preview-minimum.png");
-            var confirmPosition = ConfirmButton.TransformToAncestor((System.Windows.Media.Visual)Content).Transform(new System.Windows.Point());
-            Check(confirmPosition.Y >= 0 && confirmPosition.Y + ConfirmButton.ActualHeight <= ((FrameworkElement)Content).ActualHeight,
-                "confirmation action stays inside the minimum window without scrolling");
-            Width = 1220; Height = 900;
-            await Click(CancelButton);
-            Check(_mock!.Shell.WriteCalls == 0 && !ConfirmButton.IsEnabled, "cancel clears executable preview and writes zero");
-            await Click(GenerateButton);
-            _testApproval = false;
-            await Click(ConfirmButton);
-            Check(_mock!.Shell.WriteCalls == 0 && _mock!.Store.SaveCalls == 0, "dialog refusal saves and writes zero");
-            _testApproval = true;
-            await Click(GenerateButton);
-            await Click(ConfirmButton);
-            Check(Workspace.Page == WorkspacePage.Result && ExecutionGrid.Items.Count == 8, "normal execution renders all item reports");
-            await Capture($"{folder}/05-result.png");
-            await Click(HistoryNav);
-            Check(HistoryGrid.Items.Count == 1 && !RestoreButton.IsEnabled, "history requires explicit record selection");
-            HistoryGrid.SelectedIndex = 0;
             await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
-            await Capture($"{folder}/06-history.png");
-            await Click(RestoreButton);
-            Check(Workspace.State == AppState.Restoring && Workspace.ConfirmLabel.Contains("恢复"), "restore preview distinguished from arrange");
-            await Click(ConfirmButton);
-            Check(_mock!.Store.SaveCalls == 2 && _mock!.Shell.WriteCalls == 2, "restore backs up current layout before second write");
-            foreach (var scenario in new[] { 1, 2, 6 })
-            {
-                var writes = _mock!.Shell.WriteCalls;
-                await Preview(scenario);
-                if (scenario != 6) await Click(ConfirmButton);
-                Check(Workspace.Page == WorkspacePage.Error && _mock!.Shell.WriteCalls == writes && !ConfirmButton.IsEnabled,
-                    $"scenario:{scenario}:blocked-save-stale writes zero and shows error");
-            }
-            await Capture($"{folder}/07-error.png");
+            Check(GuideOpen && GuideTitle.Text == "桌面分区" && !GuideBackButton.IsEnabled &&
+                GuideBody.Text.Contains("滚轮"), "the guide opens in the same window at the first step");
+            GuideNext();
+            Check(GuideTitle.Text == "新建与整理" && GuideBackButton.IsEnabled && GuideHint.Text.Contains("模型连接"),
+                "the guide explains creating partitions and the model consent boundary");
+            GuideBack();
+            Check(GuideTitle.Text == "桌面分区" && !GuideBackButton.IsEnabled, "the guide can step backwards");
+            GuideNext();
+            GuideNext();
+            Check(GuideTitle.Text == "预览与确认" && GuideBody.Text.Contains("编辑方案"),
+                "the guide describes the three-step organizing flow");
+            GuideNext();
+            Check(GuideTitle.Text == "恢复与退出" && Equals(GuideNextButton.Content, "开始使用"),
+                "the final guide step covers the one-click reset");
+            await Capture($"{folder}/06-guide.png");
+            GuideNext();
+            Check(!GuideOpen, "finishing the guide closes the overlay without leaving the page");
 
-            // A-04/A-05/A-06: manual category, template editing, mode switch and visual zones through the same view model.
-            ScenarioPicker.SelectedIndex = 0;
-            await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
-            await _pendingOperation;
-            await Click(HomeNav);
-            await Click(ScanButton);
-            await Click(ClassifyButton);
-            var manualWrites = _mock!.Shell.WriteCalls;
-            Workspace.SelectedItem = Workspace.Items.First(i => i.ItemId == "I01");
-            CategoryPicker.SelectedValue = "design";
-            await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
-            await Click(ApplyCategoryButton);
-            var manualRow = Workspace.Items.First(i => i.ItemId == "I01");
-            Check(manualRow.Category == "设计" && manualRow.CategorySource == "Manual", "manual category keeps Manual source and reason");
-            Check(Workspace.ManualSummary.Contains("已保存人工分类 1 项") && Workspace.RejectedText.Contains("未拒绝"),
-                "manual overrides and rejection review are visible");
-            Check(_mock!.Shell.WriteCalls == manualWrites && !Workspace.CanConfirm, "manual edit invalidates preview and writes nothing");
-            await Click(TemplateNav);
-            var templateCount = TemplatePicker.Items.Count;
-            await Click(NewTemplateButton);
-            TemplateNameBox.Text = "自检：编辑后的分区模板";
-            Workspace.SelectedCategoryId = "dev";
-            Workspace.RegionCol = "0";
-            Workspace.RegionRow = "0";
-            Workspace.RegionWidth = "3";
-            Workspace.RegionHeight = "2";
-            await Click(SaveRegionButton);
-            Check(Workspace.RegionRows.Any(r => r.Category == "dev" && r.Rectangle.Contains("3×2")),
-                "grid rectangle edit is readable and reflected in the region list");
-            await Click(SaveTemplateButton);
-            await Click(ReloadTemplatesButton);
-            Check(TemplatePicker.Items.Count > templateCount && Workspace.TemplateValid,
-                "custom template saves, reloads and validates without editing JSON");
-            await Click(GenerateButton);
-            Check(Workspace.CanConfirm, "custom template produces a preview from the real planner");
-            ModePicker.SelectedItem = Workspace.ModeOptions.First(m => m.Mode == LayoutMode.Zones);
-            await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
-            await _pendingOperation;
-            Check(Workspace.Draft.Mode == LayoutMode.Zones && !Workspace.CanConfirm,
-                "switching mode requires a fresh preview and confirmation");
-            foreach (var (scenario, label) in new[] { (3, "partial"), (7, "failed"), (8, "blocked") })
-            {
-                await Preview(scenario);
-                await Click(ConfirmButton);
-                Check(Workspace.ExecutionSummary.StartsWith(label, StringComparison.Ordinal), $"execution status preserved:{label}");
-            }
-            await Preview(0, LayoutMode.Zones);
-            await Click(ConfirmButton);
-            Check(Workspace.ExecutionSummary.StartsWith("ok", StringComparison.Ordinal) &&
-                _session.Coordinator.VisualState == SmartDesktop.Contracts.VisualState.Z,
-                "zones overlay appears only after a verified successful execution");
-            var zonesWrites = _mock!.Shell.WriteCalls;
-            await Click(HideButton);
-            Check(_session.Coordinator.VisualState == SmartDesktop.Contracts.VisualState.N && _mock!.Shell.WriteCalls == zonesWrites,
-                "visual hide keeps executed coordinates and writes zero");
-            await Click(ShowZonesButton);
-            Check(_session.Coordinator.VisualState == SmartDesktop.Contracts.VisualState.Z && _mock!.Shell.WriteCalls == zonesWrites,
-                "re-show re-verifies a fresh scan then draws without writing coordinates");
-            await Preview(5, LayoutMode.Zones);
-            await Click(ConfirmButton);
-            Check(Workspace.ExecutionSummary.StartsWith("ok", StringComparison.Ordinal) && Workspace.VisualSummary.StartsWith("F", StringComparison.Ordinal), "visual failure does not rewrite icon success");
-            await Capture($"{folder}/08-visual-failure.png");
-
-            // ---------- A-08: honest results, minimum size and non-monochrome error ----------
-            Check(Workspace.MovedSummary.Contains("实际移动") || Workspace.ExecutionSummary.Contains("实际移动") || Workspace.Page == WorkspacePage.Result,
-                "result page keeps a moved/kept summary");
+            // 最小尺寸下主操作仍在窗口内。
             Width = MinWidth;
             Height = MinHeight;
             await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
-            await Click(HistoryNav);
-            await Preview();
-            Check(ConfirmButton.IsEnabled && CancelButton.IsEnabled, "controls stay usable at the minimum window size");
-            var confirmBounds = ConfirmButton.TransformToAncestor(this).TransformBounds(new Rect(ConfirmButton.RenderSize));
-            Check(confirmBounds.Bottom <= ActualHeight && confirmBounds.Right <= ActualWidth,
-                "confirmation control is not clipped at the minimum window size");
+            await Click(NewPanelButton);
+            var nameBounds = NameConfirmButton.TransformToAncestor(this).TransformBounds(new Rect(NameConfirmButton.RenderSize));
+            Check(nameBounds.Bottom <= ActualHeight && nameBounds.Right <= ActualWidth,
+                "the naming bar stays inside the minimum window size");
             Check(VisualTreeHelper.GetDpi(this).DpiScaleX >= 1.0, "layout is measured against the current DPI scale");
-            await Capture($"{folder}/11-min-size.png");
-            await Click(ConfirmButton);
-            await Click(ScanButton);
-            ScenarioPicker.SelectedIndex = 2;
-            await _pendingOperation;
-            await Preview(2);
-            await Click(ConfirmButton);
-            Check(Workspace.Page == WorkspacePage.Error && Workspace.Recovery.Length > 0, "stale refusal lands on the error page with a next step");
-            Check((ErrorBanner.Background as SolidColorBrush)?.Color == Color.FromRgb(0xFD, 0xEC, 0xEA),
-                "error banner is not a monochrome text-only surface");
-            await Capture($"{folder}/12-error-recovery.png");
-            ScenarioPicker.SelectedIndex = 0;
+            await Capture($"{folder}/07-min-size.png");
+            NameBox.Text = "窄屏";
+            Check(ConfirmName() is null && _desktopPanels.Panels.Length == 3, "naming still works at the minimum size");
+            Width = 1000;
+            Height = 680;
+            await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+            await Capture($"{folder}/08-normal-size.png");
 
-            await Preview(4);
-            await Click(ConfirmButton);
-            Check(!ScanButton.IsEnabled && !GenerateButton.IsEnabled && !ConfirmButton.IsEnabled && HistoryNav.IsEnabled && HideButton.IsEnabled,
-                "unknown locks new operations while history and hide remain available");
-            var finalWrites = _mock!.Shell.WriteCalls;
-            await Click(HideButton);
-            Check(_mock!.Shell.WriteCalls == finalWrites, "pure visual hide never writes coordinates");
-            await Capture($"{folder}/09-unknown.png");
+            // ---------- 一键取消全部分区 ----------
+            var resetPanels = _desktopPanels.Panels.Length;
+            Check(_desktopPanels.ResetSummary().Panels == resetPanels,
+                "reset summary is computed from the live partition set");
+            Check(ResetAll(), "one confirmation cancels every partition");
+            Check(_desktopPanels.Panels.Length == 0 && _desktopPanels.Board is null &&
+                PanelList.Items.Count == 0 && PanelsEmpty.Visibility == Visibility.Visible,
+                "cancel-all removes the cards and leaves the page empty");
+            Check(ResetSummaryText.Text.Contains("没有分区"), "reset summary returns to the empty wording");
+            await Capture($"{folder}/09-after-reset.png");
 
-            // ---------- A-09: the P0 chain runs end to end through the same surfaces ----------
-            Directory.CreateDirectory("artifacts/phase-03-a-ui");
-            await using (var chain = new DemoSession())
+            // ---------- 智能整理：同一窗口内三步走完 ----------
+            var aiSession = new DemoSession();
+            await using (aiSession)
             {
-                var code = await NativeChain.RunAsync(chain, "artifacts/phase-03-a-ui/chain-mock.json", TextWriter.Null);
-                Check(code == 0, "mock P0 chain scan→classify→preview→confirm→restore→refusals passes");
-            }
-            Check(!StartupOptions.Parse([]).Mock, "launch without arguments selects production");
-            Check(StartupOptions.Parse(["--mock"]).Mock && StartupOptions.Parse(["--ui-self-test"]).Mock,
-                "development entry points explicitly select synthetic adapters");
-            var leaseName = $"Local\\SmartDesktop.SelfTest.{Guid.NewGuid():N}";
-            using (var first = NativeInstanceLease.TryAcquire(leaseName))
-            {
-                Check(first is not null, "first instance owns the Windows mutex");
-                Check(await Task.Run(() =>
+                var aiHost = new MainWindow(aiSession)
                 {
-                    using var contender = NativeInstanceLease.TryAcquire(leaseName);
-                    return contender is null;
-                }), "concurrent instance cannot acquire the same mutex");
+                    WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000, ShowInTaskbar = false
+                };
+                aiHost.Show();
+                try
+                {
+                    await aiSession.Workspace.ScanAsync();
+                    var source = aiSession.Workspace.Snapshot!;
+                    await aiHost.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                    // 入口按钮由该窗口自己的忙保护驱动，不能借用外层窗口的局部 Click。
+                    aiHost.StartOrganizeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await aiHost._pendingOperation;
+                    await aiHost.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                    var editor = aiHost._organize ?? throw new InvalidOperationException("整理页没有在同一窗口内打开。");
+                    Check(aiHost.Page == "智能整理" && aiHost.OrganizeHost.Visibility == Visibility.Visible &&
+                        ReferenceEquals(aiHost.OrganizeHost.Content, editor),
+                        "organizing opens inside the management window instead of a second window");
+                    Check(editor.Step1Panel.Visibility == Visibility.Visible &&
+                        editor.IconsGrid.Items.Count > 0 && editor.SourceSummary.Text.Contains("个候选"),
+                        "the candidate list is populated from the scanned desktop in the first step");
+                    editor.ShowSettings();
+                    await aiHost.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                    Check(editor.SettingsPanel.Visibility == Visibility.Visible &&
+                        Equals(editor.ConsentNotice.Foreground, editor.FindResource("Ink")),
+                        "model settings stay readable inside the same page");
+                    editor.ShowChoose();
+                    await aiHost.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                    Check(editor.Step1Panel.Visibility == Visibility.Visible,
+                        "returning to the first step keeps the candidate list");
+                    await editor.ExerciseDemoAsync();
+                    var cards = aiHost._desktopPanels.Board?.Cards;
+                    Check(cards?.Any(card => card.PanelName == "已改名的工具组") == true &&
+                        aiSession.Shell.WriteCalls == 0 && aiSession.Coordinator.Plan is null,
+                        "confirmed groups create desktop cards with the edited name and make no shell writes");
+                    Check(aiSession.Workspace.Snapshot?.Fingerprint == source.Fingerprint,
+                        "creating components leaves the real desktop positions untouched");
+                    Check(aiHost._organize is null && aiHost.Page == "分区" &&
+                        aiHost._desktopPanels.Panels.Length > 0,
+                        "applying a plan returns to the partition page with the new cards");
+                }
+                finally
+                {
+                    var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    aiHost.Closed += (_, _) => closed.TrySetResult();
+                    aiHost.Close();
+                    await closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                }
             }
-            using (var reopened = NativeInstanceLease.TryAcquire(leaseName))
-                Check(reopened is not null, "normal exit allows a new instance to acquire the mutex");
 
+            // ---------- 关闭等待与实例租约 ----------
             var releaseWrite = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var windowClosed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var closingSession = new DemoSession();
@@ -482,84 +434,50 @@ public partial class MainWindow
             finally { releaseWrite.TrySetResult(); }
             await windowClosed.Task.WaitAsync(TimeSpan.FromSeconds(10));
             Check(closingWindow._released && closingSession.Shell.WriteCalls == 0, "close releases session without scheduling writes");
-            var aiSession = new DemoSession();
-            await using (aiSession)
+
+            Check(!StartupOptions.Parse([]).Mock, "launch without arguments selects production");
+            Check(StartupOptions.Parse(["--mock"]).Mock && StartupOptions.Parse(["--ui-self-test"]).Mock,
+                "development entry points explicitly select synthetic adapters");
+            var leaseName = $"Local\\SmartDesktop.SelfTest.{Guid.NewGuid():N}";
+            using (var lease = NativeInstanceLease.TryAcquire(leaseName))
             {
-                var settingsRoot = Path.Combine(folder, $"ai-settings-{Guid.NewGuid():N}");
-                var settingsStore = new AiSettingsFile(settingsRoot);
-                const string syntheticKey = "synthetic-dpapi-test-key";
-                var profile = new ModelProfile(new Uri("https://example.invalid/v1/"),
-                    ModelProtocol.OpenAi, "synthetic", ModelOutput.JsonObject);
-                var consent = new ModelConsent(profile.BaseUri.AbsoluteUri, profile.Protocol,
-                    ModelOrganizer.NoticeVersion, DateTimeOffset.UtcNow);
-                var stored = new SavedAiSettings(1, profile.BaseUri.AbsoluteUri, profile.Protocol,
-                    profile.Model, profile.Output, AiSettingsFile.Protect(syntheticKey), consent);
-                settingsStore.Save(stored);
-                var loaded = new AiSettingsFile(settingsRoot).Load()!;
-                Check(ModelOrganizer.IsAuthorized(profile, loaded.Consent) &&
-                    AiSettingsFile.Unprotect(loaded.ProtectedKey!) == syntheticKey &&
-                    !File.ReadAllText(Path.Combine(settingsRoot, "ai-settings.json")).Contains(syntheticKey),
-                    "Windows user can reopen encrypted model credentials and consent without plaintext on disk");
-                settingsStore.Save(loaded with { Consent = null, ProtectedKey = null });
-                Check(!ModelOrganizer.IsAuthorized(profile, new AiSettingsFile(settingsRoot).Load()!.Consent),
-                    "revoked consent remains revoked when settings reopen");
-                var aiHost = new MainWindow(aiSession)
+                Check(lease is not null, "first instance owns the Windows mutex");
+                Check(await Task.Run(() =>
                 {
-                    WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000, ShowInTaskbar = false
-                };
-                aiHost.Show();
-                async Task UseAiEditor(Button entry, Func<AiOrganizingWindow, Task> drive)
-                {
-                    var driver = Dispatcher.InvokeAsync(async () =>
-                    {
-                        var deadline = DateTime.UtcNow.AddSeconds(5);
-                        while (aiHost._aiWindow is null && DateTime.UtcNow < deadline) await Task.Delay(10);
-                        var editor = aiHost._aiWindow ?? throw new InvalidOperationException("智能整理窗口未打开。");
-                        try { await drive(editor); }
-                        catch { editor.Close(); throw; }
-                    }, DispatcherPriority.ApplicationIdle).Task.Unwrap();
-                    entry.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    await Task.WhenAll(driver, aiHost._pendingOperation);
-                }
-                await aiSession.Workspace.ScanAsync();
-                var source = aiSession.Workspace.Snapshot!;
-                try
-                {
-                    await UseAiEditor(aiHost.AiOrganizingNav, async editor =>
-                    {
-                        var initialTab = editor.Tabs.SelectedItem;
-                        editor.Tabs.SelectedItem = editor.SettingsTab;
-                        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
-                        Check(Equals(editor.ConsentNotice.Foreground, editor.FindResource("Ink")),
-                            "selected model tab keeps consent text readable on the light surface");
-                        editor.Tabs.SelectedItem = initialTab;
-                        await editor.ExerciseDemoAsync();
-                    });
-                    var panelCards = aiHost._desktopPanels.Board?.Cards;
-                    Check(panelCards?.Any(card => card.PanelName == "已改名的工具组") == true &&
-                        aiSession.Shell.WriteCalls == 0 && aiSession.Coordinator.Plan is null,
-                        "confirmed AI groups create desktop components with edited names and make no shell writes");
-                    Check(aiSession.Workspace.Snapshot?.Fingerprint == source.Fingerprint,
-                        "AI component creation leaves original desktop positions intact");
-                    async Task CheckShortcut(Key systemKey, WorkspacePage page)
-                    {
-                        var handled = aiHost.DispatchPageShortcut(Key.System, systemKey);
-                        await aiHost._pendingOperation;
-                        if (!handled || aiSession.Workspace.Page != page)
-                            throw new InvalidOperationException($"Alt+{systemKey} did not reach {page}.");
-                    }
-                    await CheckShortcut(Key.D7, WorkspacePage.Settings);
-                    await CheckShortcut(Key.D6, WorkspacePage.History);
-                    Check(aiSession.Shell.WriteCalls == 0, "WPF Alt system-key routing reaches settings and history without additional writes");
-                }
-                finally
-                {
-                    var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                    aiHost.Closed += (_, _) => closed.TrySetResult();
-                    aiHost.Close();
-                    await closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
-                }
+                    using var contender = NativeInstanceLease.TryAcquire(leaseName);
+                    return contender is null;
+                }), "concurrent instance cannot acquire the same mutex");
             }
+            using (var reopened = NativeInstanceLease.TryAcquire(leaseName))
+                Check(reopened is not null, "normal exit allows a new instance to acquire the mutex");
+
+            // ---------- DPAPI、授权与模型设置文件 ----------
+            var settingsRoot = Path.Combine(folder, $"ai-settings-{Guid.NewGuid():N}");
+            var settingsStore = new AiSettingsFile(settingsRoot);
+            const string syntheticKey = "synthetic-dpapi-test-key";
+            var profile = new ModelProfile(new Uri("https://example.invalid/v1/"),
+                ModelProtocol.OpenAi, "synthetic", ModelOutput.JsonObject);
+            var consent = new ModelConsent(profile.BaseUri.AbsoluteUri, profile.Protocol,
+                ModelOrganizer.NoticeVersion, DateTimeOffset.UtcNow);
+            settingsStore.Save(new SavedAiSettings(1, profile.BaseUri.AbsoluteUri, profile.Protocol,
+                profile.Model, profile.Output, AiSettingsFile.Protect(syntheticKey), consent));
+            var loaded = new AiSettingsFile(settingsRoot).Load()!;
+            Check(ModelOrganizer.IsAuthorized(profile, loaded.Consent) &&
+                AiSettingsFile.Unprotect(loaded.ProtectedKey!) == syntheticKey &&
+                !File.ReadAllText(Path.Combine(settingsRoot, "ai-settings.json")).Contains(syntheticKey),
+                "Windows user can reopen encrypted model credentials and consent without plaintext on disk");
+            settingsStore.Save(loaded with { Consent = null, ProtectedKey = null });
+            Check(!ModelOrganizer.IsAuthorized(profile, new AiSettingsFile(settingsRoot).Load()!.Consent),
+                "revoked consent remains revoked when settings reopen");
+
+            // ---------- P0 链仍在 Mock 上端到端可跑 ----------
+            Directory.CreateDirectory("artifacts/phase-03-a-ui");
+            await using (var chain = new DemoSession())
+            {
+                var code = await NativeChain.RunAsync(chain, "artifacts/phase-03-a-ui/chain-mock.json", TextWriter.Null);
+                Check(code == 0, "mock P0 chain scan→classify→preview→confirm→restore→refusals passes");
+            }
+
             Check(bindingErrors.Messages.Count == 0, "no WPF binding errors");
             File.WriteAllText($"{folder}/report.json", JsonSerializer.Serialize(new
             {

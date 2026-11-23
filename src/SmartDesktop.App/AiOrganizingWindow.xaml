@@ -42,7 +42,7 @@
                             <Button Content="模型连接设置" Click="Settings_Click"/>
                         </WrapPanel>
                         <TextBlock x:Name="Service" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                        <TextBlock Text="选择要交给模型分析的图标。确认方案后，将在桌面分区中添加引用。" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                        <TextBlock Text="选择要交给模型分析的图标。确认方案后，选中的个人桌面项目会移入本机收纳目录。" TextWrapping="Wrap" Margin="0,0,0,6"/>
                     </StackPanel>
                     <DataGrid x:Name="IconsGrid" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
                               AutomationProperties.Name="本次参与整理的图标">

@@ -52,6 +52,79 @@ public partial class MainWindow
         }
         try
         {
+            var moveRoot = Path.GetFullPath(Path.Combine(folder, $"archive-{Guid.NewGuid():N}"));
+            var desktop = Directory.CreateDirectory(Path.Combine(moveRoot, "Desktop fixture")).FullName;
+            var data = Path.Combine(moveRoot, "Settings");
+            var archivePath = DesktopArchive.StorageDirectory(data, desktop)!;
+            var archiveStore = new DesktopPanelStore(data);
+            var archive = new DesktopArchive(archiveStore, desktop, archivePath);
+            var document = Path.Combine(desktop, "用例.txt");
+            var shortcut = Path.Combine(desktop, "启动快捷方式.lnk");
+            var directory = Directory.CreateDirectory(Path.Combine(desktop, "用例文件夹")).FullName;
+            File.WriteAllText(document, "document payload");
+            File.WriteAllText(shortcut, "synthetic shortcut bytes");
+            File.WriteAllText(Path.Combine(directory, "child.txt"), "nested payload");
+            var original = new[] { document, shortcut, directory };
+            var manual = new DesktopPanel(Guid.NewGuid(), "手动收藏", 60, 80, [document]);
+            archiveStore.Save([manual]);
+            var archivedPlan = new AiDesktopPanelPlan([new("已收纳资料",
+                original.Select((path, index) => new AiPanelItem($"p{index}", Path.GetFileName(path), path, true)).ToArray())], 0);
+            using (var archivedPanels = new DesktopPanels(this, false, archive))
+            {
+                archivedPanels.Start();
+                Check(archivedPanels.ApplyAiPlan(archivedPlan), "approved archive plan applies to the synthetic desktop");
+                var state = archiveStore.Read();
+                var entries = state.Archive!;
+                var destinations = entries.Select(entry => entry.StoredPath).ToArray();
+                Check(!File.Exists(document) && !File.Exists(shortcut) && !Directory.Exists(directory) &&
+                    File.ReadAllText(destinations[0]) == "document payload" &&
+                    File.ReadAllText(destinations[1]) == "synthetic shortcut bytes" &&
+                    File.ReadAllText(Path.Combine(destinations[2], "child.txt")) == "nested payload",
+                    "original file, shortcut and directory are moved without changing their contents");
+                Check(state.Panels.Single(panel => panel.AiManaged).Paths.SequenceEqual(destinations) &&
+                    state.Panels.Single(panel => panel.Id == manual.Id).Paths.SequenceEqual([destinations[0]]) &&
+                    state.Pending is null,
+                    "existing and new components open the new paths after an atomic commit");
+                File.WriteAllText(document, "new unrelated document");
+                var restoreConflict = false;
+                try { archive.Restore(state.Panels, entries); }
+                catch (IOException) { restoreConflict = true; }
+                Check(restoreConflict && File.ReadAllText(document) == "new unrelated document" && File.Exists(destinations[0]),
+                    "restoring cannot overwrite a file added at the original path");
+                File.Delete(document);
+                Check(archivedPanels.RestoreArchive(this, entries) &&
+                    File.ReadAllText(document) == "document payload" && File.Exists(shortcut) && Directory.Exists(directory) &&
+                    archiveStore.Read().Archive!.Length == 0 &&
+                    archiveStore.Load().Single(panel => panel.AiManaged).Paths.SequenceEqual(original),
+                    "restoring the archive returns originals and retargets every component");
+            }
+            var pendingMoves = archive.Prepare(archivedPlan.Groups.SelectMany(group => group.Items));
+            archiveStore.SaveState(archiveStore.Read() with { Pending = new(false, pendingMoves) });
+            Directory.CreateDirectory(Path.GetDirectoryName(pendingMoves[0].StoredPath)!);
+            File.Move(document, pendingMoves[0].StoredPath);
+            var recoveredArchive = new DesktopArchive(archiveStore, desktop, archivePath);
+            recoveredArchive.Load();
+            Check(File.Exists(document) && !File.Exists(pendingMoves[0].StoredPath) && archiveStore.Read().Pending is null,
+                "startup rolls back a simulated interrupted move before exposing the old components");
+            var collisionMoves = recoveredArchive.Prepare(archivedPlan.Groups.SelectMany(group => group.Items));
+            var destination = collisionMoves[1].StoredPath;
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            File.WriteAllText(destination, "unrelated");
+            var conflictFailed = false;
+            try { recoveredArchive.Apply([], collisionMoves); }
+            catch (IOException) { conflictFailed = true; }
+            Check(conflictFailed && File.Exists(document) && File.ReadAllText(destination) == "unrelated" && archiveStore.Read().Pending is null,
+                "a colliding destination prevents the batch and preserves both files");
+            var blockedMoves = recoveredArchive.Prepare(archivedPlan.Groups.SelectMany(group => group.Items));
+            var blockedFailed = false;
+            using (File.Open(shortcut, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                try { recoveredArchive.Apply([], blockedMoves); }
+                catch (IOException) { blockedFailed = true; }
+            }
+            Check(blockedFailed && File.Exists(document) && File.Exists(shortcut) &&
+                !File.Exists(blockedMoves[0].StoredPath) && archiveStore.Read().Pending is null,
+                "a locked source rolls back the earlier rename and clears the transaction");
             var panelRoot = Path.Combine(folder, $"desktop-panels-{Guid.NewGuid():N}");
             var firstPanel = new DesktopPanel(Guid.NewGuid(), "课程", 40, 70, []);
             var secondPanel = new DesktopPanel(Guid.NewGuid(), "工具", 440, 70, []);

@@ -29,8 +29,15 @@ internal sealed class AiPanelPreviewWindow : Window
         });
         header.Children.Add(new TextBlock
         {
-            Text = "应用后可直接在桌面打开这些图标。桌面空间不足时，分区会收进同一个可切换的组件。原文件保留在原目录。",
+            Text = "确认后可在桌面分区直接打开项目。空间不足时，分区会集中在同一个组件中切换。",
             Style = (Style)owner.FindResource("Body"), Margin = new Thickness(0, 8, 0, 6)
+        });
+        var moving = plan.Groups.Sum(group => group.Items.Count(item => item.Archive));
+        header.Children.Add(new TextBlock
+        {
+            Text = $"搬移 {moving} 项到本机收纳目录 · 添加 {plan.Count - moving} 项引用。" +
+                (moving > 0 ? " 可从「恢复收纳」移回桌面。同步桌面的变更可能同步到其他设备。" : ""),
+            FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6)
         });
         if (plan.Omitted > 0) header.Children.Add(new TextBlock { Text = $"本次跳过 {plan.Omitted} 项未采纳、无法识别路径或重复的图标。", TextWrapping = TextWrapping.Wrap });
         DockPanel.SetDock(header, Dock.Top);
@@ -48,7 +55,7 @@ internal sealed class AiPanelPreviewWindow : Window
         {
             var items = new StackPanel { Margin = new Thickness(14, 2, 0, 6) };
             foreach (var item in group.Items)
-                items.Children.Add(new TextBlock { Text = item.Name, ToolTip = item.Path, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 0) });
+                items.Children.Add(new TextBlock { Text = item.Name + (item.Archive ? " · 搬移" : " · 引用"), ToolTip = item.Path, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 0) });
             groups.Children.Add(new Expander
             {
                 Header = $"{group.Name} · {group.Count} 项", Content = items,

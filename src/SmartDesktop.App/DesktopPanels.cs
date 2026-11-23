@@ -18,8 +18,7 @@ internal sealed class DesktopPanels : IDisposable
     private readonly DesktopArchive _archive;
     private readonly bool _native;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(650) };
-    private readonly Dictionary<Guid, DesktopPanelWindow> _windows = [];
-    private static readonly Guid AiStack = new("6d404353-3f06-4d28-8529-5176085ea3d1");
+    private DesktopPanelBoard? _board;
     private DesktopPanel[] _panels = [];
     private Forms.NotifyIcon? _tray;
     private bool _invalidStore;
@@ -46,7 +45,8 @@ internal sealed class DesktopPanels : IDisposable
         _timer.Tick += (_, _) => Restack();
     }
 
-    internal bool HasResidentPanels => _windows.Count != 0 && _tray?.Visible == true;
+    internal DesktopPanelBoard? Board => _board;
+    internal bool HasResidentPanels => _board is not null && _tray?.Visible == true;
     internal bool UseShellIcons => _native;
 
     internal void Start()
@@ -57,7 +57,7 @@ internal sealed class DesktopPanels : IDisposable
             _invalidStore = true;
             return;
         }
-        foreach (var panel in _panels.DistinctBy(panel => panel.StackId ?? panel.Id)) Show(panel);
+        RefreshBoard();
     }
 
     internal void Create()
@@ -73,37 +73,35 @@ internal sealed class DesktopPanels : IDisposable
             return;
         }
         if (EditName(_manager, "新建桌面分区", "新分区") is not { } name) return;
-        var area = SystemParameters.WorkArea;
-        var offset = _panels.Length % 7 * 34;
-        var panel = new DesktopPanel(Guid.NewGuid(), name, area.Right - 324 - offset, area.Top + 32 + offset, []);
+        var panel = new DesktopPanel(Guid.NewGuid(), name, 0, 0, []);
         if (!Commit([.. _panels, panel], null)) return;
-        Show(panel);
-        // Bring the new panel into view when the manager currently covers that part of the desktop.
+        _board?.Reveal(panel.Id);
         _manager.WindowState = WindowState.Minimized;
     }
 
-    private void Show(DesktopPanel panel)
+    private void RefreshBoard()
     {
-        var window = new DesktopPanelWindow(this, panel);
-        _windows.Add(panel.Id, window);
-        window.UpdateStack(StackOf(panel));
-        window.Show();
+        if (_panels.Length == 0)
+        {
+            _timer.Stop();
+            _board?.CloseBoard();
+            _board = null;
+            ReleaseTray();
+            return;
+        }
+        if (_board is { } board)
+        {
+            board.Sync(_panels);
+            return;
+        }
+        _workArea = SystemParameters.WorkArea;
+        _board = new DesktopPanelBoard(this, _workArea);
+        _board.Sync(_panels);
+        _board.Show();
         if (!_native) return;
         EnsureTray();
         Restack();
         _timer.Start();
-    }
-
-    private DesktopPanel[] StackOf(DesktopPanel panel) => panel.StackId is { } id
-        ? _panels.Where(choice => choice.StackId == id).ToArray()
-        : [];
-
-    internal void Switch(DesktopPanelWindow window, DesktopPanel panel)
-    {
-        if (window.PanelId == panel.Id) return;
-        _windows.Remove(window.PanelId);
-        window.UpdatePanel(panel);
-        _windows.Add(panel.Id, window);
     }
 
     internal bool ApplyAiPlan(AiDesktopPanelPlan plan)
@@ -135,28 +133,10 @@ internal sealed class DesktopPanels : IDisposable
             else
                 auto[index] = auto[index] with { Paths = [.. auto[index].Paths.Concat(items)] };
         }
-        auto.RemoveAll(panel => panel.Paths.Length == 0);
-
-        var manual = prior.Where(panel => !panel.AiManaged).ToArray();
-        var windowsToReplace = _panels.Where(panel => panel.AiManaged).Select(panel => panel.Id).ToHashSet();
-        var available = FindPanelSlots(manual);
-        var compact = auto.Count > available.Length;
-        var fallback = SystemParameters.WorkArea;
-        var first = available.FirstOrDefault(new Point(Math.Max(fallback.Left, fallback.Right - 304), fallback.Top));
-        var arranged = auto.Select((panel, index) =>
-        {
-            var point = compact ? first : available[index];
-            return panel with { Left = point.X, Top = point.Y, StackId = compact ? AiStack : null };
-        }).ToArray();
-        if (!Commit([.. manual, .. arranged], null, panels => _archive.Apply(panels, archived))) return false;
-
-        foreach (var id in windowsToReplace)
-        {
-            if (!_windows.Remove(id, out var view)) continue;
-            view.ClosePanel();
-        }
-        foreach (var panel in arranged.DistinctBy(panel => panel.StackId ?? panel.Id)) Show(panel);
-        return true;
+        var existingIds = prior.Select(panel => panel.Id).ToHashSet();
+        var byId = auto.ToDictionary(panel => panel.Id);
+        return Commit([.. prior.Select(panel => byId.GetValueOrDefault(panel.Id, panel)),
+            .. auto.Where(panel => !existingIds.Contains(panel.Id))], null, panels => _archive.Apply(panels, archived));
     }
 
     private DesktopPanel[] Retarget(IReadOnlyDictionary<string, string> paths) => paths.Count == 0 ? _panels :
@@ -182,38 +162,17 @@ internal sealed class DesktopPanels : IDisposable
         return Commit(Retarget(retarget), null, panels => _archive.Restore(panels, entries), owner);
     }
 
-    private static Point[] FindPanelSlots(DesktopPanel[] manual)
-    {
-        const double width = 304;
-        const double height = 255;
-        var area = SystemParameters.WorkArea;
-        var occupied = manual.Select(panel => new Rect(
-            Math.Clamp(panel.Left, area.Left, Math.Max(area.Left, area.Right - width)),
-            Math.Clamp(panel.Top, area.Top, Math.Max(area.Top, area.Bottom - height)), width, height)).ToArray();
-        var slots = new List<Point>();
-        for (var x = area.Right - width - 12; x >= area.Left + 12; x -= width + 12)
-        for (var y = area.Top + 12; y + height <= area.Bottom - 12; y += height + 12)
-        {
-            var rect = new Rect(x, y, width, height);
-            if (occupied.Any(rect.IntersectsWith)) continue;
-            slots.Add(rect.TopLeft);
-            if (slots.Count == 3) return slots.ToArray();
-        }
-        return slots.ToArray();
-    }
-
     private void Restack()
     {
-        if (_draggedItem is not null) return;
+        if (_draggedItem is not null || _board is not { } board) return;
         var area = SystemParameters.WorkArea;
         if (_workArea != area)
         {
-            foreach (var window in _windows.Values) window.SetPosition(window.Left, window.Top);
+            board.Place(area);
             _workArea = area;
         }
-        var auto = _panels.Where(panel => panel.AiManaged).Select(panel => panel.Id).ToHashSet();
-        DesktopPanelHost.Restack(_windows.Values.Where(window => window.IsVisible && window.WindowState == WindowState.Normal)
-            .OrderByDescending(window => auto.Contains(window.PanelId)).Select(window => window.Handle).Where(handle => handle != 0).ToArray());
+        if (board.IsVisible && board.WindowState == WindowState.Normal && board.Handle != 0)
+            DesktopPanelHost.Restack([board.Handle]);
     }
 
     private void EnsureTray()
@@ -236,43 +195,33 @@ internal sealed class DesktopPanels : IDisposable
         _manager.Activate();
     }
 
-    internal void Rename(DesktopPanelWindow window)
+    internal void Rename(DesktopPanelCard window)
     {
         var panel = Get(window);
-        if (EditName(window, "重命名分区", panel.Name) is { } name)
+        if (EditName(Window.GetWindow(window) ?? _manager, "重命名分区", panel.Name) is { } name)
             Commit([.. _panels.Select(current => current.Id == panel.Id ? current with { Name = name } : current)], window);
     }
 
-    internal void Delete(DesktopPanelWindow window)
+    internal void Delete(DesktopPanelCard window)
     {
-        var previous = Get(window);
-        if (MessageBox.Show(window, "删除这个分区及其中的引用？原文件仍保留在原位置。", "删除桌面分区",
+        if (MessageBox.Show(Window.GetWindow(window) ?? _manager,
+                "删除这个分区及其中的引用？项目可以继续从原路径或收纳目录打开。", "删除桌面分区",
                 MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-        if (!Commit([.. _panels.Where(panel => panel.Id != window.PanelId)], window)) return;
-        if (previous.StackId is { } id && _panels.FirstOrDefault(panel => panel.StackId == id) is { } following)
-        {
-            Switch(window, following);
-            window.UpdateStack(StackOf(following));
-            return;
-        }
-        _windows.Remove(window.PanelId);
-        window.ClosePanel();
-        if (_windows.Count != 0) return;
-        _timer.Stop();
-        OpenManager();
-        ReleaseTray();
+        if (Commit([.. _panels.Where(panel => panel.Id != window.PanelId)], window) && _panels.Length == 0)
+            OpenManager();
     }
 
-    internal void Place(DesktopPanelWindow window)
+    internal void MoveCard(DesktopPanelCard card, int offset)
     {
-        var panel = Get(window);
-        if (panel.Left == window.Left && panel.Top == window.Top) return;
-        if (!Commit([.. _panels.Select(current => current.Id == panel.Id || (panel.StackId is { } id && current.StackId == id) ?
-                current with { Left = window.Left, Top = window.Top } : current)], window))
-            window.SetPosition(panel.Left, panel.Top);
+        var from = Array.FindIndex(_panels, panel => panel.Id == card.PanelId);
+        var to = from + offset;
+        if (from < 0 || to < 0 || to >= _panels.Length) return;
+        var updated = (DesktopPanel[])_panels.Clone();
+        (updated[from], updated[to]) = (updated[to], updated[from]);
+        if (Commit(updated, card)) _board?.Reveal(card.PanelId);
     }
 
-    internal void Open(DesktopPanelWindow window, string path)
+    internal void Open(DesktopPanelCard window, string path)
     {
         if (!_native)
         {
@@ -286,14 +235,14 @@ internal sealed class DesktopPanels : IDisposable
         }
     }
 
-    internal void Remove(DesktopPanelWindow window, string path)
+    internal void Remove(DesktopPanelCard window, string path)
     {
         var panel = Get(window);
         Commit([.. _panels.Select(current => current.Id == panel.Id ?
             current with { Paths = [.. current.Paths.Where(item => !Paths.Equals(item, path))] } : current)], window);
     }
 
-    internal bool Add(DesktopPanelWindow window, IEnumerable<string> paths)
+    internal bool Add(DesktopPanelCard window, IEnumerable<string> paths)
     {
         var panel = Get(window);
         var added = paths.Select(DesktopPanelStore.LocalPath).OfType<string>()
@@ -312,7 +261,7 @@ internal sealed class DesktopPanels : IDisposable
             current with { Paths = [.. current.Paths, .. added] } : current)], window);
     }
 
-    internal void Drag(DesktopPanelWindow window, string path)
+    internal void Drag(DesktopPanelCard window, string path)
     {
         _draggedItem = new(window.PanelId, path);
         try
@@ -331,14 +280,14 @@ internal sealed class DesktopPanels : IDisposable
         return (supported & DragDropEffects.Link) != 0 ? DragDropEffects.Link : supported & DragDropEffects.Copy;
     }
 
-    internal bool Drop(DesktopPanelWindow target, IDataObject data, string? before)
+    internal bool Drop(DesktopPanelCard target, IDataObject data, string? before)
     {
         if (_draggedItem is { } item && data.GetDataPresent(ItemFormat, false))
             return MoveReference(item.Source, target, item.Path, before);
         return data.GetData(DataFormats.FileDrop, false) is string[] files && Add(target, files);
     }
 
-    internal bool MoveReference(Guid sourceId, DesktopPanelWindow window, string path, string? before)
+    internal bool MoveReference(Guid sourceId, DesktopPanelCard window, string path, string? before)
     {
         var target = Get(window);
         var source = _panels.FirstOrDefault(panel => panel.Id == sourceId);
@@ -359,9 +308,9 @@ internal sealed class DesktopPanels : IDisposable
         return Commit(updated, window);
     }
 
-    private DesktopPanel Get(DesktopPanelWindow window) => _panels.Single(panel => panel.Id == window.PanelId);
+    private DesktopPanel Get(DesktopPanelCard window) => _panels.Single(panel => panel.Id == window.PanelId);
 
-    private bool Commit(DesktopPanel[] panels, DesktopPanelWindow? window, Action<DesktopPanel[]>? write = null, Window? owner = null)
+    private bool Commit(DesktopPanel[] panels, DesktopPanelCard? window, Action<DesktopPanel[]>? write = null, Window? owner = null)
     {
         try
         {
@@ -378,12 +327,7 @@ internal sealed class DesktopPanels : IDisposable
             return false;
         }
         _panels = panels;
-        foreach (var panel in panels)
-            if (_windows.TryGetValue(panel.Id, out var view))
-            {
-                view.UpdatePanel(panel);
-                view.UpdateStack(StackOf(panel));
-            }
+        RefreshBoard();
         return true;
     }
 
@@ -430,7 +374,7 @@ internal sealed class DesktopPanels : IDisposable
     {
         _timer.Stop();
         ReleaseTray();
-        foreach (var window in _windows.Values) window.ClosePanel();
-        _windows.Clear();
+        _board?.CloseBoard();
+        _board = null;
     }
 }

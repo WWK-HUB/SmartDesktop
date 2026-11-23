@@ -29,7 +29,7 @@ internal sealed class AiPanelPreviewWindow : Window
         });
         header.Children.Add(new TextBlock
         {
-            Text = "确认后可在桌面分区直接打开项目。空间不足时，分区会集中在同一个组件中切换。",
+            Text = "确认后，所有分区会在桌面右侧排列。可上下滚动浏览，单击图标打开项目。",
             Style = (Style)owner.FindResource("Body"), Margin = new Thickness(0, 8, 0, 6)
         });
         var moving = plan.Groups.Sum(group => group.Items.Count(item => item.Archive));

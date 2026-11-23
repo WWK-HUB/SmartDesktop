@@ -18,6 +18,8 @@ public partial class MainWindow : Window
     private readonly bool _smoke;
     private readonly bool _uiSelfTest;
     private readonly AiSettingsFile _aiSettings;
+    private readonly DesktopPanels _desktopPanels;
+    private bool _exitDesktopPanels;
     private AiOrganizingWindow? _aiWindow;
     private AiEditorDraft? _aiDraft;
     private Guid? _aiPlanId;
@@ -43,6 +45,7 @@ public partial class MainWindow : Window
             ContentRendered += FirstLaunchGuide_ContentRendered;
         }
         InitializeComponent();
+        _desktopPanels = new DesktopPanels(this, (session as NativeSession)?.Store.RootPath, _mock is null);
         DataContext = Workspace;
         Workspace.PropertyChanged += WorkspaceChanged;
         if (_session is NativeSession native) native.ObservationInvalidated += ObservationInvalidated;
@@ -59,6 +62,7 @@ public partial class MainWindow : Window
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         Loaded -= OnLoaded;
+        _desktopPanels.Start();
         ScanButton.Focus();
         if (_smoke || _uiSelfTest || _session.Mode == AdapterMode.Native)
             _startupOperation = InitializeAsync();
@@ -98,12 +102,18 @@ public partial class MainWindow : Window
         if (_released || e.Cancel) return;
         e.Cancel = true;
         if (_closing) return;
+        if (!_exitDesktopPanels && _desktopPanels.HasResidentPanels)
+        {
+            Hide();
+            return;
+        }
         _closing = true;
         IsEnabled = false;
         Title = "SmartDesktop · 正在等待当前操作并释放资源";
         try { await Task.WhenAll(_startupOperation, _pendingOperation); }
         catch (Exception ex) { Console.Error.WriteLine(ex.GetType().Name); _exitCode = 1; }
         Workspace.PropertyChanged -= WorkspaceChanged;
+        _desktopPanels.Dispose();
         if (_session is NativeSession native) native.ObservationInvalidated -= ObservationInvalidated;
         try { await _session.DisposeAsync(); }
         catch (Exception ex) { Console.Error.WriteLine(ex.GetType().Name); _exitCode = 1; }
@@ -114,6 +124,14 @@ public partial class MainWindow : Window
             if (ReferenceEquals(app.MainWindow, this)) app.Shutdown(_exitCode);
             else Close();
         });
+    }
+
+    private void NewDesktopPanel_Click(object sender, RoutedEventArgs e) => _desktopPanels.Create();
+
+    internal void ExitDesktopPanels()
+    {
+        _exitDesktopPanels = true;
+        Close();
     }
 
     private void ObservationInvalidated(object? sender, EventArgs e) =>

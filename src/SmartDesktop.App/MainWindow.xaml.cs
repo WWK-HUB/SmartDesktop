@@ -722,6 +722,17 @@ public partial class MainWindow : Window
     internal async Task Capture(string path)
     {
         await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        // 页面切换有 150 ms 的淡入上移动画；截图若在这一步之前取，会拍到 Opacity≈0 的空白页。
+        // 取图前把当前页的动画直接落到终态，再把动画帧也推一次，保证拍到的是稳定画面。
+        var page = PageOf(_page);
+        page.BeginAnimation(OpacityProperty, null);
+        page.Opacity = 1;
+        if (page.RenderTransform is TranslateTransform translate)
+        {
+            translate.BeginAnimation(TranslateTransform.YProperty, null);
+            translate.Y = 0;
+        }
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render);
         UpdateLayout();
         var surface = (FrameworkElement)Content;
         // 离屏位图没有子像素合成，ClearType 会在截图里留下彩边和重影；

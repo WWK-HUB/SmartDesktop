@@ -43,7 +43,8 @@ internal partial class DesktopPanelWindow : Window
     private Item? _pressedItem;
     private bool _allowClose;
     private bool _iconRefreshQueued;
-    internal Guid PanelId { get; }
+    internal Guid PanelId { get; private set; }
+    private bool _updatingPicker;
     internal nint Handle => new WindowInteropHelper(this).Handle;
 
     internal DesktopPanelWindow(DesktopPanels owner, DesktopPanel panel)
@@ -59,6 +60,7 @@ internal partial class DesktopPanelWindow : Window
 
     internal void UpdatePanel(DesktopPanel panel)
     {
+        PanelId = panel.Id;
         Title = $"SmartDesktop · {panel.Name}";
         PanelTitle.Text = panel.Name;
         if (ItemsList.ItemsSource is not IEnumerable<Item> previous ||
@@ -73,6 +75,24 @@ internal partial class DesktopPanelWindow : Window
         }
         EmptyHint.Visibility = panel.Paths.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         Status.Text = $"{panel.Paths.Length} 项";
+    }
+
+    internal void UpdateStack(DesktopPanel[] choices)
+    {
+        _updatingPicker = true;
+        try
+        {
+            StackPicker.ItemsSource = choices;
+            StackPicker.Visibility = choices.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
+            StackPicker.SelectedItem = choices.FirstOrDefault(panel => panel.Id == PanelId);
+        }
+        finally { _updatingPicker = false; }
+    }
+
+    private void SwitchPanel(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_updatingPicker && StackPicker.SelectedItem is DesktopPanel panel)
+            _owner.Switch(this, panel);
     }
 
     private void OnTilesScrolled(object sender, ScrollChangedEventArgs e) => QueueVisibleIcons();

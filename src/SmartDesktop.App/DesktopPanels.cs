@@ -19,6 +19,7 @@ internal sealed class DesktopPanels : IDisposable
     private readonly bool _native;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(650) };
     private readonly Dictionary<Guid, DesktopPanelWindow> _windows = [];
+    private static readonly Guid AiStack = new("6d404353-3f06-4d28-8529-5176085ea3d1");
     private DesktopPanel[] _panels = [];
     private Forms.NotifyIcon? _tray;
     private bool _invalidStore;
@@ -45,7 +46,7 @@ internal sealed class DesktopPanels : IDisposable
             _invalidStore = true;
             return;
         }
-        foreach (var panel in _panels) Show(panel);
+        foreach (var panel in _panels.DistinctBy(panel => panel.StackId ?? panel.Id)) Show(panel);
     }
 
     internal void Create()
@@ -74,11 +75,87 @@ internal sealed class DesktopPanels : IDisposable
     {
         var window = new DesktopPanelWindow(this, panel);
         _windows.Add(panel.Id, window);
+        window.UpdateStack(StackOf(panel));
         window.Show();
         if (!_native) return;
         EnsureTray();
         Restack();
         _timer.Start();
+    }
+
+    private DesktopPanel[] StackOf(DesktopPanel panel) => panel.StackId is { } id
+        ? _panels.Where(choice => choice.StackId == id).ToArray()
+        : [];
+
+    internal void Switch(DesktopPanelWindow window, DesktopPanel panel)
+    {
+        if (window.PanelId == panel.Id) return;
+        _windows.Remove(window.PanelId);
+        window.UpdatePanel(panel);
+        _windows.Add(panel.Id, window);
+    }
+
+    internal bool ApplyAiPlan(AiDesktopPanelPlan plan)
+    {
+        if (_invalidStore)
+        {
+            MessageBox.Show(_manager, "现有分区设置无法读取，请检查数据目录后重试。", "智能整理");
+            return false;
+        }
+        var assigned = plan.Groups.SelectMany(group => group.Items).Select(item => item.Path).ToHashSet(Paths);
+        var auto = _panels.Where(panel => panel.AiManaged)
+            .Select(panel => panel with { Paths = [.. panel.Paths.Where(path => !assigned.Contains(path))] }).ToList();
+        foreach (var group in plan.Groups)
+        {
+            var index = auto.FindIndex(panel => Paths.Equals(panel.Name, group.Name));
+            var items = group.Items.Select(item => item.Path);
+            if (index < 0)
+                auto.Add(new(Guid.NewGuid(), group.Name, 0, 0, items.ToArray()) { AiManaged = true });
+            else
+                auto[index] = auto[index] with { Paths = [.. auto[index].Paths.Concat(items)] };
+        }
+        auto.RemoveAll(panel => panel.Paths.Length == 0);
+
+        var manual = _panels.Where(panel => !panel.AiManaged).ToArray();
+        var windowsToReplace = _panels.Where(panel => panel.AiManaged).Select(panel => panel.Id).ToHashSet();
+        var available = FindPanelSlots(manual);
+        var compact = auto.Count > available.Length;
+        var fallback = SystemParameters.WorkArea;
+        var first = available.FirstOrDefault(new Point(Math.Max(fallback.Left, fallback.Right - 304), fallback.Top));
+        var arranged = auto.Select((panel, index) =>
+        {
+            var point = compact ? first : available[index];
+            return panel with { Left = point.X, Top = point.Y, StackId = compact ? AiStack : null };
+        }).ToArray();
+        if (!Commit([.. manual, .. arranged], null)) return false;
+
+        foreach (var id in windowsToReplace)
+        {
+            if (!_windows.Remove(id, out var view)) continue;
+            view.ClosePanel();
+        }
+        foreach (var panel in arranged.DistinctBy(panel => panel.StackId ?? panel.Id)) Show(panel);
+        return true;
+    }
+
+    private static Point[] FindPanelSlots(DesktopPanel[] manual)
+    {
+        const double width = 304;
+        const double height = 255;
+        var area = SystemParameters.WorkArea;
+        var occupied = manual.Select(panel => new Rect(
+            Math.Clamp(panel.Left, area.Left, Math.Max(area.Left, area.Right - width)),
+            Math.Clamp(panel.Top, area.Top, Math.Max(area.Top, area.Bottom - height)), width, height)).ToArray();
+        var slots = new List<Point>();
+        for (var x = area.Right - width - 12; x >= area.Left + 12; x -= width + 12)
+        for (var y = area.Top + 12; y + height <= area.Bottom - 12; y += height + 12)
+        {
+            var rect = new Rect(x, y, width, height);
+            if (occupied.Any(rect.IntersectsWith)) continue;
+            slots.Add(rect.TopLeft);
+            if (slots.Count == 3) return slots.ToArray();
+        }
+        return slots.ToArray();
     }
 
     private void Restack()
@@ -90,8 +167,9 @@ internal sealed class DesktopPanels : IDisposable
             foreach (var window in _windows.Values) window.SetPosition(window.Left, window.Top);
             _workArea = area;
         }
+        var auto = _panels.Where(panel => panel.AiManaged).Select(panel => panel.Id).ToHashSet();
         DesktopPanelHost.Restack(_windows.Values.Where(window => window.IsVisible && window.WindowState == WindowState.Normal)
-            .Select(window => window.Handle).Where(handle => handle != 0).ToArray());
+            .OrderByDescending(window => auto.Contains(window.PanelId)).Select(window => window.Handle).Where(handle => handle != 0).ToArray());
     }
 
     private void EnsureTray()
@@ -123,9 +201,16 @@ internal sealed class DesktopPanels : IDisposable
 
     internal void Delete(DesktopPanelWindow window)
     {
+        var previous = Get(window);
         if (MessageBox.Show(window, "删除这个分区及其中的引用？原文件仍保留在原位置。", "删除桌面分区",
                 MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         if (!Commit([.. _panels.Where(panel => panel.Id != window.PanelId)], window)) return;
+        if (previous.StackId is { } id && _panels.FirstOrDefault(panel => panel.StackId == id) is { } following)
+        {
+            Switch(window, following);
+            window.UpdateStack(StackOf(following));
+            return;
+        }
         _windows.Remove(window.PanelId);
         window.ClosePanel();
         if (_windows.Count != 0) return;
@@ -138,7 +223,7 @@ internal sealed class DesktopPanels : IDisposable
     {
         var panel = Get(window);
         if (panel.Left == window.Left && panel.Top == window.Top) return;
-        if (!Commit([.. _panels.Select(current => current.Id == panel.Id ?
+        if (!Commit([.. _panels.Select(current => current.Id == panel.Id || (panel.StackId is { } id && current.StackId == id) ?
                 current with { Left = window.Left, Top = window.Top } : current)], window))
             window.SetPosition(panel.Left, panel.Top);
     }
@@ -234,7 +319,12 @@ internal sealed class DesktopPanels : IDisposable
 
     private bool Commit(DesktopPanel[] panels, DesktopPanelWindow? window)
     {
-        try { _store.Save(panels); }
+        try
+        {
+            if (panels.Length > DesktopPanelStore.MaxPanels || panels.Any(panel => panel.Paths.Length > DesktopPanelStore.MaxItems))
+                throw new IOException("分区存储已满。");
+            _store.Save(panels);
+        }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             Console.Error.WriteLine($"Desktop panel save failed ({error.HResult:X8}).");
@@ -245,7 +335,11 @@ internal sealed class DesktopPanels : IDisposable
         }
         _panels = panels;
         foreach (var panel in panels)
-            if (_windows.TryGetValue(panel.Id, out var view)) view.UpdatePanel(panel);
+            if (_windows.TryGetValue(panel.Id, out var view))
+            {
+                view.UpdatePanel(panel);
+                view.UpdateStack(StackOf(panel));
+            }
         return true;
     }
 

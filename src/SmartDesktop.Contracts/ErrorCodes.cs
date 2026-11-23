@@ -20,4 +20,23 @@ public static class ErrorCodes
     public const string NotImplemented = "NOT_IMPLEMENTED";
     public const string Busy = "BUSY";
     public const string Cancelled = "CANCELLED";
+
+    // 模型整理相关错误码。文字值与此前 AiOrganizer 内联使用的字面量一致，仅集中登记，
+    // 不改变既有 JSON、DTO 或日志格式；新增项只用于区分此前被合并的失败原因。
+    public const string AiConsentRequired = "AI_CONSENT_REQUIRED";
+    public const string AiBadProfile = "AI_BAD_PROFILE";
+    public const string AiInputLimit = "AI_INPUT_LIMIT";
+    public const string AiBadOutput = "AI_BAD_OUTPUT";
+    public const string AiTruncated = "AI_TRUNCATED";
+    public const string AiRefused = "AI_REFUSED";
+    public const string AiToolCalls = "AI_TOOL_CALLS";
+    public const string AiOutputModeUnsupported = "AI_OUTPUT_MODE_UNSUPPORTED";
+    public const string AiTimeout = "AI_TIMEOUT";
+    public const string AiNetwork = "AI_NETWORK";
+    public const string AiAuth = "AI_AUTH";
+    public const string AiNotFound = "AI_NOT_FOUND";
+    public const string AiRateLimit = "AI_RATE_LIMIT";
+    public const string AiRequestRejected = "AI_REQUEST_REJECTED";
+    public const string AiRedirect = "AI_REDIRECT";
+    public const string AiService = "AI_SERVICE";
 }

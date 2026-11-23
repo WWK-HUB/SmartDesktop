@@ -16,8 +16,11 @@ using SmartDesktop.Contracts;
 
 namespace SmartDesktop.App;
 
-public partial class AiOrganizingWindow : Window
+public partial class OrganizeView : UserControl
 {
+    /// <summary>同页三步：选图标与需求 → 编辑方案 → 确认应用（原独立预览窗口）。</summary>
+    private enum Step { Choose, Draft, Review, Settings }
+
     private readonly DesktopSnapshot _source;
     private readonly LayoutTemplate _template;
     private readonly IAiDesktopMetadata? _metadata;
@@ -25,22 +28,33 @@ public partial class AiOrganizingWindow : Window
     private readonly bool _mock;
     private readonly HttpClient _http = ModelOrganizer.CreateClient();
     private readonly CategoryAssignment[] _baseline;
+    private readonly AiCandidateSet _candidates;
     private readonly IconRow[] _icons;
     private readonly ObservableCollection<GroupRow> _groups = [];
     private readonly List<SuggestionRow> _suggestions = [];
     private CancellationTokenSource? _operation;
+    private AiOrganizeSession? _session;
+    private AiRequest? _request;
+    private int[]? _retry;
     private SavedAiSettings? _saved;
     private bool _loading = true;
     private bool _closed;
     private bool _stale;
     private bool _clearKey;
+    private Step _step = Step.Choose;
+    private AiDesktopPanelPlan? _pending;
 
     private Dictionary<string, string> _draftPaths = new(StringComparer.Ordinal);
     internal AiDesktopPanelPlan? Accepted { get; private set; }
     internal Func<AiDesktopPanelPlan, bool>? ApplyPlan { get; set; }
+    /// <summary>应用成功后的回调：管理窗口用它退回分区页并刷新。</summary>
+    internal Action<AiDesktopPanelPlan>? Applied { get; set; }
+    /// <summary>模型设置变化后由宿主决定是否重新开始（换设置就作废旧方案）。</summary>
+    internal Func<bool>? CanApply { get; set; }
 
-    internal AiOrganizingWindow(DesktopSnapshot source, LayoutTemplate template, CategoryAssignment[] baseline,
-        IAiDesktopMetadata? metadata, AiSettingsFile file, bool mock)
+    internal OrganizeView(DesktopSnapshot source, LayoutTemplate template, CategoryAssignment[] baseline,
+        IAiDesktopMetadata? metadata, AiSettingsFile file, bool mock, AiCandidateSet? candidates = null,
+        IReadOnlyDictionary<string, string>? pathByItemId = null)
     {
         _source = source;
         _template = template;
@@ -48,11 +62,34 @@ public partial class AiOrganizingWindow : Window
         _metadata = metadata;
         _file = file;
         _mock = mock;
-        _icons = source.Items.Select((item, index) => new IconRow(item, $"i{index + 1}",
-            baseline.FirstOrDefault(a => a.ItemId == item.ItemId))).ToArray();
+        _candidates = candidates ?? AiCandidateSet.Empty;
+        var paths = pathByItemId ?? new Dictionary<string, string>(StringComparer.Ordinal);
+        // 三个来源合成一份候选清单：桌面图标带 DesktopItem，分区与收纳来源只有路径。
+        var byPath = new Dictionary<string, AiCandidate>(StringComparer.OrdinalIgnoreCase);
+        foreach (var candidate in _candidates.Items) byPath[candidate.Path] = candidate;
+        var rows = new List<IconRow>(source.Items.Length + _candidates.Items.Length);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in source.Items)
+        {
+            paths.TryGetValue(item.ItemId, out var raw);
+            var path = DesktopPanelStore.LocalPath(raw);
+            byPath.TryGetValue(path ?? string.Empty, out var candidate);
+            if (path is not null) seen.Add(path);
+            rows.Add(Row(item, $"i{rows.Count + 1}", candidate, path ?? candidate?.Path));
+        }
+        foreach (var candidate in _candidates.Items.OrderBy(item => item.Source).ThenBy(item => item.Name, StringComparer.CurrentCulture))
+        {
+            if (!candidate.Selectable || !seen.Add(candidate.Path)) continue;
+            rows.Add(Row(null, $"i{rows.Count + 1}", candidate, candidate.Path));
+        }
+        _icons = [.. rows];
+
+        IconRow Row(DesktopItem? item, string reference, AiCandidate? candidate, string? path) =>
+            new(item, reference, item is null ? null : baseline.FirstOrDefault(a => a.ItemId == item.ItemId), candidate, path,
+                item is not null && (!item.Movable || _template.LockedPersistentKeys.Contains(item.PersistentKey, StringComparer.Ordinal)));
 
         InitializeComponent();
-        IconsGrid.ItemsSource = _icons;
+        ApplyFilter();
         GroupsGrid.ItemsSource = _groups;
         foreach (var icon in _icons) icon.PropertyChanged += (_, _) => ResetDraft();
         try
@@ -74,7 +111,89 @@ public partial class AiOrganizingWindow : Window
         }
         _loading = false;
         UpdateConnection();
-        if (!_mock && ReadProfile(requireSaved: true) is null) Tabs.SelectedItem = SettingsTab;
+        // 真实模式下未完成授权就直接把人带到连接设置，免得在需求页反复点不动。
+        if (!_mock && ReadProfile(requireSaved: true) is null) ShowStep(Step.Settings);
+    }
+
+    /// <summary>当前位置：宿主用它决定返回键行为。</summary>
+    internal bool CanGoBack => _step is Step.Draft or Step.Review or Step.Settings;
+
+    internal void Back()
+    {
+        if (_operation is not null) return;
+        ShowStep(_step == Step.Settings ? Step.Choose : _step == Step.Review ? Step.Draft : Step.Choose);
+    }
+
+    private void ShowStep(Step step)
+    {
+        _step = step;
+        Step1Panel.Visibility = step == Step.Choose ? Visibility.Visible : Visibility.Collapsed;
+        Step2Panel.Visibility = step == Step.Draft ? Visibility.Visible : Visibility.Collapsed;
+        Step3Panel.Visibility = step == Step.Review ? Visibility.Visible : Visibility.Collapsed;
+        SettingsPanel.Visibility = step == Step.Settings ? Visibility.Visible : Visibility.Collapsed;
+        Step1Button.FontWeight = step == Step.Choose ? FontWeights.SemiBold : FontWeights.Normal;
+        Step2Button.FontWeight = step == Step.Draft ? FontWeights.SemiBold : FontWeights.Normal;
+        Step3Button.FontWeight = step == Step.Review ? FontWeights.SemiBold : FontWeights.Normal;
+        Step2Button.IsEnabled = _groups.Count > 0 || _suggestions.Count > 0;
+        Step3Button.IsEnabled = _pending is not null;
+        if (step == Step.Choose) Intent.Focus();
+        else if (step == Step.Review) ConfirmButton.Focus();
+    }
+
+    internal void ShowSettings() => ShowStep(Step.Settings);
+
+    internal void ShowChoose() => ShowStep(Step.Choose);
+
+    private void Step1_Click(object sender, RoutedEventArgs e) => ShowStep(Step.Choose);
+    private void Step2_Click(object sender, RoutedEventArgs e) { if (Step2Button.IsEnabled) ShowStep(Step.Draft); }
+    private void Step3_Click(object sender, RoutedEventArgs e) { if (Step3Button.IsEnabled) ShowStep(Step.Review); }
+
+    /// <summary>按来源筛选候选清单：全部 / 桌面剩余 / 已在分区。</summary>
+    private AiCandidateFilter CurrentFilter => SourceFilter?.SelectedIndex switch
+    {
+        1 => AiCandidateFilter.DesktopRemaining,
+        2 => AiCandidateFilter.InPanels,
+        _ => AiCandidateFilter.All
+    };
+
+    private static bool InFilter(IconRow row, AiCandidateFilter filter) => filter switch
+    {
+        // 没有候选记录的行只可能来自桌面扫描，按「桌面剩余」处理。
+        AiCandidateFilter.DesktopRemaining => row.Candidate is null ||
+            row.Candidate is { Source: AiCandidateSource.Desktop, Archived: false, PanelName: null },
+        AiCandidateFilter.InPanels => row.Candidate?.PanelName is not null,
+        _ => true
+    };
+
+    private void ApplyFilter()
+    {
+        if (IconsGrid is null) return;
+        var filter = CurrentFilter;
+        var rows = _icons.Where(row => InFilter(row, filter)).ToArray();
+        IconsGrid.ItemsSource = rows;
+        var archived = _candidates.Items.Count(item => item.Archived);
+        var inPanels = _candidates.Items.Count(item => item.PanelName is not null);
+        SourceSummary.Text = filter == AiCandidateFilter.All
+            ? $"共 {rows.Length} 个候选，其中 {archived} 个已收纳、{inPanels} 个已在分区。"
+            : $"当前显示 {rows.Length} 个；全部候选 {_icons.Length} 个，其中 {archived} 个已收纳、{inPanels} 个已在分区。";
+    }
+
+    private void SourceFilter_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading) return;
+        ApplyFilter();
+    }
+
+    private void SelectAllIcons_Click(object sender, RoutedEventArgs e)
+    {
+        var filter = CurrentFilter;
+        foreach (var row in _icons.Where(row => InFilter(row, filter) && row.Selectable)) row.Included = true;
+    }
+
+    private void SelectNoneIcons_Click(object sender, RoutedEventArgs e)
+    {
+        var filter = CurrentFilter;
+        foreach (var row in _icons.Where(row => InFilter(row, filter))) row.Included = false;
     }
 
     private ModelProfile? ReadProfile(bool requireSaved = false)
@@ -114,6 +233,8 @@ public partial class AiOrganizingWindow : Window
             _file.SessionKey is not null ? "密钥仅为本次应用运行保留。" : "本机免鉴权服务可留空。";
         var busy = _operation is not null;
         AnalyzeButton.IsEnabled = !busy && !_stale && (_mock || ready is not null);
+        // 只有存在失败批次且会话仍然可用时才允许「重试未完成批次」。
+        RetryButton.IsEnabled = !busy && !_stale && _retry is { Length: > 0 } && _session is not null;
         InspectButton.IsEnabled = AnalyzeButton.IsEnabled;
         TestButton.IsEnabled = !busy && (_mock || ready is not null);
         CancelRequest.IsEnabled = StopSettingsRequest.IsEnabled = busy;
@@ -137,12 +258,24 @@ public partial class AiOrganizingWindow : Window
 
     private void ResetDraft()
     {
-        if (_loading || _closed || DraftTab is null) return;
+        if (_loading || _closed || DraftGrid is null) return;
         _draftPaths.Clear();
         _suggestions.Clear();
         _groups.Clear();
         DraftGrid.ItemsSource = null;
-        DraftTab.IsEnabled = false;
+        _pending = null;
+        // 输入或设置一变，上一次的批次划分就失效了，重试按钮必须跟着失效。
+        _session = null;
+        _request = null;
+        _retry = null;
+        if (RetryButton is not null) RetryButton.IsEnabled = false;
+        if (ConstraintNotice is not null)
+        {
+            ConstraintNotice.Text = string.Empty;
+            ConstraintNotice.Visibility = Visibility.Collapsed;
+        }
+        // 方案一失效，后两步就没有内容可看了，必须退回第一步。
+        if (_step != Step.Settings) ShowStep(Step.Choose);
         UpdateConnection();
     }
 
@@ -152,10 +285,10 @@ public partial class AiOrganizingWindow : Window
         _stale = true;
         _operation?.Cancel();
         ResetDraft();
-        Status.Text = "桌面已变化。关闭智能整理窗口后重新扫描。";
+        Status.Text = "桌面已变化。请重新扫描后再整理。";
     }
 
-    private void Settings_Click(object sender, RoutedEventArgs e) => Tabs.SelectedItem = SettingsTab;
+    private void Settings_Click(object sender, RoutedEventArgs e) => ShowStep(Step.Settings);
     private void Stop_Click(object sender, RoutedEventArgs e) => _operation?.Cancel();
 
     private void ClearKey_Click(object sender, RoutedEventArgs e)
@@ -254,64 +387,74 @@ public partial class AiOrganizingWindow : Window
         {
             var request = await CreateRequestAsync(ct);
             if (request is null) return;
-            var text = JsonSerializer.Serialize(request, new JsonSerializerOptions { WriteIndented = true });
-            var details = new Window
-            {
-                Owner = this, Title = "本次请求数据 · 本机预览", Width = 760, Height = 500,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                Content = new TextBox { Text = text, IsReadOnly = true, TextWrapping = TextWrapping.Wrap,
-                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(14) }
-            };
-            details.ShowDialog();
+            InspectText.Text = JsonSerializer.Serialize(request, new JsonSerializerOptions { WriteIndented = true });
+            InspectPanel.Visibility = Visibility.Visible;
+            Status.Text = "已列出本次将发送的内容。确认无隐私后再生成方案。";
         }, "正在核对本次发送范围…");
 
-    private async void Analyze_Click(object sender, RoutedEventArgs e)
+    private void InspectClose_Click(object sender, RoutedEventArgs e) => InspectPanel.Visibility = Visibility.Collapsed;
+
+    private async void Analyze_Click(object sender, RoutedEventArgs e) => await AnalyzeAsync(null);
+
+    private async void Retry_Click(object sender, RoutedEventArgs e) => await AnalyzeAsync(_retry);
+
+    private async Task AnalyzeAsync(int[]? only)
     {
+        // 重试要沿用上次的请求与会话（含已确定的分区名和已完成批次），因此必须在 ResetDraft 之前取走。
+        var reuseRequest = only is null ? null : _request;
+        var reuseSession = only is null ? null : _session;
         ResetDraft();
         await RunAsync(async ct =>
         {
             var profile = ReadProfile(requireSaved: true);
             if (!_mock && (profile is null || _file.BlockRequests)) { Status.Text = "请先启用模型。"; return; }
-            var request = await CreateRequestAsync(ct);
+            var request = reuseRequest ?? await CreateRequestAsync(ct);
             if (request is null) return;
-            var byName = new Dictionary<string, AiGroup>(StringComparer.OrdinalIgnoreCase);
-            var byKey = new Dictionary<string, AiGroup>(StringComparer.Ordinal);
-            var assignments = new List<AiAssignment>();
-            var existing = BaselineGroups().ToArray();
-            var batches = request.Icons.Chunk(ModelOrganizer.MaxIcons).ToArray();
-            for (var index = 0; index < batches.Length; index++)
-            {
-                ct.ThrowIfCancellationRequested();
-                Status.Text = $"正在分析图标 · {index + 1}/{batches.Length} 批";
-                var current = request with
-                {
-                    Icons = batches[index],
-                    Groups = byKey.Values.Concat(existing).DistinctBy(g => g.Key).Take(ModelOrganizer.MaxGroups).ToArray()
-                };
-                var response = _mock ? SyntheticDraft(current) : await RequestAsync(profile!, current, ct);
-                ct.ThrowIfCancellationRequested();
-                if (!response.Ok) { Status.Text = response.Message + " 可重试或继续使用离线整理。"; return; }
-                var draft = response.Data!;
-                var localKeys = new Dictionary<string, string>(StringComparer.Ordinal);
-                foreach (var group in draft.Groups)
-                {
-                    if (!byName.TryGetValue(group.Label.Trim(), out var canonical))
-                    {
-                        var key = byKey.ContainsKey(group.Key) ? "ai-" + Guid.NewGuid().ToString("N") : group.Key;
-                        canonical = new AiGroup(key, group.Label.Trim(), AiAnchor.Any);
-                        byName.Add(canonical.Label, canonical);
-                        byKey.Add(canonical.Key, canonical);
-                    }
-                    localKeys.Add(group.Key, canonical.Key);
-                }
-                assignments.AddRange(draft.Assignments.Select(row => row with { Group = localKeys[row.Group] }));
-            }
+            var session = reuseSession ?? new AiOrganizeSession(_mock ? MockOrganizer() : NetworkOrganizer(), request);
+            _session = session;
+            _request = request;
+            var result = await session.RunAsync(profile ?? DemoProfile, CurrentSecret(), _file.BlockRequests ? null : _saved?.Consent,
+                only, ct, (index, total) => Status.Text = $"{(only is null ? "正在分析图标" : "正在重试未完成批次")} · {index + 1}/{total} 批");
+            ct.ThrowIfCancellationRequested();
             if (_stale || _closed) return;
+            if (!result.AnySuccess)
+            {
+                // 全部批次都失败时保留错误可操作信息，并允许只重试失败批次。
+                Status.Text = DescribeFailures(result);
+                RetryButton.IsEnabled = result.FailedBatches.Length > 0;
+                _retry = result.FailedBatches;
+                return;
+            }
+            _retry = result.FailedBatches;
             _draftPaths = request.Icons.Where(icon => !icon.Locked).Select(icon =>
                 (icon.Ref, Path: DesktopPanelStore.LocalPath(icon.Path))).Where(icon => icon.Path is not null)
                 .ToDictionary(icon => icon.Ref, icon => icon.Path!, StringComparer.Ordinal);
-            PublishDraft(byKey.Values, assignments);
+            PublishDraft(result);
         }, "正在分析桌面…");
+    }
+
+    private string DescribeFailures(AiOrganizeResult result)
+    {
+        var first = result.Failures[0];
+        var extra = result.Failures.Length > 1 ? $"另有 {result.Failures.Length - 1} 批失败。" : string.Empty;
+        return $"{first.Message}{extra}可重试未完成批次，或继续使用离线整理。";
+    }
+
+    private string? CurrentSecret() =>
+        _saved?.ProtectedKey is { } protectedKey ? AiSettingsFile.Unprotect(protectedKey) : _file.SessionKey;
+
+    private static ModelProfile DemoProfile =>
+        new(ModelOrganizer.NormalizeAddress("https://example.invalid/v1")!, ModelProtocol.OpenAi, "synthetic-demo", ModelOutput.JsonObject);
+
+    private IAiOrganizer NetworkOrganizer() => new ModelOrganizer(_http);
+
+    /// <summary>离线演示用的确定性整理器，只读合成图标，不发起网络请求。</summary>
+    private static IAiOrganizer MockOrganizer() => new DemoOrganizer();
+
+    private sealed class DemoOrganizer : IAiOrganizer
+    {
+        public Task<Result<AiDraft>> AnalyzeAsync(ModelProfile profile, string? key, ModelConsent? consent,
+            AiRequest request, CancellationToken ct) => Task.FromResult(SyntheticDraft(request));
     }
 
     private async Task<AiRequest?> CreateRequestAsync(CancellationToken ct)
@@ -325,23 +468,26 @@ public partial class AiOrganizingWindow : Window
             return null;
         }
         if (!_mock && (ReadProfile(requireSaved: true) is null || _file.BlockRequests)) return null;
+        // 只有带 DesktopItem 的行需要向 Shell 复核路径与快捷方式目标；分区与收纳行用已保存的路径。
         var paths = new Dictionary<string, AiMetadata>(StringComparer.Ordinal);
-        if (_metadata is not null)
+        var ids = selected.Where(i => i.Item is not null).Select(i => i.Item!.ItemId).Distinct(StringComparer.Ordinal).ToArray();
+        if (_metadata is not null && ids.Length != 0)
         {
-            var metadata = await _metadata.ReadAsync(_source, selected.Select(i => i.Item.ItemId).ToArray(), ct);
+            var metadata = await _metadata.ReadAsync(_source, ids, ct);
             if (!metadata.Ok) { Status.Text = metadata.Message; return null; }
             paths = metadata.Data!.ToDictionary(p => p.ItemId, StringComparer.Ordinal);
         }
         ct.ThrowIfCancellationRequested();
         var icons = selected.Select(i =>
         {
-            paths.TryGetValue(i.Item.ItemId, out var path);
-            var displayName = i.Name == i.Item.PersistentKey
-                ? path?.Path is { } file ? Path.GetFileName(file) : "未命名图标"
+            var path = i.Path;
+            paths.TryGetValue(i.Item?.ItemId ?? string.Empty, out var probe);
+            var shortcut = probe?.ShortcutTarget;
+            var displayName = i.Name == i.Item?.PersistentKey
+                ? path is { } file ? Path.GetFileName(file) : "未命名图标"
                 : i.Name;
-            return new AiIcon(i.Ref, displayName, i.Kind, _mock ? $@"C:\SmartDesktop-Demo\{i.Ref}.txt" : path?.Path, path?.ShortcutTarget,
-                i.Item.Metadata?.Extension, i.Item.Metadata?.AppName, i.Baseline?.CategoryId, i.Item.CurrentCell,
-                !i.Item.Movable || _template.LockedPersistentKeys.Contains(i.Item.PersistentKey, StringComparer.Ordinal));
+            return new AiIcon(i.Ref, displayName, i.Kind, _mock ? $@"C:\SmartDesktop-Demo\{i.Ref}.txt" : path, shortcut,
+                i.Item?.Metadata?.Extension, i.Item?.Metadata?.AppName, i.Baseline?.CategoryId, i.Item?.CurrentCell, i.Locked);
         }).ToArray();
         return new AiRequest(intent, _source.Grid.Columns, _source.Grid.Rows, icons, BaselineGroups().ToArray());
     }
@@ -365,22 +511,59 @@ public partial class AiOrganizingWindow : Window
             request.Icons.Select(i => i.Ref).Except(classified.Select(i => i.Ref)).ToArray()));
     }
 
-    private void PublishDraft(IEnumerable<AiGroup> groups, IEnumerable<AiAssignment> assignments)
+    private void PublishDraft(AiOrganizeResult result)
     {
-        foreach (var group in groups) _groups.Add(new GroupRow(group.Key, group.Label));
-        var mapped = assignments.ToDictionary(a => a.Ref, StringComparer.Ordinal);
+        foreach (var group in result.Groups) _groups.Add(new GroupRow(group.Key, group.Label));
+        var mapped = result.Assignments.ToDictionary(a => a.Ref, StringComparer.Ordinal);
         foreach (var row in _icons.Where(i => i.Included))
         {
             mapped.TryGetValue(row.Ref, out var assignment);
-            var eligible = _draftPaths.ContainsKey(row.Ref);
+            var eligible = _draftPaths.ContainsKey(row.Ref) && row.Selectable;
             _suggestions.Add(new SuggestionRow(row, _groups, eligible ? assignment?.Group : null,
-                eligible ? assignment?.Reason ?? "可手动选择分区。" : "没有可用的本地路径，或图标已锁定。", assignment?.Confidence)
+                eligible ? assignment?.Reason ?? "可手动选择分区。" :
+                    row.Selectable ? "没有可用的本地路径，或图标已锁定。" : row.Candidate?.Unavailable ?? "找不到这个项目。",
+                assignment?.Confidence)
             { Eligible = eligible });
         }
+        // 模型一个分区都没给出时仍然可用：放入一个空的「我的分区」，由用户把图标拖进下拉框选定。
+        var manual = _groups.Count == 0;
+        if (manual && _suggestions.Any(s => s.Eligible))
+            _groups.Add(new GroupRow("ai-" + Guid.NewGuid().ToString("N"), "我的分区"));
         DraftGrid.ItemsSource = _suggestions;
-        DraftTab.IsEnabled = _suggestions.Count > 0;
-        Tabs.SelectedItem = DraftTab;
-        Status.Text = $"建议 {_groups.Count} 个分区，{_suggestions.Count(r => r.Group is not null)} 个图标可加入。";
+        ShowStep(Step.Draft);
+        var adopted = _suggestions.Count(r => r.Group is not null);
+        if (manual)
+        {
+            Status.Text = result.Failures.Length > 0
+                ? $"没有拿到可用的分区，{result.Failures.Length} 批未完成。可重试未完成批次，或自行新建分区。"
+                : "模型没有给出分区。已放入一个空分区，可自行选择图标归属后预览。";
+            RetryButton.IsEnabled = result.Failures.Length > 0;
+            ShowConstraints(result.Constraints, _groups.Select(g => g.Label).ToArray());
+            return;
+        }
+        // 一批失败时仍给出已完成部分的建议，并明确还能只重试失败批次。
+        var partial = result.Failures.Length == 0
+            ? string.Empty
+            : $" {result.CompletedBatches}/{result.TotalBatches} 批已完成，{result.Failures.Length} 批未完成。";
+        Status.Text = $"建议 {_groups.Count} 个分区，{adopted} 个图标可加入。{partial}".TrimEnd();
+        RetryButton.IsEnabled = result.Failures.Length > 0;
+        ShowConstraints(result.Constraints, _groups.Select(g => g.Label).ToArray());
+    }
+
+    /// <summary>把「你要求 N 个分区」「保留 X」这类硬约束的核对结果直接摆在生成按钮下方。</summary>
+    private void ShowConstraints(AiConstraintReport report, string[] produced)
+    {
+        var notes = report.Deviations.ToList();
+        if (notes.Count == 0)
+        {
+            ConstraintNotice.Text = report.ExpectedGroups is { } expected
+                ? $"已按你的要求得到 {produced.Length} 个分区（要求 {expected} 个）。"
+                : string.Empty;
+            ConstraintNotice.Visibility = string.IsNullOrEmpty(ConstraintNotice.Text) ? Visibility.Collapsed : Visibility.Visible;
+            return;
+        }
+        ConstraintNotice.Text = string.Join("\n", notes);
+        ConstraintNotice.Visibility = Visibility.Visible;
     }
 
     private void SelectAll_Click(object sender, RoutedEventArgs e)
@@ -431,9 +614,16 @@ public partial class AiOrganizingWindow : Window
         var candidates = _suggestions.Where(row => row.Adopt && row.Group is not null && _draftPaths.ContainsKey(row.Icon.Ref))
             .ToLookup(row => row.Group!, StringComparer.Ordinal);
         var desktop = _mock ? null : DesktopArchive.UserDesktop;
+        // 每条按来源决定动作：桌面文件搬入收纳、已收纳项只重新分组、分区外的引用只改引用、未选中保持原状。
         var groups = _groups.Select(group => new AiPanelGroup(group.Label.Trim(), candidates[group.Key]
-            .Select(row => new AiPanelItem(row.Icon.Item.ItemId, row.Name, _draftPaths[row.Icon.Ref],
-                DesktopArchive.IsDirectChild(_draftPaths[row.Icon.Ref], desktop)))
+            .Select(row =>
+            {
+                var path = _draftPaths[row.Icon.Ref];
+                var action = row.Icon.Candidate is { } candidate
+                    ? AiCandidates.Decide(candidate, selected: true, canArchive: DesktopArchive.IsDirectChild(path, desktop))
+                    : DesktopArchive.IsDirectChild(path, desktop) ? AiCandidateAction.Archive : AiCandidateAction.Reference;
+                return new AiPanelItem(row.Icon.Item?.ItemId ?? row.Icon.Ref, row.Name, path, action);
+            })
             .Where(item => seen.Add(item.Path)).ToArray())).Where(group => group.Count > 0).ToArray();
         if (groups.Length == 0) { Status.Text = "请至少采纳一个具有本地路径的图标。"; return; }
         if (groups.Any(g => g.Name.Length is < 1 or > 32 || g.Name.Any(char.IsControl)) ||
@@ -443,22 +633,68 @@ public partial class AiOrganizingWindow : Window
             return;
         }
         var plan = new AiDesktopPanelPlan(groups, _source.Items.Length - seen.Count);
-        var approved = new AiPanelPreviewWindow(this, plan).ShowDialog() == true;
-        if (!approved || _stale || _closed) return;
+        ShowPreview(plan);
+    }
+
+    /// <summary>第 3 步：把方案摆在同一页，确认与返回都不再开新窗口。</summary>
+    private void ShowPreview(AiDesktopPanelPlan plan)
+    {
+        _pending = plan;
+        PreviewHeader.Text = $"{plan.Groups.Length} 个分区 · {plan.Count} 个图标";
+        var counts = plan.Groups.SelectMany(group => group.Items)
+            .GroupBy(item => item.Action).ToDictionary(group => group.Key, group => group.Count());
+        int Count(AiCandidateAction action) => counts.GetValueOrDefault(action);
+        var archive = Count(AiCandidateAction.Archive);
+        PreviewCounts.Text =
+            $"桌面搬入收纳 {archive} 项 · 已收纳项目重新分组 {Count(AiCandidateAction.Regroup)} 项 · " +
+            $"仅移动分区引用 {Count(AiCandidateAction.Reference)} 项 · 保持原状 {plan.Omitted} 项。";
+        PreviewWarning.Text = "搬到本机收纳目录的项目可从「分区」页的恢复入口移回桌面。同步桌面的变更可能同步到其他设备。";
+        PreviewWarning.Visibility = archive > 0 ? Visibility.Visible : Visibility.Collapsed;
+        PreviewGroups.Children.Clear();
+        foreach (var group in plan.Groups)
+        {
+            var items = new StackPanel();
+            foreach (var item in group.Items)
+                items.Children.Add(new TextBlock
+                {
+                    Text = $"{item.Name} · {item.Verb}", ToolTip = item.Path,
+                    Style = (Style)FindResource("Body"), Margin = new Thickness(12, 2, 0, 2)
+                });
+            PreviewGroups.Children.Add(new Expander
+            {
+                Header = $"{group.Name} · {group.Count} 项", Content = items,
+                IsExpanded = plan.Groups.Length <= 4, Margin = new Thickness(0, 0, 0, 8)
+            });
+        }
+        ShowStep(Step.Review);
+    }
+
+    private void PreviewBack_Click(object sender, RoutedEventArgs e) => ShowStep(Step.Draft);
+
+    private async void ConfirmPreview_Click(object sender, RoutedEventArgs e)
+    {
+        if (_pending is not { } plan || _stale || _closed) return;
+        if (!_mock && (ReadProfile(requireSaved: true) is null || _file.BlockRequests)) return;
+        if (CanApply?.Invoke() == false) return;
         await RunAsync(async ct =>
         {
             if (!_mock)
             {
-                var entries = groups.SelectMany(group => group.Items).ToArray();
-                if (_metadata is null) return;
-                var verified = await _metadata.ReadAsync(_source, entries.Select(item => item.Id).ToArray(), ct);
-                ct.ThrowIfCancellationRequested();
-                if (!verified.Ok) { Status.Text = verified.Message; return; }
-                var paths = verified.Data!.ToDictionary(item => item.ItemId, item => DesktopPanelStore.LocalPath(item.Path), StringComparer.Ordinal);
-                if (entries.Any(item => !StringComparer.OrdinalIgnoreCase.Equals(item.Path, paths.GetValueOrDefault(item.Id))))
+                // 只用桌面扫描来的图标做路径复核；分区与收纳来源的路径来自本机存储，由应用阶段再校验。
+                var onDesktop = _source.Items.Select(item => item.ItemId).ToHashSet(StringComparer.Ordinal);
+                var entries = plan.Groups.SelectMany(group => group.Items)
+                    .Where(item => onDesktop.Contains(item.Id)).ToArray();
+                if (_metadata is not null && entries.Length != 0)
                 {
-                    Status.Text = "有图标路径发生变化，请重新扫描并生成方案。";
-                    return;
+                    var verified = await _metadata.ReadAsync(_source, entries.Select(item => item.Id).ToArray(), ct);
+                    ct.ThrowIfCancellationRequested();
+                    if (!verified.Ok) { Status.Text = verified.Message; return; }
+                    var paths = verified.Data!.ToDictionary(item => item.ItemId, item => DesktopPanelStore.LocalPath(item.Path), StringComparer.Ordinal);
+                    if (entries.Any(item => !StringComparer.OrdinalIgnoreCase.Equals(item.Path, paths.GetValueOrDefault(item.Id))))
+                    {
+                        Status.Text = "有图标路径发生变化，请重新扫描并生成方案。";
+                        return;
+                    }
                 }
             }
             ct.ThrowIfCancellationRequested();
@@ -469,7 +705,9 @@ public partial class AiOrganizingWindow : Window
                 return;
             }
             Accepted = plan;
-            DialogResult = true;
+            _pending = null;
+            Status.Text = $"已应用 {plan.Groups.Length} 个分区，共 {plan.Count} 个图标。";
+            Applied?.Invoke(plan);
         }, "正在复核引用并应用桌面分区…");
     }
 
@@ -484,7 +722,8 @@ public partial class AiOrganizingWindow : Window
         catch (OperationCanceledException) { if (!_stale && !_closed) Status.Text = "已取消本次操作。"; }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            if (!_closed) Status.Text = "操作未完成，请检查模型设置或返回离线整理。";
+            // 不再把所有异常压成一句话：保留异常类型和消息，便于用户回报具体失败原因。
+            if (!_closed) Status.Text = $"{message.Replace("正在", string.Empty).TrimEnd('…', '。')}未完成（{ex.GetType().Name}）：{ex.Message}";
         }
         finally
         {
@@ -493,12 +732,15 @@ public partial class AiOrganizingWindow : Window
         }
     }
 
-    protected override void OnClosed(EventArgs e)
+    private void OnUnloaded(object sender, RoutedEventArgs e) => Dispose();
+
+    /// <summary>页面被替换或窗口关闭时释放网络连接并取消在途请求。</summary>
+    internal void Dispose()
     {
+        if (_closed) return;
         _closed = true;
         _operation?.Cancel();
         _http.Dispose();
-        base.OnClosed(e);
     }
 
     internal async Task ExerciseDemoAsync()
@@ -509,7 +751,7 @@ public partial class AiOrganizingWindow : Window
             throw new InvalidOperationException("参与复选框没有更新发送范围。");
         AnalyzeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         while (_operation is not null) await Task.Yield();
-        if (!DraftTab.IsEnabled || _suggestions.Count == 0)
+        if (Step2Panel.Visibility != Visibility.Visible || _suggestions.Count == 0)
             throw new InvalidOperationException("智能整理演示未进入方案编辑。");
         if (_suggestions.Any(row => ReferenceEquals(row.Icon, _icons[0])))
             throw new InvalidOperationException("被排除的图标仍进入建议。");
@@ -522,22 +764,19 @@ public partial class AiOrganizingWindow : Window
         ((IValueProvider)groupPeer.GetPattern(PatternInterface.Value)!).SetValue("已改名的工具组");
         if (toolsGroup.Label != "已改名的工具组")
             throw new InvalidOperationException("分组名称编辑没有更新当前方案。");
-        async Task Review(bool accept)
-        {
-            var driver = Dispatcher.InvokeAsync(() =>
-            {
-                var review = System.Windows.Application.Current.Windows.OfType<AiPanelPreviewWindow>().Single();
-                if (accept) review.ConfirmButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                else review.Close();
-            }, DispatcherPriority.ApplicationIdle).Task;
-            PreviewButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            await driver;
-            while (_operation is not null) await Task.Yield();
-        }
-        await Review(false);
-        if (Accepted is not null || toolsGroup.Label != "已改名的工具组")
+        // 返回编辑：同一页退回第 2 步，草稿与改名都要保留。
+        PreviewButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        if (Step3Panel.Visibility != Visibility.Visible || _pending is null)
+            throw new InvalidOperationException("预览应停留在同一页的第 3 步。");
+        PreviewBackButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        if (Accepted is not null || Step2Panel.Visibility != Visibility.Visible || toolsGroup.Label != "已改名的工具组")
             throw new InvalidOperationException("返回编辑应保留本次分区草稿并取消确认。");
-        await Review(true);
+        PreviewButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        ConfirmButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        while (_operation is not null) await Task.Yield();
         if (Accepted is null)
             throw new InvalidOperationException("智能整理演示未生成预览：" + Status.Text);
     }
@@ -566,15 +805,31 @@ public partial class AiOrganizingWindow : Window
         return null;
     }
 
-    public sealed class IconRow(DesktopItem item, string reference, CategoryAssignment? baseline) : RowModel
+    /// <summary>一行候选：桌面图标带 DesktopItem，分区／收纳来源只有候选记录与路径。</summary>
+    public sealed class IconRow(DesktopItem? item, string reference, CategoryAssignment? baseline,
+        AiCandidate? candidate, string? path, bool locked) : RowModel
     {
-        public DesktopItem Item { get; } = item;
+        private bool _included = item is null or { Kind: not ItemKind.Unsupported } && !locked;
+        public DesktopItem? Item { get; } = item;
         public string Ref { get; } = reference;
         public CategoryAssignment? Baseline { get; } = baseline;
-        public string Name => Item.DisplayName;
-        public string Kind => Item.Kind.ToString();
+        public AiCandidate? Candidate { get; } = candidate;
+        public string? Path { get; } = path;
+        public bool Locked { get; } = locked;
+        public string Name => Item?.DisplayName ?? Candidate?.Name ?? AiCandidate.NameOf(Path ?? string.Empty);
+        public string Kind => Item?.Kind.ToString() ?? "引用";
         public string Original => DesktopWorkspace.CategoryLabel(Baseline?.CategoryId);
-        private bool _included = item.Kind != ItemKind.Unsupported;
+        public string Origin => Candidate?.Source switch
+        {
+            AiCandidateSource.Desktop => "桌面",
+            AiCandidateSource.Panel => "分区",
+            AiCandidateSource.Archive => "已收纳",
+            _ => Item is null ? "分区" : "桌面"
+        };
+        public string ArchivedText => Candidate?.Archived == true ? "是" : "否";
+        public string PanelName => Candidate?.PanelName ?? string.Empty;
+        /// <summary>文件找不到时不允许参与，避免把已丢失的项目当作可搬移对象。</summary>
+        public bool Selectable => Candidate?.Selectable ?? true;
         public bool Included { get => _included; set => Set(ref _included, value); }
     }
 

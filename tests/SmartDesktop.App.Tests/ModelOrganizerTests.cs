@@ -84,19 +84,20 @@ public sealed class ModelOrganizerTests
     }
 
     [Theory]
-    [InlineData(" ", "stop")]
-    [InlineData("{", "stop")]
-    [InlineData("""{"groups":[],"assignments":[],"unresolved":["forged"]}""", "stop")]
-    [InlineData("""{"groups":[],"assignments":[],"unresolved":["i1"],"command":"bad"}""", "stop")]
-    [InlineData("""{"groups":[],"groups":[],"assignments":[],"unresolved":["i1"]}""", "stop")]
-    [InlineData("""{"groups":[{"key":"study","label":"课程","anchor":"left"}],"assignments":[{"ref":"i1","group":"study","reason":"课程目录","confidence":2}],"unresolved":[]}""", "stop")]
-    [InlineData(Response, "length")]
-    public async Task InvalidUntrustedResultsNeverProduceADraft(string content, string finish)
+    [InlineData(" ", "stop", "AI_BAD_OUTPUT")]
+    [InlineData("{", "stop", "AI_BAD_OUTPUT")]
+    [InlineData("""{"groups":[],"assignments":[],"unresolved":["forged"]}""", "stop", "AI_BAD_OUTPUT")]
+    [InlineData("""{"groups":[],"assignments":[],"unresolved":["i1"],"command":"bad"}""", "stop", "AI_BAD_OUTPUT")]
+    [InlineData("""{"groups":[],"groups":[],"assignments":[],"unresolved":["i1"]}""", "stop", "AI_BAD_OUTPUT")]
+    [InlineData("""{"groups":[{"key":"study","label":"课程","anchor":"left"}],"assignments":[{"ref":"i1","group":"study","reason":"课程目录","confidence":2}],"unresolved":[]}""", "stop", "AI_BAD_OUTPUT")]
+    // 截断此前与格式错误合并为同一错误码，现已单独识别（见 ModelProtocolSignalTests）。
+    [InlineData(Response, "length", "AI_TRUNCATED")]
+    public async Task InvalidUntrustedResultsNeverProduceADraft(string content, string finish, string code)
     {
         using var client = new HttpClient(new Stub((_, _) => Task.FromResult(Reply(ModelProtocol.OpenAi, content, finish))));
         var profile = Profile(ModelProtocol.OpenAi);
         var result = await new ModelOrganizer(client).AnalyzeAsync(profile, "fake-key", Consent(profile), Request, default);
-        Assert.Equal("AI_BAD_OUTPUT", result.Code);
+        Assert.Equal(code, result.Code);
         Assert.Null(result.Data);
     }
 

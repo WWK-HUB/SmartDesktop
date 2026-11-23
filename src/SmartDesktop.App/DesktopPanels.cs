@@ -35,6 +35,7 @@ internal sealed class DesktopPanels : IDisposable
     }
 
     internal bool HasResidentPanels => _windows.Count != 0 && _tray?.Visible == true;
+    internal bool UseShellIcons => _native;
 
     internal void Start()
     {

@@ -65,6 +65,10 @@ public partial class MainWindow
                 var second = views.Single(window => window.PanelId == secondPanel.Id);
                 var sampleFile = Path.GetFullPath(Path.Combine(panelRoot, "测试任务.txt"));
                 File.WriteAllText(sampleFile, "synthetic");
+                var fileIcon = await DesktopFileIcons.GetAsync(sampleFile);
+                var folderIcon = await DesktopFileIcons.GetAsync(Path.GetDirectoryName(sampleFile)!);
+                Check(fileIcon is { IsFrozen: true, PixelWidth: > 0 } && folderIcon is { IsFrozen: true, PixelWidth: > 0 },
+                    "Windows Shell returns shareable icons for a local file and folder");
                 var external = new DataObject(DataFormats.FileDrop, new[] { sampleFile });
                 Check(panels.DropEffect(external, DragDropEffects.Move) == DragDropEffects.None &&
                     panels.DropEffect(external, DragDropEffects.Move | DragDropEffects.Copy) == DragDropEffects.Copy,

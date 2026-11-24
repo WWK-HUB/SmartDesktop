@@ -196,7 +196,82 @@ public partial class MainWindow
                     archiveStore.Load().Select(panel => panel.Name).SequenceEqual([manual.Name, "新归属"]) &&
                     File.ReadAllText(externalFile) == "external fixture",
                     "reorganizing prunes an emptied smart group while preserving empty manual groups and unrelated originals");
+                var sharedDocument = Path.Combine(sharedDesktop, "普通共享文件.txt");
+                File.WriteAllText(sharedDocument, "keep shared document");
+                Check(cleanup.SetIncludeSharedDesktop(true) is null && archiveStore.Read().IncludeSharedDesktop &&
+                    cleanup.CanArchiveShared(sharedShortcut) && !cleanup.CanArchiveShared(sharedDocument) &&
+                    cleanup.AddPaths(manual.Id, [sharedShortcut], archiveDesktopShortcuts: false, sharedConfirmed: false) is not null &&
+                    File.Exists(sharedShortcut), "shared opt-in persists and still requires a confirmed shortcut move");
+                var publicPlan = new AiDesktopPanelPlan([new("已收纳公用快捷方式",
+                    [new("shared", "多人可用", sharedShortcut, AiCandidateAction.Archive)])], 0);
+                Check(cleanup.Apply(publicPlan) is null && !File.Exists(sharedShortcut),
+                    "an approved AI plan archives a public desktop shortcut without leaving a second icon");
+                var entry = cleanup.ArchiveItems.Single();
+                Check(File.ReadAllText(entry.StoredPath) == "shared shortcut bytes" && entry.OriginalPath == sharedShortcut &&
+                    cleanup.Panels.Count(panel => panel.Paths.Contains(entry.StoredPath)) == 1 && File.Exists(sharedDocument),
+                    "public shortcut archive keeps the original public location and one working panel reference");
+                File.WriteAllText(sharedShortcut, "unrelated replacement shortcut");
+                Check(cleanup.RestoreArchive([entry])?.Contains("已有") == true &&
+                    File.ReadAllText(sharedShortcut) == "unrelated replacement shortcut" && File.Exists(entry.StoredPath),
+                    "public restore rejects a name conflict and keeps both files");
+                File.Delete(sharedShortcut);
+                Check(cleanup.SetIncludeSharedDesktop(false) is null && cleanup.RestoreArchive([entry]) is null &&
+                    File.ReadAllText(sharedShortcut) == "shared shortcut bytes" && !File.Exists(entry.StoredPath) &&
+                    cleanup.Panels.All(panel => !panel.Paths.Contains(entry.StoredPath) && !panel.Paths.Contains(sharedShortcut)),
+                    "disabling future intake still permits restore to Public Desktop and removes the panel alias");
+                Check(cleanup.SetIncludeSharedDesktop(true) is null &&
+                    cleanup.AddPaths(manual.Id, [sharedShortcut], archiveDesktopShortcuts: false, sharedConfirmed: true) is null &&
+                    !File.Exists(sharedShortcut) && File.Exists(cleanup.ArchiveItems.Single().StoredPath),
+                    "confirmed manual intake also archives the original shared shortcut");
             }
+            using (var reopened = new DesktopPanels(this, false, new DesktopArchive(archiveStore, desktop, archivePath, sharedDesktop)))
+            {
+                reopened.Start();
+                Check(reopened.IncludeSharedDesktop && reopened.ArchiveItems.Single().OriginalPath == sharedShortcut &&
+                    reopened.ResetAll() is null && File.Exists(sharedShortcut) && reopened.Panels.Length == 0,
+                    "restart preserves shared settings and one-click reset restores the public shortcut");
+                var candidates = AiCandidates.Collect([sharedShortcut], [], [], Path.Exists);
+                AiDesktopPanelPlan? confirmed = null;
+                var editor = new OrganizeView(EmptySnapshot(), [], null, new AiSettingsFile(null), true, candidates)
+                {
+                    CanArchiveShared = reopened.CanArchiveShared,
+                    ApplyPlan = plan => { confirmed = plan; return null; }
+                };
+                try
+                {
+                    editor.Intent.Text = "把公用桌面的合成快捷方式加入工具分区";
+                    editor.AnalyzeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                    editor.PreviewButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Check(editor.PreviewWarning.Text.Contains("所有账户") && editor.PreviewWarning.Text.Contains("1 个公用桌面") &&
+                        confirmed is null && File.Exists(sharedShortcut), "AI preview describes the shared impact before any move");
+                    editor.ConfirmButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Check(confirmed?.Moves.Single().Path == sharedShortcut,
+                        "confirmed AI preview classifies a selected public shortcut as a real archive operation");
+                }
+                finally { editor.Dispose(); }
+            }
+            var interruptedShared = new DesktopArchive(archiveStore, desktop, archivePath, sharedDesktop);
+            interruptedShared.Load();
+            var pendingShared = interruptedShared.Prepare([sharedShortcut]);
+            archiveStore.SaveState(archiveStore.Read() with { Pending = new(false, pendingShared) });
+            Directory.CreateDirectory(Path.GetDirectoryName(pendingShared[0].StoredPath)!);
+            File.Move(sharedShortcut, pendingShared[0].StoredPath);
+            interruptedShared.Load();
+            Check(File.Exists(sharedShortcut) && !File.Exists(pendingShared[0].StoredPath) && archiveStore.Read().Pending is null,
+                "startup rolls back a recorded shared move that can be restored with current permissions");
+            var shellLink = Path.Combine(moveRoot, "测试 Windows 搬移.url");
+            var shellMoved = Path.Combine(sharedDesktop, Path.GetFileName(shellLink));
+            File.WriteAllText(shellLink, "[InternetShortcut]\r\nURL=https://example.invalid/\r\n");
+            SharedShortcutMove.Move(0, shellLink, shellMoved);
+            Check(!File.Exists(shellLink) && File.ReadAllText(shellMoved).Contains("example.invalid"),
+                "Windows Shell moves the synthetic shortcut file itself via the file operation callback");
+            File.WriteAllText(shellLink, "separate file");
+            var shellConflict = false;
+            try { SharedShortcutMove.Move(0, shellLink, shellMoved); }
+            catch (IOException) { shellConflict = true; }
+            Check(shellConflict && File.ReadAllText(shellLink) == "separate file" && File.ReadAllText(shellMoved).Contains("example.invalid"),
+                "Windows Shell wrapper protects a conflicting destination");
             var panelRoot = Path.Combine(folder, $"desktop-panels-{Guid.NewGuid():N}");
             var firstPanel = new DesktopPanel(Guid.NewGuid(), "课程", 40, 70, []);
             var secondPanel = new DesktopPanel(Guid.NewGuid(), "工具", 440, 70, []);

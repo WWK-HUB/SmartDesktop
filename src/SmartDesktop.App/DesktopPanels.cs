@@ -4,6 +4,7 @@ using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Threading;
 using SmartDesktop.Application;
 using Forms = System.Windows.Forms;
@@ -23,19 +24,21 @@ internal sealed class DesktopPanels : IDisposable
     private DesktopPanel[] _panels = [];
     private Forms.NotifyIcon? _tray;
     private bool _invalidStore;
+    private bool _sharedRecovery;
     private Rect _workArea;
     private DraggedItem? _draggedItem;
 
     internal DesktopPanels(MainWindow manager, string? root, bool nativeDesktop)
-        : this(manager, nativeDesktop, CreateArchive(root, nativeDesktop))
+        : this(manager, nativeDesktop, CreateArchive(manager, root, nativeDesktop))
     {
     }
 
-    private static DesktopArchive CreateArchive(string? root, bool nativeDesktop)
+    private static DesktopArchive CreateArchive(MainWindow manager, string? root, bool nativeDesktop)
     {
         var desktop = nativeDesktop ? DesktopArchive.UserDesktop : null;
         return new(new DesktopPanelStore(root), desktop, DesktopArchive.StorageDirectory(root, desktop),
-            nativeDesktop ? DesktopArchive.SharedDesktop : null);
+            nativeDesktop ? DesktopArchive.SharedDesktop : null,
+            nativeDesktop ? (source, destination) => SharedShortcutMove.Move(new WindowInteropHelper(manager).Handle, source, destination) : null);
     }
 
     internal DesktopPanels(MainWindow manager, bool nativeDesktop, DesktopArchive archive)
@@ -54,8 +57,27 @@ internal sealed class DesktopPanels : IDisposable
     internal event Action? Changed;
     internal DesktopPanel[] Panels => _panels;
     internal ArchivedDesktopItem[] ArchiveItems => _invalidStore ? [] : [.. _archive.Items];
-    internal const string SharedDesktopNotice = "项目位于 Windows 公用桌面，将留在桌面上。";
+    internal const string SharedDesktopNotice = "项目位于 Windows 公用桌面。可在设置中启用公用桌面快捷方式整理。";
     internal bool IsOnSharedDesktop(string path) => _archive.IsOnSharedDesktop(path);
+    internal bool CanArchiveShared(string path) => _archive.CanArchiveShared(path);
+    internal bool IncludeSharedDesktop => _archive.IncludeSharedDesktop;
+    internal bool SupportsSharedDesktop => !_invalidStore && _archive.SupportsSharedDesktop;
+    internal bool SharedRecovery => _sharedRecovery;
+
+    internal string SharedExclusion(string path) => !DesktopArchive.IsShortcutFile(path) ?
+        "公用桌面仅支持收纳 .lnk 和 .url 快捷方式。" : !SupportsSharedDesktop ?
+        "公用桌面与应用数据目录须位于同一磁盘。" : SharedDesktopNotice;
+
+    internal string? SetIncludeSharedDesktop(bool enabled)
+    {
+        if (_invalidStore) return "无法读取分区设置。";
+        if (enabled == IncludeSharedDesktop) return null;
+        try { _archive.SetIncludeSharedDesktop(enabled); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        { return "无法保存公用桌面设置，请检查本机数据目录及磁盘位置。"; }
+        Revision++;
+        return null;
+    }
 
     internal string? NameError(string name)
     {
@@ -125,19 +147,36 @@ internal sealed class DesktopPanels : IDisposable
         if (_panels.FirstOrDefault(panel => panel.Id == panelId) is not { } panel) return "分区已不存在，请刷新后重试。";
         if (DesktopPanelStore.LocalPath(input.Trim('"')) is not { } path || !Path.Exists(path))
             return "请输入可访问的本地文件或文件夹路径。";
-        if (IsOnSharedDesktop(path)) return SharedDesktopNotice;
+        if (IsOnSharedDesktop(path))
+        {
+            if (!CanArchiveShared(path)) return SharedExclusion(path);
+            _manager.AskSharedIntake(panelId, [path], archiveDesktopShortcuts: false);
+            return null;
+        }
         if (panel.Paths.Contains(path, Paths)) return "这个项目已在分区中。";
         return SavePanels([.. _panels.Select(item => item.Id == panelId ? item with { Paths = [.. item.Paths, path] } : item)]);
     }
 
-    internal void Start()
+    internal void Start() => Start(allowElevation: false);
+
+    internal string? RetrySharedRecovery()
     {
-        try { _panels = _archive.Load(); }
+        if (!_sharedRecovery) return "没有等待恢复的公用桌面操作。";
+        Start(allowElevation: true);
+        return _invalidStore ? "未能完成收纳恢复。请检查同名文件或访问权限，再重试。" : null;
+    }
+
+    private void Start(bool allowElevation)
+    {
+        try { _panels = _archive.Load(allowElevation); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or Win32Exception)
         {
             _invalidStore = true;
+            _sharedRecovery = _archive.HasSharedRecovery;
             return;
         }
+        _invalidStore = false;
+        _sharedRecovery = false;
         var cleaned = _panels.Select(panel =>
         {
             var paths = panel.Paths.Where(path => !IsOnSharedDesktop(path) && !(panel.AiManaged && _archive.IsOnDesktop(path))).ToArray();
@@ -199,7 +238,8 @@ internal sealed class DesktopPanels : IDisposable
     {
         if (_invalidStore) return "现有分区设置无法读取，请检查数据目录后重试。";
         var itemsToApply = plan.Groups.SelectMany(group => group.Items).ToArray();
-        if (itemsToApply.Any(item => IsOnSharedDesktop(item.Path))) return SharedDesktopNotice;
+        if (itemsToApply.FirstOrDefault(item => IsOnSharedDesktop(item.Path) && (!item.Archive || !CanArchiveShared(item.Path))) is { } excluded)
+            return SharedExclusion(excluded.Path);
         if (itemsToApply.Any(item => !item.Archive && _archive.IsOnDesktop(item.Path)))
             return "有项目仍位于个人桌面，请刷新候选并核对搬移预览。";
         ArchivedDesktopItem[] archived;
@@ -345,55 +385,58 @@ internal sealed class DesktopPanels : IDisposable
 
     internal bool Add(DesktopPanelCard window, IEnumerable<string> paths, bool archiveDesktopShortcuts = false)
     {
-        var panel = Get(window);
         var incoming = paths.Select(DesktopPanelStore.LocalPath).OfType<string>().Distinct(Paths).ToArray();
-        var shared = incoming.Any(IsOnSharedDesktop);
-        if (shared) incoming = [.. incoming.Where(path => !IsOnSharedDesktop(path))];
-        var added = incoming.Except(panel.Paths, Paths).ToArray();
-        var shortcuts = archiveDesktopShortcuts
-            ? incoming.Where(path => _archive.IsOnDesktop(path) && IsShortcutFile(path)).ToArray() : [];
-        if (added.Length == 0 && shortcuts.Length == 0)
+        if (incoming.Any(CanArchiveShared))
         {
-            window.SetStatus(shared ? SharedDesktopNotice : panel.Paths.Length == DesktopPanelStore.MaxItems
-                ? "这个分区已满。" : "请拖入新的本地文件或文件夹。");
-            return false;
+            var panelId = window.PanelId;
+            var eligible = incoming.Where(path => !IsOnSharedDesktop(path) || CanArchiveShared(path)).ToArray();
+            _ = _manager.Dispatcher.BeginInvoke(() => _manager.AskSharedIntake(panelId, eligible, archiveDesktopShortcuts));
+            return true;
         }
-        if (added.Length + panel.Paths.Length > DesktopPanelStore.MaxItems)
-        {
-            window.SetStatus("此次拖入的项目超过分区剩余容量，请减少选择后重试。");
-            return false;
-        }
-        var updated = _panels.Select(current => current.Id == panel.Id ?
-            current with { Paths = [.. current.Paths, .. added] } : current).ToArray();
-        var accepted = false;
-        try
-        {
-            if (shortcuts.Length == 0) accepted = Commit(updated, window);
-            else
-            {
-                var archived = _archive.Prepare(shortcuts);
-                var locations = archived.ToDictionary(item => item.OriginalPath, item => item.StoredPath, Paths);
-                accepted = Commit(Retarget(updated, locations), window, panels => _archive.Apply(panels, archived));
-            }
-        }
-        catch (IOException error)
-        {
-            window.SetStatus(error.Message);
-        }
-        if (shared && accepted) window.SetStatus("已添加可整理项目。公用桌面项目留在原处。");
-        return accepted;
+        if (AddPaths(window.PanelId, incoming, archiveDesktopShortcuts, sharedConfirmed: false) is not { } error) return true;
+        window.SetStatus(error);
+        return false;
     }
 
-    private static bool IsShortcutFile(string path) =>
-        (Paths.Equals(Path.GetExtension(path), ".lnk") || Paths.Equals(Path.GetExtension(path), ".url")) && File.Exists(path);
+    internal string? AddPaths(Guid panelId, string[] incoming, bool archiveDesktopShortcuts, bool sharedConfirmed)
+    {
+        if (_panels.FirstOrDefault(panel => panel.Id == panelId) is not { } panel) return "分区已不存在。";
+        var excluded = incoming.FirstOrDefault(path => IsOnSharedDesktop(path) && (!sharedConfirmed || !CanArchiveShared(path)));
+        if (excluded is not null && sharedConfirmed) return SharedExclusion(excluded);
+        if (excluded is not null) incoming = [.. incoming.Where(path => !IsOnSharedDesktop(path))];
+        var added = incoming.Except(panel.Paths, Paths).ToArray();
+        var shortcuts = incoming.Where(path => CanArchiveShared(path) ||
+            (archiveDesktopShortcuts && _archive.IsOnDesktop(path) && DesktopArchive.IsShortcutFile(path))).ToArray();
+        if (added.Length == 0 && shortcuts.Length == 0)
+            return excluded is not null ? SharedExclusion(excluded) : "请拖入新的本地文件或文件夹。";
+        if (added.Length + panel.Paths.Length > DesktopPanelStore.MaxItems)
+            return "此次拖入的项目超过分区剩余容量，请减少选择后重试。";
+        var updated = _panels.Select(current => current.Id == panel.Id ?
+            current with { Paths = [.. current.Paths, .. added] } : current).ToArray();
+        if (shortcuts.Length == 0) return SavePanels(updated);
+        try
+        {
+            var archived = _archive.Prepare(shortcuts);
+            var locations = archived.ToDictionary(item => item.OriginalPath, item => item.StoredPath, Paths);
+            return SavePanels(Retarget(updated, locations), panels => _archive.Apply(panels, archived));
+        }
+        catch (IOException error) { return error.Message; }
+    }
 
     private ArchivedDesktopItem? FindArchivedItem(string path) => _archive.Items.FirstOrDefault(item => Paths.Equals(item.StoredPath, path));
 
     internal bool ReturnShortcutToDesktop(DesktopPanelCard card, string path)
     {
-        if (!IsShortcutFile(path) || !Get(card).Paths.Contains(path, Paths)) return false;
+        if (!DesktopArchive.IsShortcutFile(path) || !Get(card).Paths.Contains(path, Paths)) return false;
         if (FindArchivedItem(path) is { } item)
+        {
+            if (IsOnSharedDesktop(item.OriginalPath))
+            {
+                _manager.AskSharedRestore(item);
+                return true;
+            }
             return Commit(WithoutRestoredReferences([item]), card, panels => _archive.Restore(panels, [item]));
+        }
         return _archive.IsOnDesktop(path) && Commit(WithoutReferences(new HashSet<string>(Paths) { path }), card);
     }
 
@@ -401,7 +444,7 @@ internal sealed class DesktopPanels : IDisposable
     {
         var item = new DraggedItem(window.PanelId, path, Guid.NewGuid().ToString("N"));
         var data = new DataObject(ItemFormat, item.Token);
-        var exportShortcut = _native && IsShortcutFile(path);
+        var exportShortcut = _native && DesktopArchive.IsShortcutFile(path);
         if (exportShortcut) data.SetData(DataFormats.FileDrop, new[] { path });
         var canReturn = exportShortcut && (FindArchivedItem(path) is not null || _archive.IsOnDesktop(path));
         var returnRequested = false;
@@ -487,6 +530,7 @@ internal sealed class DesktopPanels : IDisposable
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or Win32Exception)
         {
+            _sharedRecovery = _archive.HasSharedRecovery;
             Console.Error.WriteLine($"Desktop panel save failed ({error.HResult:X8}).");
             return write is not null && error is IOException { InnerException: not UnauthorizedAccessException }
                 ? error.Message : "无法保存本机分区数据，请检查数据目录后重试。";

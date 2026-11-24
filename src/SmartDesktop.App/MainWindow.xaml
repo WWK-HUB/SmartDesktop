@@ -53,6 +53,8 @@
                         <Button x:Name="ScanPanelButton" Content="重新扫描桌面" Click="ScanPanelButton_Click" Margin="0,0,6,0"/>
                         <Button x:Name="RevealBoardButton" Content="显示桌面分区" Click="RevealBoardButton_Click" Margin="0,0,6,0"/>
                         <Button x:Name="ResetAllButton" Content="取消所有分区并恢复桌面" Click="ResetAll_Click" Margin="0,0,6,0"/>
+                        <Button x:Name="RetrySharedRecoveryButton" Content="恢复未完成的公用桌面操作" Visibility="Collapsed"
+                                Click="RetrySharedRecovery_Click" Margin="0,0,6,0"/>
                     </WrapPanel>
 
                     <!-- 同页命名：新建与改名都在这块里完成，不再弹独立窗口 -->
@@ -171,6 +173,12 @@
                     <TextBlock x:Name="AvailabilityText" Style="{StaticResource Body}"/>
                     <TextBlock Text="数据位置" Style="{StaticResource Section}"/>
                     <TextBlock x:Name="StorageText" Style="{StaticResource Body}"/>
+                    <TextBlock Text="公用桌面" Style="{StaticResource Section}"/>
+                    <CheckBox x:Name="IncludeSharedDesktopBox" Click="IncludeSharedDesktop_Click" Margin="0,0,0,6">
+                        <TextBlock Text="整理公用桌面快捷方式" TextWrapping="Wrap"/>
+                    </CheckBox>
+                    <TextBlock x:Name="SharedDesktopHint" Style="{StaticResource Body}"
+                               Text="收纳选中的公用快捷方式后，同机所有账户的桌面都会少掉这些图标。恢复会将它们放回公用桌面。Windows 可能要求管理员确认。智能整理按模型授权发送所选快捷方式的元数据。"/>
                     <TextBlock Text="模型与授权" Style="{StaticResource Section}"/>
                     <TextBlock x:Name="AiStateText" Style="{StaticResource Body}"/>
                     <WrapPanel Margin="0,8,0,0">

@@ -49,6 +49,7 @@ public partial class OrganizeView : UserControl
     /// <summary>应用成功后的回调：管理窗口用它退回分区页并刷新。</summary>
     internal Action<AiDesktopPanelPlan>? Applied { get; set; }
     internal Action? RefreshCandidates { get; set; }
+    internal Func<string, bool>? CanArchiveShared { get; init; }
 
     internal OrganizeView(DesktopSnapshot source, IEnumerable<string> lockedPersistentKeys,
         IAiDesktopMetadata? metadata, AiSettingsFile file, bool mock, AiCandidateSet? candidates = null,
@@ -667,9 +668,9 @@ public partial class OrganizeView : UserControl
             .Select(row =>
             {
                 var path = _draftPaths[row.Icon.Ref];
-                var onPersonalDesktop = DesktopArchive.IsDirectChild(path, desktop);
-                var action = row.Icon.Candidate is { } candidate ? AiCandidates.Decide(candidate, selected: true, canArchive: onPersonalDesktop) :
-                    onPersonalDesktop ? AiCandidateAction.Archive : AiCandidateAction.Reference;
+                var archiveDesktopItem = DesktopArchive.IsDirectChild(path, desktop) || CanArchiveShared?.Invoke(path) == true;
+                var action = row.Icon.Candidate is { } candidate ? AiCandidates.Decide(candidate, selected: true, canArchive: archiveDesktopItem) :
+                    archiveDesktopItem ? AiCandidateAction.Archive : AiCandidateAction.Reference;
                 return new AiPanelItem(row.Icon.Item?.ItemId ?? row.Icon.Ref, row.Name, path, action, row.Icon.Candidate?.PanelName);
             })
             .Where(item => seen.Add(item.Path)).ToArray())).Where(group => group.Count > 0).ToArray();
@@ -699,6 +700,8 @@ public partial class OrganizeView : UserControl
         var notices = new List<string>();
         if (_retry is { Length: > 0 }) notices.Add($"本次仅应用已完成的建议。{_retry.Length} 个未完成批次中的项目保持原状。");
         if (archive > 0) notices.Add("已收纳项目可从「分区」页恢复到桌面。同步桌面的变更可能同步到其他设备。");
+        var sharedMoves = plan.Moves.Count(item => CanArchiveShared?.Invoke(item.Path) == true);
+        if (sharedMoves > 0) notices.Add($"将收纳 {sharedMoves} 个公用桌面快捷方式。所有账户的桌面都会少掉这些图标，Windows 可能要求管理员确认。");
         PreviewWarning.Text = string.Join("\n", notices);
         PreviewWarning.Visibility = notices.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         PreviewGroups.Children.Clear();
@@ -708,7 +711,8 @@ public partial class OrganizeView : UserControl
             foreach (var item in group.Items)
                 items.Children.Add(new TextBlock
                 {
-                    Text = item.PreviousPanel is { } from ? $"{item.Name} · 从「{from}」{item.Verb}" : $"{item.Name} · {item.Verb}", ToolTip = item.Path,
+                    Text = item.Archive && CanArchiveShared?.Invoke(item.Path) == true ? $"{item.Name} · 收纳公用桌面快捷方式" :
+                        item.PreviousPanel is { } from ? $"{item.Name} · 从「{from}」{item.Verb}" : $"{item.Name} · {item.Verb}", ToolTip = item.Path,
                     Style = (Style)FindResource("Body"), Margin = new Thickness(12, 2, 0, 2)
                 });
             PreviewGroups.Children.Add(new Expander

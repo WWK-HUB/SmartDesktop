@@ -54,7 +54,7 @@
                         </DockPanel>
                     </Border>
                     <TextBlock Style="{StaticResource Body}" Margin="0,0,0,6"
-                               Text="确认方案后，采纳的个人桌面项目会移入本机收纳目录。公用桌面项目留在原处。"/>
+                               Text="确认方案后，桌面项目会按预览收纳。可在「设置」中启用公用桌面快捷方式整理。"/>
                     <WrapPanel Margin="0,0,0,4">
                         <TextBlock Text="显示" VerticalAlignment="Center" Margin="0,0,6,0"/>
                         <ComboBox x:Name="SourceFilter" Width="150" SelectedIndex="0" SelectionChanged="SourceFilter_Changed"

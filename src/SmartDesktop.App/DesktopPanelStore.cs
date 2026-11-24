@@ -12,7 +12,7 @@ internal sealed record DesktopPanel(Guid Id, string Name, double Left, double To
 internal sealed record ArchivedDesktopItem(string OriginalPath, string StoredPath);
 internal sealed record DesktopArchiveTransaction(bool Returning, ArchivedDesktopItem[] Items);
 internal sealed record DesktopPanelState(int Version, DesktopPanel[] Panels,
-    ArchivedDesktopItem[]? Archive = null, DesktopArchiveTransaction? Pending = null);
+    ArchivedDesktopItem[]? Archive = null, DesktopArchiveTransaction? Pending = null, bool IncludeSharedDesktop = false);
 
 internal sealed class DesktopPanelStore(string? root)
 {

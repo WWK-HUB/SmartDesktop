@@ -1,7 +1,9 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
@@ -37,18 +39,30 @@ internal partial class DesktopPanelCard : UserControl
     }
 
     private readonly DesktopPanels _owner;
+    private readonly DesktopPanelBoard _board;
     private Point _press;
+    private Point? _titlePress;
+    private Point _resizeStart;
+    private double _resizeHeight;
+    private double? _height;
+    private int _count;
     private Item? _pressedItem;
     private bool _inViewport;
     private bool _iconRefreshQueued;
     internal Guid PanelId { get; }
     internal string PanelName => PanelTitle.Text;
+    internal bool Wide { get; private set; }
+    internal bool IsInViewport => _inViewport;
+    internal bool HasOpenMenu => PanelMenu.ContextMenu.IsOpen || ItemsList.ContextMenu.IsOpen;
+    internal TranslateTransform PositionMotion { get; } = new();
 
-    internal DesktopPanelCard(DesktopPanels owner, DesktopPanel panel)
+    internal DesktopPanelCard(DesktopPanels owner, DesktopPanelBoard board, DesktopPanel panel)
     {
         _owner = owner;
+        _board = board;
         PanelId = panel.Id;
         InitializeComponent();
+        RenderTransform = PositionMotion;
         Loaded += (_, _) => QueueVisibleIcons();
         UpdatePanel(panel);
     }
@@ -57,6 +71,10 @@ internal partial class DesktopPanelCard : UserControl
     {
         System.Windows.Automation.AutomationProperties.SetName(this, panel.Name);
         PanelTitle.Text = panel.Name;
+        Wide = panel.Wide;
+        _height = panel.ContentHeight;
+        _count = panel.Paths.Length;
+        SetContentHeight(_height);
         if (ItemsList.ItemsSource is not IEnumerable<Item> previous ||
             !previous.Select(item => item.Path).SequenceEqual(panel.Paths))
         {
@@ -70,6 +88,17 @@ internal partial class DesktopPanelCard : UserControl
         EmptyHint.Visibility = panel.Paths.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         Status.Text = $"{panel.Paths.Length} 项";
     }
+
+    internal void SetContentHeight(double? height)
+    {
+        var available = Math.Max(78, Math.Min(390, _board.MaxHeight - 78));
+        var clamped = height is { } value && double.IsFinite(value) ? Math.Clamp(value, 78, available) : (double?)null;
+        ItemsList.MinHeight = 78;
+        ItemsList.MaxHeight = clamped ?? Math.Min(166, available);
+        ItemsList.MinHeight = clamped ?? 78;
+    }
+
+    internal void UpdateHeightLimit() => SetContentHeight(_height);
 
     internal void SetViewportVisibility(bool visible)
     {
@@ -104,25 +133,19 @@ internal partial class DesktopPanelCard : UserControl
 
     private void ShowMenu(object sender, RoutedEventArgs e)
     {
+        ToggleWidthMenu.IsEnabled = _board.Columns > 1;
+        ToggleWidthMenu.Header = Wide ? "恢复单列宽度" : "横跨两列";
         PanelMenu.ContextMenu.PlacementTarget = PanelMenu;
         PanelMenu.ContextMenu.IsOpen = true;
     }
 
-    private void AddFiles(object sender, RoutedEventArgs e)
-    {
-        var picker = new Microsoft.Win32.OpenFileDialog { Multiselect = true, DereferenceLinks = false };
-        if (picker.ShowDialog(Window.GetWindow(this)) == true) _owner.Add(this, picker.FileNames);
-    }
-
-    private void AddFolder(object sender, RoutedEventArgs e)
-    {
-        var picker = new Microsoft.Win32.OpenFolderDialog();
-        if (picker.ShowDialog(Window.GetWindow(this)) == true) _owner.Add(this, [picker.FolderName]);
-    }
+    private void AddItem(object sender, RoutedEventArgs e) => _owner.OpenAddItem(PanelId);
 
     private void Rename(object sender, RoutedEventArgs e) => _owner.Rename(this);
     private void MoveUp(object sender, RoutedEventArgs e) => _owner.MoveCard(this, -1);
     private void MoveDown(object sender, RoutedEventArgs e) => _owner.MoveCard(this, 1);
+    private void ToggleWidth(object sender, RoutedEventArgs e) => _owner.ResizeCard(this, !Wide, _height);
+    private void ResetSize(object sender, RoutedEventArgs e) => _owner.ResizeCard(this, false, null);
     private void DeletePanel(object sender, RoutedEventArgs e) => _owner.Delete(this);
     private void OpenManager(object sender, RoutedEventArgs e) => _owner.OpenManager();
     private void OpenSelected(object sender, RoutedEventArgs e)
@@ -169,6 +192,65 @@ internal partial class DesktopPanelCard : UserControl
             Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance) return;
         _pressedItem = null;
         _owner.Drag(this, item.Path);
+    }
+
+    private void StartTitleGesture(object sender, MouseButtonEventArgs e)
+    {
+        if (Mouse.Capture((IInputElement)sender)) _titlePress = e.GetPosition(this);
+    }
+
+    private void EndTitleGesture(object sender, MouseEventArgs e)
+    {
+        _titlePress = null;
+        if (ReferenceEquals(Mouse.Captured, sender)) Mouse.Capture(null);
+    }
+
+    private void DragTitle(object sender, MouseEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed) { _titlePress = null; return; }
+        if (_titlePress is not { } press) return;
+        var delta = e.GetPosition(this) - press;
+        if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+        EndTitleGesture(sender, e);
+        _board.DragCard(this);
+    }
+
+    private void ResizeStarted(object sender, DragStartedEventArgs e)
+    {
+        _resizeStart = PointerOnScreen();
+        _resizeHeight = ItemsList.ActualHeight;
+        _board.IsResizing = true;
+    }
+
+    private void ResizeDelta(object sender, DragDeltaEventArgs e)
+    {
+        var (wide, height) = ResizeTarget();
+        SetContentHeight(height);
+        SetStatus(wide == Wide ? $"{_count} 项" : wide ? "松开后横跨两列" : "松开后恢复单列");
+    }
+
+    private void ResizeCompleted(object sender, DragCompletedEventArgs e)
+    {
+        _board.IsResizing = false;
+        SetStatus($"{_count} 项");
+        if (e.Canceled) { SetContentHeight(_height); return; }
+        var (wide, height) = ResizeTarget();
+        var savedHeight = Math.Abs(height - _resizeHeight) < 2 ? _height : height;
+        SetContentHeight(savedHeight);
+        _owner.ResizeCard(this, wide, savedHeight);
+    }
+
+    private Point PointerOnScreen() => PointToScreen(Mouse.GetPosition(this));
+
+    private (bool Wide, double Height) ResizeTarget()
+    {
+        var dpi = VisualTreeHelper.GetDpi(this);
+        var motion = PointerOnScreen() - _resizeStart;
+        var dx = motion.X / dpi.DpiScaleX;
+        var dy = motion.Y / dpi.DpiScaleY;
+        var wide = _board.Columns == 1 ? Wide : Wide ? dx < 42 : dx <= -42;
+        return (wide, Math.Clamp(_resizeHeight + dy, 78, Math.Max(78, Math.Min(390, _board.MaxHeight - 78))));
     }
 
     private void OnDragOver(object sender, DragEventArgs e)

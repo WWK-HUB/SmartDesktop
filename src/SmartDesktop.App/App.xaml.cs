@@ -30,7 +30,8 @@ public partial class App : System.Windows.Application
                 _nativeInstance = NativeInstanceLease.TryAcquire();
                 if (_nativeInstance is null)
                 {
-                    ShowStartupError("真实桌面模式已在当前 Windows 用户下运行。请返回已有窗口。",
+                    if (options.AutoStart) { Shutdown(); return; }
+                    ShowStartupError("SmartDesktop 已在当前 Windows 用户下运行。请返回已有窗口，或从系统托盘打开。",
                         options.ChainReport is not null || options.ReadOnlyCheck);
                     Shutdown(4);
                     return;
@@ -72,7 +73,11 @@ public partial class App : System.Windows.Application
             }
             var window = new MainWindow(session, options.Smoke, options.UiSelfTest);
             MainWindow = window;
-            window.Show();
+            if (!options.Mock && options.SettingsRoot is null && Environment.ProcessPath is { } executable &&
+                string.Equals(System.IO.Path.GetFileName(executable), "SmartDesktop.App.exe", StringComparison.OrdinalIgnoreCase))
+                window.AutoStartRegistration = WindowsAutoStart.CurrentUser(executable);
+            if (options.AutoStart) window.StartInTray();
+            else window.Show();
         }
         catch (Exception problem)
         {
@@ -82,7 +87,8 @@ public partial class App : System.Windows.Application
                 catch (Exception cleanup) { Console.Error.WriteLine(cleanup.GetType().Name); }
             }
             ShowStartupError(problem.Message, e.Args.Any(arg => arg.StartsWith("--native-chain", StringComparison.OrdinalIgnoreCase)
-                || arg is "--smoke" or "--ui-self-test" or "--startup-check"));
+                || arg is "--smoke" or "--ui-self-test" or "--startup-check"
+                || arg.Equals("--autostart", StringComparison.OrdinalIgnoreCase)));
             Shutdown(2);
         }
     }

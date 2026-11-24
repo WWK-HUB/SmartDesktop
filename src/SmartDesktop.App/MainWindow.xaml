@@ -16,7 +16,7 @@
 
         <!-- 标题栏：分区与整理入口都在同一个窗口里 -->
         <Border Grid.Row="0" Background="{StaticResource Pine}" Padding="18,10">
-            <DockPanel>
+            <DockPanel LastChildFill="False">
                 <TextBlock Text="SmartDesktop" Foreground="{StaticResource RailText}" FontSize="18"
                            FontWeight="SemiBold" VerticalAlignment="Center"/>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
@@ -49,10 +49,22 @@
                     <TextBlock x:Name="PanelsHint" Style="{StaticResource Body}" Margin="0,4,0,0"
                                Text="分区显示在桌面右侧，滚轮浏览全部卡片。点击图标打开项目，可把文件拖进卡片，也可以在卡片之间拖动。"/>
 
+                    <Border x:Name="StartupReminder" Visibility="Collapsed" Background="#FFF3DE" BorderBrush="#E4CBA4"
+                            BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,12,0,0">
+                        <StackPanel>
+                            <TextBlock Text="让桌面分区在登录后自动回来" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="StartupReminderText" Style="{StaticResource Body}" Margin="0,4,0,0"/>
+                            <Button x:Name="ReminderAutoStartButton" Content="开启登录自启动" Click="EnableAutoStart_Click"
+                                    HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                        </StackPanel>
+                    </Border>
+
                     <WrapPanel Margin="0,14,0,0">
                         <Button x:Name="ScanPanelButton" Content="重新扫描桌面" Click="ScanPanelButton_Click" Margin="0,0,6,0"/>
                         <Button x:Name="RevealBoardButton" Content="显示桌面分区" Click="RevealBoardButton_Click" Margin="0,0,6,0"/>
                         <Button x:Name="ResetAllButton" Content="取消所有分区并恢复桌面" Click="ResetAll_Click" Margin="0,0,6,0"/>
+                        <Button x:Name="RetrySharedRecoveryButton" Content="恢复未完成的公用桌面操作" Visibility="Collapsed"
+                                Click="RetrySharedRecovery_Click" Margin="0,0,6,0"/>
                     </WrapPanel>
 
                     <!-- 同页命名：新建与改名都在这块里完成，不再弹独立窗口 -->
@@ -116,7 +128,7 @@
 
                     <TextBlock x:Name="ArchiveHeading" Text="已收纳的项目" Style="{StaticResource Section}"/>
                     <TextBlock x:Name="ArchiveHint" Style="{StaticResource Body}"
-                               Text="这些文件已移入本机收纳目录，分区里只保留引用。恢复到桌面后，图标位置由 Windows 安排。"/>
+                               Text="恢复时从分区移除对应图标，并收起空的智能分区。恢复后的桌面位置由 Windows 安排。"/>
                     <WrapPanel Margin="0,6,0,0">
                         <Button x:Name="RestoreAllButton" Content="全部恢复到桌面" Click="RestoreAll_Click" Margin="0,0,6,0"/>
                     </WrapPanel>
@@ -158,7 +170,7 @@
                     <TextBlock x:Name="OrganizeStateText" Style="{StaticResource Body}" Margin="0,10,0,0"
                                AutomationProperties.LiveSetting="Polite"/>
                 </StackPanel>
-                <ContentControl x:Name="OrganizeHost" Visibility="Collapsed"/>
+                <ContentControl x:Name="OrganizeHost" Visibility="Collapsed" Margin="18,14"/>
             </Grid>
 
             <!-- 页面三：设置（运行环境、数据位置、AI 授权状态） -->
@@ -166,11 +178,22 @@
                           Visibility="Collapsed">
                 <StackPanel>
                     <TextBlock Text="设置" FontSize="24" FontWeight="SemiBold"/>
+                    <TextBlock Text="启动" Style="{StaticResource Section}"/>
+                    <CheckBox x:Name="AutoStartBox" Checked="AutoStart_Changed" Unchecked="AutoStart_Changed"
+                              Content="登录 Windows 后自动启动" Margin="0,0,0,6"/>
+                    <TextBlock x:Name="AutoStartHint" Style="{StaticResource Body}"/>
                     <TextBlock Text="运行环境" Style="{StaticResource Section}"/>
                     <TextBlock x:Name="AdapterText" Style="{StaticResource Body}"/>
                     <TextBlock x:Name="AvailabilityText" Style="{StaticResource Body}"/>
                     <TextBlock Text="数据位置" Style="{StaticResource Section}"/>
                     <TextBlock x:Name="StorageText" Style="{StaticResource Body}"/>
+                    <TextBlock Text="公用桌面" Style="{StaticResource Section}"/>
+                    <CheckBox x:Name="IncludeSharedDesktopBox" Checked="IncludeSharedDesktop_Changed"
+                              Unchecked="IncludeSharedDesktop_Changed" Margin="0,0,0,6">
+                        <TextBlock Text="整理公用桌面快捷方式" TextWrapping="Wrap"/>
+                    </CheckBox>
+                    <TextBlock x:Name="SharedDesktopHint" Style="{StaticResource Body}"
+                               Text="收纳选中的公用快捷方式后，同机所有账户的桌面都会少掉这些图标。恢复会将它们放回公用桌面。Windows 可能要求管理员确认。智能整理按模型授权发送所选快捷方式的元数据。"/>
                     <TextBlock Text="模型与授权" Style="{StaticResource Section}"/>
                     <TextBlock x:Name="AiStateText" Style="{StaticResource Body}"/>
                     <WrapPanel Margin="0,8,0,0">
@@ -179,7 +202,7 @@
                     </WrapPanel>
                     <TextBlock Text="退出" Style="{StaticResource Section}"/>
                     <TextBlock Style="{StaticResource Body}"
-                               Text="关闭窗口后进程驻留在托盘，分区继续显示在桌面上。选「退出 SmartDesktop」才会结束进程并撤下桌面分区。"/>
+                               Text="有分区或随 Windows 启动时，关闭管理窗口会保留托盘图标。通过托盘菜单可重新打开或退出。"/>
                 </StackPanel>
             </ScrollViewer>
 
@@ -203,10 +226,14 @@
                                        AutomationProperties.LiveSetting="Polite"/>
                             <TextBlock x:Name="GuideBody" Style="{StaticResource Body}" Margin="0,10,0,0"/>
                             <TextBlock x:Name="GuideHint" Style="{StaticResource Body}" Margin="0,10,0,0"/>
+                            <TextBlock x:Name="GuideAutoStartStatus" Style="{StaticResource Body}" Margin="0,10,0,0"
+                                       Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
                         </StackPanel>
                     </ScrollViewer>
                     <WrapPanel Grid.Row="2" Margin="0,12,0,0">
                         <Button x:Name="GuideBackButton" Content="上一步" Click="GuideBack_Click" Margin="0,0,6,0"/>
+                        <Button x:Name="GuideAutoStartButton" Content="开启登录自启动" Click="EnableAutoStart_Click"
+                                Visibility="Collapsed" Style="{StaticResource Primary}" Margin="0,0,6,0"/>
                         <Button x:Name="GuideNextButton" Content="下一步" Click="GuideNext_Click"
                                 Style="{StaticResource Primary}" Margin="0,0,6,0"/>
                         <Button x:Name="GuideCloseButton" Content="关闭" Click="GuideClose_Click"/>

@@ -5,17 +5,39 @@ using SmartDesktop.Application;
 
 namespace SmartDesktop.App;
 
-internal sealed class DesktopArchive(DesktopPanelStore store, string? desktop, string? root)
+internal sealed class DesktopArchive(DesktopPanelStore store, string? desktop, string? root, string? sharedDesktop = null,
+    Action<string, string>? moveWithPermission = null)
 {
     private static readonly StringComparer Paths = StringComparer.OrdinalIgnoreCase;
+    internal const string RunningAppNotice = "这是 SmartDesktop 正在使用的程序或文件夹，需保留在原位以便下次启动。";
     private DesktopPanelState _state = new(1, []);
 
     internal IReadOnlyList<ArchivedDesktopItem> Items => _state.Archive ?? [];
+    internal bool IncludeSharedDesktop => _state.IncludeSharedDesktop;
+    internal bool KeepBoardOpen => _state.KeepBoardOpen;
+    internal bool HasSharedRecovery => _state.Pending?.Items.Any(item => IsOnSharedDesktop(item.OriginalPath)) == true;
 
     internal bool IsOnDesktop(string path) => IsDirectChild(path, desktop);
+    internal bool IsOnSharedDesktop(string path) => IsDirectChild(path, sharedDesktop);
+    internal bool CanArchiveShared(string path) => IncludeSharedDesktop && IsOnSharedDesktop(path) &&
+        SharedArchiveRoot is not null && IsShortcutFile(path);
+
+    internal bool SupportsSharedDesktop => SharedArchiveRoot is not null;
+
+    private string? SharedArchiveRoot => store.DataRoot is { } data && sharedDesktop is not null &&
+        !Paths.Equals(data, sharedDesktop) && !data.StartsWith(sharedDesktop + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) &&
+        Paths.Equals(Path.GetPathRoot(data), Path.GetPathRoot(sharedDesktop)) ? Path.Combine(data, "shared-desktop-archive") : null;
+
+    internal static bool IsShortcutFile(string path) => IsShortcutName(path) && File.Exists(path);
+
+    private static bool IsShortcutName(string path) =>
+        Paths.Equals(Path.GetExtension(path), ".lnk") || Paths.Equals(Path.GetExtension(path), ".url");
 
     internal static string? UserDesktop => DesktopPanelStore.LocalPath(
         Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
+
+    internal static string? SharedDesktop => DesktopPanelStore.LocalPath(
+        Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory));
 
     internal static string? StorageDirectory(string? settings, string? desktop)
     {
@@ -32,12 +54,18 @@ internal sealed class DesktopArchive(DesktopPanelStore store, string? desktop, s
         DesktopPanelStore.LocalPath(path) is { } full &&
         Paths.Equals(Path.GetDirectoryName(full), desktop);
 
-    internal DesktopPanel[] Load()
+    internal static bool IsRunningAppPath(string path) => DesktopPanelStore.LocalPath(path) is { } full &&
+        (Paths.Equals(full, Environment.ProcessPath) ||
+            AppContext.BaseDirectory.StartsWith(
+                Path.EndsInDirectorySeparator(full) ? full : full + Path.DirectorySeparatorChar,
+                StringComparison.OrdinalIgnoreCase));
+
+    internal DesktopPanel[] Load(bool allowElevation = false)
     {
         _state = store.Read();
         if (_state.Pending is { } pending)
         {
-            Undo(pending, pending.Items.Length);
+            Undo(pending, pending.Items.Length, allowElevation);
             SaveState(_state with { Pending = null });
         }
         return _state.Panels;
@@ -48,10 +76,27 @@ internal sealed class DesktopArchive(DesktopPanelStore store, string? desktop, s
 
     internal ArchivedDesktopItem[] Prepare(IEnumerable<string> paths)
     {
-        var batch = root is null ? null : Path.Combine(root, Guid.NewGuid().ToString("N"));
-        return paths.Select(path => batch is not null && IsOnDesktop(path)
-            ? new ArchivedDesktopItem(path, Path.Combine(batch, Path.GetFileName(path)))
-            : throw new IOException("桌面或收纳目录已变化。请重新生成方案。")).ToArray();
+        return paths.Select(path =>
+        {
+            if (IsRunningAppPath(path)) throw new IOException(RunningAppNotice);
+            var destination = IsOnSharedDesktop(path) ? CanArchiveShared(path) ? SharedArchiveRoot : null :
+                IsOnDesktop(path) ? root : null;
+            if (destination is null) throw new IOException("桌面或收纳设置已变化。请重新检查要收纳的项目。");
+            return new ArchivedDesktopItem(path, Path.Combine(destination, Guid.NewGuid().ToString("N"), Path.GetFileName(path)));
+        }).ToArray();
+    }
+
+    internal void SetIncludeSharedDesktop(bool enabled)
+    {
+        EnsureReady();
+        if (enabled && !SupportsSharedDesktop) throw new IOException("公用桌面需要与本机数据目录位于同一磁盘。");
+        SaveState(_state with { IncludeSharedDesktop = enabled });
+    }
+
+    internal void SetKeepBoardOpen(bool open)
+    {
+        EnsureReady();
+        SaveState(_state with { KeepBoardOpen = open });
     }
 
     /// <summary>收纳记录按原始路径索引，供候选收集与「已在分区」筛选使用。</summary>
@@ -78,7 +123,7 @@ internal sealed class DesktopArchive(DesktopPanelStore store, string? desktop, s
         Transition(panels, [.. Items.Where(item => !selected.Contains(item))], new(true, returning));
     }
 
-    /// <summary>取消全部分区：把收纳中的每一项都放回个人桌面，收纳记录随之清空。</summary>
+    /// <summary>取消全部分区：把收纳中的每一项放回原桌面，收纳记录随之清空。</summary>
     internal void RestoreAll(DesktopPanel[] panels)
     {
         if (Items.Count == 0) { Save(panels); return; }
@@ -95,7 +140,7 @@ internal sealed class DesktopArchive(DesktopPanelStore store, string? desktop, s
         {
             ValidatePaths(item);
             var (from, to) = Direction(pending, item);
-            RequireAvailable(from, to);
+            RequireAvailable(from, to, IsOnSharedDesktop(item.OriginalPath));
         }
         SaveState(old with { Pending = pending });
         var moved = 0;
@@ -104,13 +149,14 @@ internal sealed class DesktopArchive(DesktopPanelStore store, string? desktop, s
             foreach (var item in pending.Items)
             {
                 var (from, to) = Direction(pending, item);
+                var shared = IsOnSharedDesktop(item.OriginalPath);
                 if (!pending.Returning)
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(to)!);
                     ValidatePaths(item);
                 }
-                RequireAvailable(from, to);
-                Move(from, to);
+                RequireAvailable(from, to, shared);
+                Move(from, to, shared, allowElevation: true);
                 moved++;
             }
             SaveState(old with { Panels = panels, Archive = archive });
@@ -119,7 +165,9 @@ internal sealed class DesktopArchive(DesktopPanelStore store, string? desktop, s
         {
             try
             {
-                Undo(pending, moved);
+                // Include an uncertain Shell move in recovery so a failed move cannot be forgotten.
+                var affected = error is AmbiguousMoveException ? Math.Min(moved + 1, pending.Items.Length) : moved;
+                Undo(pending, affected, allowElevation: true);
                 SaveState(old);
             }
             catch (Exception recovery) when (recovery is IOException or UnauthorizedAccessException or Win32Exception)
@@ -130,7 +178,7 @@ internal sealed class DesktopArchive(DesktopPanelStore store, string? desktop, s
         }
     }
 
-    private void Undo(DesktopArchiveTransaction operation, int count)
+    private void Undo(DesktopArchiveTransaction operation, int count, bool allowElevation)
     {
         for (var index = count - 1; index >= 0; index--)
         {
@@ -140,8 +188,9 @@ internal sealed class DesktopArchive(DesktopPanelStore store, string? desktop, s
             var original = Attributes(from);
             var destination = Attributes(to);
             if (original is not null && destination is null) continue;
-            RequireAvailable(to, from);
-            Move(to, from);
+            var shared = IsOnSharedDesktop(item.OriginalPath);
+            RequireAvailable(to, from, shared);
+            Move(to, from, shared, allowElevation);
         }
     }
 
@@ -149,13 +198,15 @@ internal sealed class DesktopArchive(DesktopPanelStore store, string? desktop, s
     {
         var folder = Path.GetDirectoryName(item.StoredPath);
         var settings = store.DataRoot;
-        if (root is null || !IsDirectChild(item.OriginalPath, desktop) || folder is null ||
-            !Paths.Equals(Path.GetDirectoryName(folder), root) ||
+        var shared = IsOnSharedDesktop(item.OriginalPath);
+        var parent = shared ? SharedArchiveRoot : root;
+        if (parent is null || !(shared ? IsShortcutName(item.OriginalPath) && !IsReparsePoint(sharedDesktop!) : IsOnDesktop(item.OriginalPath)) ||
+            folder is null || !Paths.Equals(Path.GetDirectoryName(folder), parent) ||
             !Guid.TryParseExact(Path.GetFileName(folder), "N", out _) ||
             !Paths.Equals(Path.GetFileName(item.OriginalPath), Path.GetFileName(item.StoredPath)) ||
             (settings is not null && (Paths.Equals(settings, item.OriginalPath) ||
                 settings.StartsWith(item.OriginalPath + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))) ||
-            IsReparsePoint(root) || IsReparsePoint(folder))
+            IsReparsePoint(parent) || IsReparsePoint(folder))
             throw new IOException("收纳路径已变化，暂时无法安全搬移。");
     }
 
@@ -171,10 +222,11 @@ internal sealed class DesktopArchive(DesktopPanelStore store, string? desktop, s
 
     private static bool IsReparsePoint(string path) => Attributes(path)?.HasFlag(FileAttributes.ReparsePoint) == true;
 
-    private static void RequireAvailable(string from, string to)
+    private static void RequireAvailable(string from, string to, bool shortcutOnly)
     {
         var source = Attributes(from);
-        if (source is null || source.Value.HasFlag(FileAttributes.ReparsePoint))
+        if (source is null || source.Value.HasFlag(FileAttributes.ReparsePoint) ||
+            (shortcutOnly && source.Value.HasFlag(FileAttributes.Directory)))
             throw new IOException($"无法搬移「{Path.GetFileName(from)}」。项目已移动或属于链接、在线占位文件。");
         if (Attributes(to) is not null)
             throw new IOException($"目标位置已有「{Path.GetFileName(to)}」。请处理同名项目后重试。");
@@ -192,12 +244,25 @@ internal sealed class DesktopArchive(DesktopPanelStore store, string? desktop, s
         _state = state;
     }
 
-    private static void Move(string from, string to)
+    private sealed class AmbiguousMoveException() : IOException("Windows 未能确认快捷方式的移动结果，收纳记录已保留。");
+
+    private void Move(string from, string to, bool shared, bool allowElevation)
     {
         // No replace or copy flag. A rename across volumes must fail without changing either entry.
-        if (!MoveFileEx(@"\\?\" + from, @"\\?\" + to, 0))
-            throw new IOException($"无法搬移「{Path.GetFileName(from)}」。请检查访问权限或关闭占用项目的程序。",
-                new Win32Exception(Marshal.GetLastPInvokeError()));
+        if (MoveFileEx(@"\\?\" + from, @"\\?\" + to, 0)) return;
+        var error = Marshal.GetLastPInvokeError();
+        if (shared && allowElevation && moveWithPermission is not null && error is 5 or 1314)
+        {
+            RequireAvailable(from, to, shortcutOnly: true);
+            try { moveWithPermission(from, to); }
+            catch (IOException) when (Attributes(from) is not null && Attributes(to) is null) { throw; }
+            catch (IOException) when (Attributes(from) is null && Attributes(to) is not null) { return; }
+            catch (IOException) { throw new AmbiguousMoveException(); }
+            if (Attributes(from) is not null || Attributes(to) is null) throw new AmbiguousMoveException();
+            return;
+        }
+        throw new IOException($"无法搬移「{Path.GetFileName(from)}」。请检查访问权限或关闭占用项目的程序。",
+            new Win32Exception(error));
     }
 
     [DllImport("kernel32.dll", EntryPoint = "MoveFileExW", CharSet = CharSet.Unicode, SetLastError = true)]

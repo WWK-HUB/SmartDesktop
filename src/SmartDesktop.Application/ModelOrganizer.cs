@@ -9,7 +9,7 @@ namespace SmartDesktop.Application;
 
 public sealed class ModelOrganizer(HttpClient http) : IAiOrganizer
 {
-    public const int NoticeVersion = 1;
+    public const int NoticeVersion = 2;
     public const int MaxIcons = 48;
     public const int MaxGroups = MaxIcons;
     private const int MaxResponseBytes = 256 * 1024;
@@ -79,7 +79,7 @@ public sealed class ModelOrganizer(HttpClient http) : IAiOrganizer
             返回且只返回一个 JSON 对象：{"groups":[{"key":"study","label":"课程资料","anchor":"any"}],"assignments":[{"ref":"i1","group":"study","reason":"路径包含课程名","confidence":0.8}],"unresolved":[]}
             使用提供的临时 ref。每个 ref 必须恰好出现在 assignments 或 unresolved 一次。
             信息不足、用户要求留在原位、locked 为 true 的图标都放入 unresolved。
-            assignments 的 group 必须出现在 groups 中。同一用途的图标优先归到同一分区，名称用简短易懂的文字。重复用途沿用已有名称。仅返回本批实际使用的分区。
+            assignments 的 group 必须出现在 groups 中。优先遵循 intent 中的分区数量、命名和重新分组要求。用途相同且符合 intent 时沿用已有名称。仅返回本批实际使用的分区。
             anchor 固定返回 any，由程序根据桌面空间自动摆放。
             理由用简短中文且不复述路径，confidence 为 0 至 1 的自评，无法估计时用 null。
             不要返回坐标、命令、额外字段、工具调用或 Markdown。
@@ -124,10 +124,11 @@ public sealed class ModelOrganizer(HttpClient http) : IAiOrganizer
                 var sent = await SendAsync(endpoint, payload, anthropic, key, timeout.Token);
                 if (sent.RetryAfter is { } delay)
                 {
-                    if (attempt >= MaxAttempts)
-                        return Fail(ErrorCodes.AiRateLimit, "模型服务持续限流。请稍后重试，或换用较小的分析范围。");
-                    await Task.Delay(delay, timeout.Token);
-                    continue;
+                    if (attempt < MaxAttempts)
+                    {
+                        await Task.Delay(delay, timeout.Token);
+                        continue;
+                    }
                 }
                 if (!sent.Ok) return Fail(sent.Code!, sent.Message!);
                 return ReadDraft(sent.Content!, request, profile);
@@ -172,10 +173,8 @@ public sealed class ModelOrganizer(HttpClient http) : IAiOrganizer
             // 只在明确可恢复时重试：限流与网关类 5xx，并遵循服务给出的 Retry-After。
             var retry = (int)response.StatusCode is 429 or 502 or 503 or 504
                 ? RetryDelay(response) : null;
-            if (retry is not null)
-                return new Sent(true, null, null, null, retry);
             var failure = await ClassifyFailureAsync(response, ct);
-            return new Sent(false, null, failure.Code, failure.Message, null);
+            return new Sent(false, null, failure.Code, failure.Message, retry);
         }
         if (response.Content.Headers.ContentLength > MaxResponseBytes)
             return new Sent(false, null, ErrorCodes.AiBadOutput, "模型返回内容过大。", null);
@@ -209,8 +208,6 @@ public sealed class ModelOrganizer(HttpClient http) : IAiOrganizer
         return TimeSpan.FromMilliseconds(Math.Max(250, delay));
     }
 
-    private static readonly byte[] ResponseProbe = new byte[4096];
-
     /// <summary>区分「这个服务不支持该输出模式」与其他请求错误。只做分类，不回显正文。</summary>
     private static async Task<(string Code, string Message)> ClassifyFailureAsync(HttpResponseMessage response,
         CancellationToken ct)
@@ -222,16 +219,17 @@ public sealed class ModelOrganizer(HttpClient http) : IAiOrganizer
             try
             {
                 await using var stream = await response.Content.ReadAsStreamAsync(ct);
+                var buffer = new byte[4096];
                 var read = 0;
-                while (read < ResponseProbe.Length)
+                while (read < buffer.Length)
                 {
-                    var count = await stream.ReadAsync(ResponseProbe.AsMemory(read), ct);
+                    var count = await stream.ReadAsync(buffer.AsMemory(read), ct);
                     if (count == 0) break;
                     read += count;
                 }
-                probe = Encoding.UTF8.GetString(ResponseProbe, 0, read);
+                probe = Encoding.UTF8.GetString(buffer, 0, read);
             }
-            catch (Exception ex) when (ex is IOException or HttpRequestException or OperationCanceledException)
+            catch (Exception ex) when (ex is IOException or HttpRequestException)
             {
                 probe = string.Empty;
             }

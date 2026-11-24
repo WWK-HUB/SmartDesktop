@@ -24,7 +24,10 @@
             <Button x:Name="Step2Button" Style="{StaticResource Step}" Content="② 编辑方案" Click="Step2_Click" IsEnabled="False"/>
             <Button x:Name="Step3Button" Style="{StaticResource Step}" Content="③ 确认应用" Click="Step3_Click" IsEnabled="False"/>
             <Button x:Name="SettingsButton" Style="{StaticResource Step}" Content="模型连接" Click="Settings_Click"/>
+            <Button x:Name="RefreshCandidatesButton" Style="{StaticResource Step}" Content="刷新候选" Click="RefreshCandidates_Click"/>
         </WrapPanel>
+        <TextBlock x:Name="ConstraintNotice" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="Collapsed"
+                   AutomationProperties.LiveSetting="Polite"/>
 
         <Grid x:Name="StepHost">
             <!-- 步骤 1：选择候选图标并输入需求 -->
@@ -41,8 +44,6 @@
                         <Button x:Name="InspectButton" Content="查看发送内容" Click="Inspect_Click"/>
                     </WrapPanel>
                     <TextBlock x:Name="Service" Style="{StaticResource Body}" Margin="0,0,0,6"/>
-                    <TextBlock x:Name="ConstraintNotice" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="Collapsed"
-                               AutomationProperties.LiveSetting="Polite"/>
                     <Border x:Name="InspectPanel" Visibility="Collapsed" Background="#EDF2E8" CornerRadius="8"
                             Padding="10" Margin="0,0,0,8">
                         <DockPanel>
@@ -53,7 +54,7 @@
                         </DockPanel>
                     </Border>
                     <TextBlock Style="{StaticResource Body}" Margin="0,0,0,6"
-                               Text="选择要交给模型分析的图标。确认方案后，选中的个人桌面项目会移入本机收纳目录。"/>
+                               Text="确认方案后，桌面项目会按预览收纳。可在「设置」中启用公用桌面快捷方式整理。"/>
                     <WrapPanel Margin="0,0,0,4">
                         <TextBlock Text="显示" VerticalAlignment="Center" Margin="0,0,6,0"/>
                         <ComboBox x:Name="SourceFilter" Width="150" SelectedIndex="0" SelectionChanged="SourceFilter_Changed"
@@ -65,6 +66,7 @@
                         <Button Content="全选" Click="SelectAllIcons_Click" Padding="10,4" Margin="8,0,6,0"/>
                         <Button Content="清空" Click="SelectNoneIcons_Click" Padding="10,4" Margin="0,0,8,0"/>
                         <TextBlock x:Name="SourceSummary" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
+                        <TextBlock x:Name="SelectionCount" Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource Accent}"/>
                     </WrapPanel>
                 </StackPanel>
                 <DataGrid x:Name="IconsGrid" AutomationProperties.Name="本次参与整理的图标" Margin="0,4,0,0">
@@ -81,7 +83,7 @@
                         <DataGridTextColumn Header="来源" Binding="{Binding Origin}" Width="96"/>
                         <DataGridTextColumn Header="已收纳" Binding="{Binding ArchivedText}" Width="72"/>
                         <DataGridTextColumn Header="所在分区" Binding="{Binding PanelName}" Width="120"/>
-                        <DataGridTextColumn Header="当前分类" Binding="{Binding Original}" Width="140"/>
+                        <DataGridTextColumn Header="状态" Binding="{Binding Availability}" Width="*"/>
                         <DataGridTextColumn Header="类型" Binding="{Binding Kind}" Width="96"/>
                     </DataGrid.Columns>
                 </DataGrid>
@@ -98,6 +100,7 @@
                     <Button Style="{StaticResource LocalButton}" Content="分组上移" Click="GroupUp_Click"/>
                     <Button Style="{StaticResource LocalButton}" Content="分组下移" Click="GroupDown_Click"/>
                     <Button x:Name="PreviewButton" Style="{StaticResource Primary}" Content="预览桌面分区" Click="Preview_Click"/>
+                    <Button x:Name="RetryDraftButton" Content="重试未完成批次" Click="Retry_Click" Visibility="Collapsed"/>
                 </WrapPanel>
                 <Grid>
                     <Grid.RowDefinitions>
@@ -129,18 +132,20 @@
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
                             <DataGridTextColumn Header="图标" Binding="{Binding Name}" Width="120"/>
-                            <DataGridTextColumn Header="原分类" Binding="{Binding Original}" Width="80"/>
-                            <DataGridComboBoxColumn Header="建议分类" Width="125"
+                            <DataGridTextColumn Header="原分区" Binding="{Binding Original}" Width="80"/>
+                            <DataGridComboBoxColumn Header="目标分区" Width="125"
                                                     SelectedValueBinding="{Binding Group, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                     SelectedValuePath="Key" DisplayMemberPath="Label">
                                 <DataGridComboBoxColumn.ElementStyle>
                                     <Style TargetType="ComboBox">
                                         <Setter Property="ItemsSource" Value="{Binding Options}"/>
+                                        <Setter Property="IsEnabled" Value="{Binding Eligible}"/>
                                     </Style>
                                 </DataGridComboBoxColumn.ElementStyle>
                                 <DataGridComboBoxColumn.EditingElementStyle>
                                     <Style TargetType="ComboBox">
                                         <Setter Property="ItemsSource" Value="{Binding Options}"/>
+                                        <Setter Property="IsEnabled" Value="{Binding Eligible}"/>
                                     </Style>
                                 </DataGridComboBoxColumn.EditingElementStyle>
                             </DataGridComboBoxColumn>
@@ -176,12 +181,13 @@
                     <Button Content="返回整理" Click="Step1_Click" Margin="0,0,10,0"/>
                 </WrapPanel>
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <Grid>
+                    <Grid SizeChanged="SettingsLayout_SizeChanged">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="11*"/>
-                            <ColumnDefinition Width="16"/>
-                            <ColumnDefinition Width="10*"/>
+                            <ColumnDefinition x:Name="SettingsGap" Width="16"/>
+                            <ColumnDefinition x:Name="ConsentColumn" Width="10*"/>
                         </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                         <StackPanel Grid.Column="0">
                             <TextBlock Text="连接参数" FontSize="21" FontWeight="SemiBold" Margin="0,0,0,8"/>
                             <TextBlock Text="协议" Style="{StaticResource Body}"/>
@@ -196,11 +202,12 @@
                             <TextBlock Text="API 密钥" Style="{StaticResource Body}"/>
                             <PasswordBox x:Name="Secret" MaxLength="4096" Margin="0,2,0,4" PasswordChanged="SettingsChanged"/>
                             <TextBlock x:Name="KeyHint" Style="{StaticResource Body}" Margin="0,0,0,6"/>
-                            <CheckBox x:Name="RememberKey" Content="在当前 Windows 用户下加密保存密钥" IsChecked="True"
-                                      Margin="0,0,0,8" Checked="SettingsChanged" Unchecked="SettingsChanged"/>
+                            <CheckBox x:Name="RememberKey" IsChecked="True" Margin="0,0,0,8" Checked="SettingsChanged" Unchecked="SettingsChanged">
+                                <TextBlock Text="在当前 Windows 用户下加密保存密钥" TextWrapping="Wrap"/>
+                            </CheckBox>
                             <WrapPanel>
                                 <Button Content="清除密钥" Click="ClearKey_Click" Margin="0,0,10,8"/>
-                                <ComboBox x:Name="OutputMode" Width="250" SelectedIndex="0" Margin="0,0,0,8"
+                                <ComboBox x:Name="OutputMode" MaxWidth="250" SelectedIndex="0" Margin="0,0,0,8"
                                           SelectionChanged="SettingsChanged">
                                     <ComboBoxItem Content="协议默认输出方式"/>
                                     <ComboBoxItem Content="JSON Schema（服务支持时）"/>
@@ -211,11 +218,11 @@
                                 <Button x:Name="SaveButton" Content="保存连接设置" Click="Save_Click" Margin="0,0,10,8"/>
                             </WrapPanel>
                         </StackPanel>
-                        <Border Grid.Column="2" Background="#EDF2E8" CornerRadius="8" Padding="15">
+                        <Border x:Name="ConsentCard" Grid.Column="2" Background="#EDF2E8" CornerRadius="8" Padding="15">
                             <StackPanel>
                                 <TextBlock Text="数据授权" FontSize="21" FontWeight="SemiBold" Margin="0,0,0,8"/>
                                 <TextBlock x:Name="ConsentNotice" Style="{StaticResource Body}" Foreground="{StaticResource Ink}"/>
-                                <CheckBox x:Name="ConsentBox" Margin="0,10,0,10" Checked="SettingsChanged" Unchecked="SettingsChanged">
+                                <CheckBox x:Name="ConsentBox" Margin="0,10,0,10">
                                     <TextBlock TextWrapping="Wrap" Text="我已知晓并同意将上述信息发送至当前设置的模型服务"/>
                                 </CheckBox>
                                 <WrapPanel>

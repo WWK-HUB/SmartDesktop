@@ -50,10 +50,10 @@ public sealed class AiOrganizeSession(IAiOrganizer organizer, AiRequest request)
         int[]? indices, CancellationToken ct, Action<int, int>? onBatch = null)
     {
         var targets = indices ?? Enumerable.Range(0, Batches).ToArray();
-        foreach (var index in targets.Order())
+        foreach (var index in targets.Distinct().Order())
         {
             ct.ThrowIfCancellationRequested();
-            if (index < 0 || index >= Batches) continue;
+            if (index < 0 || index >= Batches || _completed.Contains(index)) continue;
             onBatch?.Invoke(index, Batches);
             var slice = Request.Icons.Skip(index * BatchSize).Take(BatchSize).ToArray();
             var current = Request with
@@ -66,7 +66,6 @@ public sealed class AiOrganizeSession(IAiOrganizer organizer, AiRequest request)
             if (!response.Ok)
             {
                 _failures[index] = new AiBatchFailure(index, response.Code, response.Message);
-                _completed.Remove(index);
                 continue;
             }
             _failures.Remove(index);
@@ -85,7 +84,7 @@ public sealed class AiOrganizeSession(IAiOrganizer organizer, AiRequest request)
             var label = group.Label.Trim();
             if (!_byLabel.TryGetValue(label, out var canonicalKey))
             {
-                canonicalKey = _byKey.ContainsKey(group.Key) || _byLabel.ContainsKey(label)
+                canonicalKey = _byKey.ContainsKey(group.Key)
                     ? "ai-" + Guid.NewGuid().ToString("N") : group.Key;
                 var canonical = new AiGroup(canonicalKey, label, AiAnchor.Any);
                 _groups.Add(canonical);

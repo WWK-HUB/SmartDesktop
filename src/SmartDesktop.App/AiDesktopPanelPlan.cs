@@ -7,7 +7,7 @@ namespace SmartDesktop.App;
 /// 默认是最保守的「只改引用」——没有明确判定为桌面直系子项时绝不搬文件。
 /// </summary>
 internal sealed record AiPanelItem(string Id, string Name, string Path,
-    AiCandidateAction Action = AiCandidateAction.Reference)
+    AiCandidateAction Action = AiCandidateAction.Reference, string? PreviousPanel = null)
 {
     internal bool Archive => Action == AiCandidateAction.Archive;
 

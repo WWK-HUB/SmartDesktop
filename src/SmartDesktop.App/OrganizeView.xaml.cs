@@ -22,12 +22,10 @@ public partial class OrganizeView : UserControl
     private enum Step { Choose, Draft, Review, Settings }
 
     private readonly DesktopSnapshot _source;
-    private readonly LayoutTemplate _template;
     private readonly IAiDesktopMetadata? _metadata;
     private readonly AiSettingsFile _file;
     private readonly bool _mock;
     private readonly HttpClient _http = ModelOrganizer.CreateClient();
-    private readonly CategoryAssignment[] _baseline;
     private readonly AiCandidateSet _candidates;
     private readonly IconRow[] _icons;
     private readonly ObservableCollection<GroupRow> _groups = [];
@@ -41,6 +39,7 @@ public partial class OrganizeView : UserControl
     private bool _closed;
     private bool _stale;
     private bool _clearKey;
+    private bool _changingSelection;
     private Step _step = Step.Choose;
     private AiDesktopPanelPlan? _pending;
 
@@ -49,22 +48,21 @@ public partial class OrganizeView : UserControl
     internal Func<AiDesktopPanelPlan, string?>? ApplyPlan { get; set; }
     /// <summary>应用成功后的回调：管理窗口用它退回分区页并刷新。</summary>
     internal Action<AiDesktopPanelPlan>? Applied { get; set; }
-    /// <summary>模型设置变化后由宿主决定是否重新开始（换设置就作废旧方案）。</summary>
-    internal Func<bool>? CanApply { get; set; }
+    internal Action? RefreshCandidates { get; set; }
+    internal Func<string, bool>? CanArchiveShared { get; init; }
 
-    internal OrganizeView(DesktopSnapshot source, LayoutTemplate template, CategoryAssignment[] baseline,
+    internal OrganizeView(DesktopSnapshot source, IEnumerable<string> lockedPersistentKeys,
         IAiDesktopMetadata? metadata, AiSettingsFile file, bool mock, AiCandidateSet? candidates = null,
         IReadOnlyDictionary<string, string>? pathByItemId = null)
     {
         _source = source;
-        _template = template;
-        _baseline = baseline;
         _metadata = metadata;
         _file = file;
         _mock = mock;
         _candidates = candidates ?? AiCandidateSet.Empty;
         var paths = pathByItemId ?? new Dictionary<string, string>(StringComparer.Ordinal);
         // 三个来源合成一份候选清单：桌面图标带 DesktopItem，分区与收纳来源只有路径。
+        var lockedKeys = lockedPersistentKeys.ToHashSet(StringComparer.Ordinal);
         var byPath = new Dictionary<string, AiCandidate>(StringComparer.OrdinalIgnoreCase);
         foreach (var candidate in _candidates.Items) byPath[candidate.Path] = candidate;
         var rows = new List<IconRow>(source.Items.Length + _candidates.Items.Length);
@@ -74,24 +72,30 @@ public partial class OrganizeView : UserControl
             paths.TryGetValue(item.ItemId, out var raw);
             var path = DesktopPanelStore.LocalPath(raw);
             byPath.TryGetValue(path ?? string.Empty, out var candidate);
-            if (path is not null) seen.Add(path);
+            if (path is not null && !seen.Add(path)) continue;
             rows.Add(Row(item, $"i{rows.Count + 1}", candidate, path ?? candidate?.Path));
         }
         foreach (var candidate in _candidates.Items.OrderBy(item => item.Source).ThenBy(item => item.Name, StringComparer.CurrentCulture))
         {
-            if (!candidate.Selectable || !seen.Add(candidate.Path)) continue;
+            if (!seen.Add(candidate.Path)) continue;
             rows.Add(Row(null, $"i{rows.Count + 1}", candidate, candidate.Path));
         }
         _icons = [.. rows];
 
         IconRow Row(DesktopItem? item, string reference, AiCandidate? candidate, string? path) =>
-            new(item, reference, item is null ? null : baseline.FirstOrDefault(a => a.ItemId == item.ItemId), candidate, path,
-                item is not null && (!item.Movable || _template.LockedPersistentKeys.Contains(item.PersistentKey, StringComparer.Ordinal)));
+            new(item, reference, candidate, path,
+                item is not null && (!item.Movable || item.PersistentKey is { } key && lockedKeys.Contains(key)),
+                _mock || path is not null);
 
         InitializeComponent();
         ApplyFilter();
         GroupsGrid.ItemsSource = _groups;
-        foreach (var icon in _icons) icon.PropertyChanged += (_, _) => ResetDraft();
+        foreach (var icon in _icons) icon.PropertyChanged += (_, _) =>
+        {
+            if (_changingSelection) return;
+            ResetDraft();
+            UpdateSelectionCount();
+        };
         try
         {
             _saved = _file.Load();
@@ -146,7 +150,19 @@ public partial class OrganizeView : UserControl
 
     private void Step1_Click(object sender, RoutedEventArgs e) => ShowStep(Step.Choose);
     private void Step2_Click(object sender, RoutedEventArgs e) { if (Step2Button.IsEnabled) ShowStep(Step.Draft); }
-    private void Step3_Click(object sender, RoutedEventArgs e) { if (Step3Button.IsEnabled) ShowStep(Step.Review); }
+    private void Step3_Click(object sender, RoutedEventArgs e) { if (Step3Button.IsEnabled) Preview_Click(sender, e); }
+    private void RefreshCandidates_Click(object sender, RoutedEventArgs e) => RefreshCandidates?.Invoke();
+
+    private void SettingsLayout_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (!e.WidthChanged) return;
+        var narrow = e.NewSize.Width < 660;
+        Grid.SetColumn(ConsentCard, narrow ? 0 : 2);
+        Grid.SetRow(ConsentCard, narrow ? 1 : 0);
+        SettingsGap.Width = new GridLength(narrow ? 0 : 16);
+        ConsentColumn.Width = narrow ? new GridLength(0) : new GridLength(10, GridUnitType.Star);
+        ConsentCard.Margin = new Thickness(0, narrow ? 14 : 0, 0, 0);
+    }
 
     /// <summary>按来源筛选候选清单：全部 / 桌面剩余 / 已在分区。</summary>
     private AiCandidateFilter CurrentFilter => SourceFilter?.SelectedIndex switch
@@ -176,6 +192,24 @@ public partial class OrganizeView : UserControl
         SourceSummary.Text = filter == AiCandidateFilter.All
             ? $"共 {rows.Length} 个候选，其中 {archived} 个已收纳、{inPanels} 个已在分区。"
             : $"当前显示 {rows.Length} 个；全部候选 {_icons.Length} 个，其中 {archived} 个已收纳、{inPanels} 个已在分区。";
+        UpdateSelectionCount();
+    }
+
+    private void UpdateSelectionCount() => SelectionCount.Text = $"已选 {_icons.Count(row => row.Included)} 项";
+
+    internal HashSet<string> IncludedKeys() => _icons.Where(row => row.Included)
+        .Select(row => row.SelectionKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    internal void RestoreSelection(HashSet<string> keys) => UpdateSelection(_icons, row => keys.Contains(row.SelectionKey));
+
+    private void UpdateSelection(IEnumerable<IconRow> rows, Func<IconRow, bool> include)
+    {
+        if (_operation is not null) return;
+        _changingSelection = true;
+        try { foreach (var row in rows) row.Included = include(row); }
+        finally { _changingSelection = false; }
+        ResetDraft();
+        UpdateSelectionCount();
     }
 
     private void SourceFilter_Changed(object sender, SelectionChangedEventArgs e)
@@ -187,13 +221,13 @@ public partial class OrganizeView : UserControl
     private void SelectAllIcons_Click(object sender, RoutedEventArgs e)
     {
         var filter = CurrentFilter;
-        foreach (var row in _icons.Where(row => InFilter(row, filter) && row.Selectable)) row.Included = true;
+        UpdateSelection(_icons.Where(row => InFilter(row, filter)), _ => true);
     }
 
     private void SelectNoneIcons_Click(object sender, RoutedEventArgs e)
     {
         var filter = CurrentFilter;
-        foreach (var row in _icons.Where(row => InFilter(row, filter))) row.Included = false;
+        UpdateSelection(_icons.Where(row => InFilter(row, filter)), _ => false);
     }
 
     private ModelProfile? ReadProfile(bool requireSaved = false)
@@ -222,7 +256,7 @@ public partial class OrganizeView : UserControl
         var endpoint = profile is null ? "填写地址与模型后显示目的地址" :
             new Uri(profile.BaseUri, profile.Protocol == ModelProtocol.Anthropic ? "messages" : "chat/completions").AbsoluteUri;
         ConsentNotice.Text = $"请求目的地：{endpoint}。模型：{profile?.Model ?? "未填写"}。\n\n" +
-            "使用智能整理时，将向你配置的模型服务发送所选图标的名称、完整文件或文件夹路径、可读取的快捷方式目标路径、类型、扩展名、应用名称、分类、格点、锁定状态及你的整理要求。路径可能含用户名和项目名称。服务按其规则处理和计费。\n\n" +
+            "将向当前模型服务发送所选桌面、分区或收纳项目的名称、文件路径、可读取的快捷方式目标路径、类型、扩展名、应用名称、所在分区、格点、锁定状态、现有分区名称及你的整理要求。收纳项目使用原桌面路径。数据可能含用户名和项目名称。服务按其规则处理和计费。\n\n" +
             "密钥只用于服务鉴权。不会发送文件正文、截图、启动参数或内部持久身份。授权可撤回，已发送的数据由服务处理。搬移桌面项目需要另外确认方案。";
         var ready = ReadProfile(requireSaved: true);
         Service.Text = _mock ? "演示 · 使用合成桌面与固定测试响应" : ready is null
@@ -235,11 +269,15 @@ public partial class OrganizeView : UserControl
         AnalyzeButton.IsEnabled = !busy && !_stale && (_mock || ready is not null);
         // 只有存在失败批次且会话仍然可用时才允许「重试未完成批次」。
         RetryButton.IsEnabled = !busy && !_stale && _retry is { Length: > 0 } && _session is not null;
+        RetryDraftButton.IsEnabled = RetryButton.IsEnabled;
+        RetryDraftButton.Visibility = _retry is { Length: > 0 } ? Visibility.Visible : Visibility.Collapsed;
         InspectButton.IsEnabled = AnalyzeButton.IsEnabled;
         TestButton.IsEnabled = !busy && (_mock || ready is not null);
         CancelRequest.IsEnabled = StopSettingsRequest.IsEnabled = busy;
         SaveButton.IsEnabled = GrantButton.IsEnabled = !busy && profile is not null;
         PreviewButton.IsEnabled = !busy && !_stale && _suggestions.Count != 0;
+        ConfirmButton.IsEnabled = !busy && !_stale;
+        RefreshCandidatesButton.IsEnabled = !busy;
         IconsGrid.IsEnabled = Intent.IsEnabled = !busy;
     }
 
@@ -268,6 +306,7 @@ public partial class OrganizeView : UserControl
         _session = null;
         _request = null;
         _retry = null;
+        InspectPanel.Visibility = Visibility.Collapsed;
         if (RetryButton is not null) RetryButton.IsEnabled = false;
         if (ConstraintNotice is not null)
         {
@@ -285,7 +324,7 @@ public partial class OrganizeView : UserControl
         _stale = true;
         _operation?.Cancel();
         ResetDraft();
-        Status.Text = "桌面已变化。请重新扫描后再整理。";
+        Status.Text = "桌面已变化。点击「刷新候选」后继续整理。";
     }
 
     private void Settings_Click(object sender, RoutedEventArgs e) => ShowStep(Step.Settings);
@@ -400,17 +439,15 @@ public partial class OrganizeView : UserControl
 
     private async Task AnalyzeAsync(int[]? only)
     {
-        // 重试要沿用上次的请求与会话（含已确定的分区名和已完成批次），因此必须在 ResetDraft 之前取走。
-        var reuseRequest = only is null ? null : _request;
-        var reuseSession = only is null ? null : _session;
-        ResetDraft();
+        if (_operation is not null || _stale || _closed) return;
+        if (only is null) ResetDraft();
         await RunAsync(async ct =>
         {
             var profile = ReadProfile(requireSaved: true);
             if (!_mock && (profile is null || _file.BlockRequests)) { Status.Text = "请先启用模型。"; return; }
-            var request = reuseRequest ?? await CreateRequestAsync(ct);
+            var request = _request ?? await CreateRequestAsync(ct);
             if (request is null) return;
-            var session = reuseSession ?? new AiOrganizeSession(_mock ? MockOrganizer() : NetworkOrganizer(), request);
+            var session = _session ?? new AiOrganizeSession(_mock ? MockOrganizer() : NetworkOrganizer(), request);
             _session = session;
             _request = request;
             var result = await session.RunAsync(profile ?? DemoProfile, CurrentSecret(), _file.BlockRequests ? null : _saved?.Consent,
@@ -426,9 +463,9 @@ public partial class OrganizeView : UserControl
                 return;
             }
             _retry = result.FailedBatches;
-            _draftPaths = request.Icons.Where(icon => !icon.Locked).Select(icon =>
-                (icon.Ref, Path: DesktopPanelStore.LocalPath(icon.Path))).Where(icon => icon.Path is not null)
-                .ToDictionary(icon => icon.Ref, icon => icon.Path!, StringComparer.Ordinal);
+            var selected = request.Icons.Where(icon => !icon.Locked).Select(icon => icon.Ref).ToHashSet(StringComparer.Ordinal);
+            _draftPaths = _icons.Where(row => selected.Contains(row.Ref)).ToDictionary(row => row.Ref,
+                row => row.Path ?? $@"C:\SmartDesktop-Demo\{row.Ref}.txt", StringComparer.Ordinal);
             PublishDraft(result);
         }, "正在分析桌面…");
     }
@@ -437,7 +474,7 @@ public partial class OrganizeView : UserControl
     {
         var first = result.Failures[0];
         var extra = result.Failures.Length > 1 ? $"另有 {result.Failures.Length - 1} 批失败。" : string.Empty;
-        return $"{first.Message}{extra}可重试未完成批次，或继续使用离线整理。";
+        return $"{first.Message}{extra}可重试未完成批次，也可回到分区页手动整理。";
     }
 
     private string? CurrentSecret() =>
@@ -460,7 +497,7 @@ public partial class OrganizeView : UserControl
     private async Task<AiRequest?> CreateRequestAsync(CancellationToken ct)
     {
         IconsGrid.CommitEdit();
-        var selected = _icons.Where(i => i.Included).ToArray();
+        var selected = _icons.Where(i => i.Included && i.Selectable).ToArray();
         var intent = Intent.Text.Trim();
         if (_stale || selected.Length == 0 || selected.Length > ModelOrganizer.MaxIcons * 12 || intent.Length == 0)
         {
@@ -476,25 +513,31 @@ public partial class OrganizeView : UserControl
             var metadata = await _metadata.ReadAsync(_source, ids, ct);
             if (!metadata.Ok) { Status.Text = metadata.Message; return null; }
             paths = metadata.Data!.ToDictionary(p => p.ItemId, StringComparer.Ordinal);
+            if (selected.Any(row => row.Item is { } item && !StringComparer.OrdinalIgnoreCase.Equals(row.Path,
+                    DesktopPanelStore.LocalPath(paths.GetValueOrDefault(item.ItemId)?.Path))))
+            {
+                Status.Text = "桌面项目路径已变化，请刷新候选。";
+                return null;
+            }
         }
         ct.ThrowIfCancellationRequested();
         var icons = selected.Select(i =>
         {
-            var path = i.Path;
+            var path = i.Candidate?.OriginalPath ?? i.Path;
             paths.TryGetValue(i.Item?.ItemId ?? string.Empty, out var probe);
             var shortcut = probe?.ShortcutTarget;
             var displayName = i.Name == i.Item?.PersistentKey
                 ? path is { } file ? Path.GetFileName(file) : "未命名图标"
                 : i.Name;
             return new AiIcon(i.Ref, displayName, i.Kind, _mock ? $@"C:\SmartDesktop-Demo\{i.Ref}.txt" : path, shortcut,
-                i.Item?.Metadata?.Extension, i.Item?.Metadata?.AppName, i.Baseline?.CategoryId, i.Item?.CurrentCell, i.Locked);
+                i.Item?.Metadata?.Extension ?? Path.GetExtension(path), i.Item?.Metadata?.AppName, i.Candidate?.PanelName,
+                i.Item?.CurrentCell, i.Locked);
         }).ToArray();
         return new AiRequest(intent, _source.Grid.Columns, _source.Grid.Rows, icons, BaselineGroups().ToArray());
     }
 
-    private IEnumerable<AiGroup> BaselineGroups() => _template.CategoryOrder
-        .Concat(_baseline.Select(a => a.CategoryId)).Where(id => id != "unclassified").Distinct(StringComparer.Ordinal)
-        .Take(ModelOrganizer.MaxGroups).Select(id => new AiGroup(id, DesktopWorkspace.CategoryLabel(id), AiAnchor.Any));
+    private IEnumerable<AiGroup> BaselineGroups() => _candidates.PanelNames.Distinct(StringComparer.OrdinalIgnoreCase)
+        .Take(ModelOrganizer.MaxGroups).Select((name, index) => new AiGroup($"panel-{index + 1}", name, AiAnchor.Any));
 
     private Task<Result<AiDraft>> RequestAsync(ModelProfile profile, AiRequest request, CancellationToken ct)
     {
@@ -513,15 +556,22 @@ public partial class OrganizeView : UserControl
 
     private void PublishDraft(AiOrganizeResult result)
     {
-        foreach (var group in result.Groups) _groups.Add(new GroupRow(group.Key, group.Label));
+        var edited = _suggestions.Where(row => row.Eligible).ToDictionary(row => row.Icon.Ref, StringComparer.Ordinal);
+        _suggestions.Clear();
+        _pending = null;
+        var knownGroups = _groups.Select(group => group.Key).ToHashSet(StringComparer.Ordinal);
+        foreach (var group in result.Groups.Where(group => !knownGroups.Contains(group.Key)))
+            _groups.Add(new GroupRow(group.Key, group.Label));
         var mapped = result.Assignments.ToDictionary(a => a.Ref, StringComparer.Ordinal);
+        var unresolved = result.Unresolved.ToHashSet(StringComparer.Ordinal);
         foreach (var row in _icons.Where(i => i.Included))
         {
             mapped.TryGetValue(row.Ref, out var assignment);
-            var eligible = _draftPaths.ContainsKey(row.Ref) && row.Selectable;
+            var completed = assignment is not null || unresolved.Contains(row.Ref);
+            var eligible = _draftPaths.ContainsKey(row.Ref) && completed;
+            if (edited.TryGetValue(row.Ref, out var previous)) { _suggestions.Add(previous); continue; }
             _suggestions.Add(new SuggestionRow(row, _groups, eligible ? assignment?.Group : null,
-                eligible ? assignment?.Reason ?? "可手动选择分区。" :
-                    row.Selectable ? "没有可用的本地路径，或图标已锁定。" : row.Candidate?.Unavailable ?? "找不到这个项目。",
+                eligible ? assignment?.Reason ?? "可手动选择分区。" : "所在批次尚未完成，保留原状。",
                 assignment?.Confidence)
             { Eligible = eligible });
         }
@@ -529,7 +579,7 @@ public partial class OrganizeView : UserControl
         var manual = _groups.Count == 0;
         if (manual && _suggestions.Any(s => s.Eligible))
             _groups.Add(new GroupRow("ai-" + Guid.NewGuid().ToString("N"), "我的分区"));
-        DraftGrid.ItemsSource = _suggestions;
+        DraftGrid.ItemsSource = _suggestions.ToArray();
         ShowStep(Step.Draft);
         var adopted = _suggestions.Count(r => r.Group is not null);
         if (manual)
@@ -542,9 +592,8 @@ public partial class OrganizeView : UserControl
             return;
         }
         // 一批失败时仍给出已完成部分的建议，并明确还能只重试失败批次。
-        var partial = result.Failures.Length == 0
-            ? string.Empty
-            : $" {result.CompletedBatches}/{result.TotalBatches} 批已完成，{result.Failures.Length} 批未完成。";
+        var partial = result.Failures.Length == 0 ? string.Empty :
+            $" {result.CompletedBatches}/{result.TotalBatches} 批已完成。{DescribeFailures(result)}";
         Status.Text = $"建议 {_groups.Count} 个分区，{adopted} 个图标可加入。{partial}".TrimEnd();
         RetryButton.IsEnabled = result.Failures.Length > 0;
         ShowConstraints(result.Constraints, _groups.Select(g => g.Label).ToArray());
@@ -605,13 +654,13 @@ public partial class OrganizeView : UserControl
         }
     }
 
-    private async void Preview_Click(object sender, RoutedEventArgs e)
+    private void Preview_Click(object sender, RoutedEventArgs e)
     {
-        if (_stale || !_mock && (ReadProfile(requireSaved: true) is null || _file.BlockRequests)) return;
+        if (_operation is not null || _stale || !_mock && (ReadProfile(requireSaved: true) is null || _file.BlockRequests)) return;
         GroupsGrid.CommitEdit();
         DraftGrid.CommitEdit();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var candidates = _suggestions.Where(row => row.Adopt && row.Group is not null && _draftPaths.ContainsKey(row.Icon.Ref))
+        var candidates = _suggestions.Where(row => row.Eligible && row.Adopt && row.Group is not null && _draftPaths.ContainsKey(row.Icon.Ref))
             .ToLookup(row => row.Group!, StringComparer.Ordinal);
         var desktop = _mock ? null : DesktopArchive.UserDesktop;
         // 每条按来源决定动作：桌面文件搬入收纳、已收纳项只重新分组、分区外的引用只改引用、未选中保持原状。
@@ -619,10 +668,10 @@ public partial class OrganizeView : UserControl
             .Select(row =>
             {
                 var path = _draftPaths[row.Icon.Ref];
-                var action = row.Icon.Candidate is { } candidate
-                    ? AiCandidates.Decide(candidate, selected: true, canArchive: DesktopArchive.IsDirectChild(path, desktop))
-                    : DesktopArchive.IsDirectChild(path, desktop) ? AiCandidateAction.Archive : AiCandidateAction.Reference;
-                return new AiPanelItem(row.Icon.Item?.ItemId ?? row.Icon.Ref, row.Name, path, action);
+                var archiveDesktopItem = DesktopArchive.IsDirectChild(path, desktop) || CanArchiveShared?.Invoke(path) == true;
+                var action = row.Icon.Candidate is { } candidate ? AiCandidates.Decide(candidate, selected: true, canArchive: archiveDesktopItem) :
+                    archiveDesktopItem ? AiCandidateAction.Archive : AiCandidateAction.Reference;
+                return new AiPanelItem(row.Icon.Item?.ItemId ?? row.Icon.Ref, row.Name, path, action, row.Icon.Candidate?.PanelName);
             })
             .Where(item => seen.Add(item.Path)).ToArray())).Where(group => group.Count > 0).ToArray();
         if (groups.Length == 0) { Status.Text = "请至少采纳一个具有本地路径的图标。"; return; }
@@ -632,7 +681,7 @@ public partial class OrganizeView : UserControl
             Status.Text = "请输入 1–32 字且不重复的分区名称。";
             return;
         }
-        var plan = new AiDesktopPanelPlan(groups, _source.Items.Length - seen.Count);
+        var plan = new AiDesktopPanelPlan(groups, _icons.Length - seen.Count);
         ShowPreview(plan);
     }
 
@@ -648,8 +697,13 @@ public partial class OrganizeView : UserControl
         PreviewCounts.Text =
             $"桌面搬入收纳 {archive} 项 · 已收纳项目重新分组 {Count(AiCandidateAction.Regroup)} 项 · " +
             $"仅移动分区引用 {Count(AiCandidateAction.Reference)} 项 · 保持原状 {plan.Omitted} 项。";
-        PreviewWarning.Text = "搬到本机收纳目录的项目可从「分区」页的恢复入口移回桌面。同步桌面的变更可能同步到其他设备。";
-        PreviewWarning.Visibility = archive > 0 ? Visibility.Visible : Visibility.Collapsed;
+        var notices = new List<string>();
+        if (_retry is { Length: > 0 }) notices.Add($"本次仅应用已完成的建议。{_retry.Length} 个未完成批次中的项目保持原状。");
+        if (archive > 0) notices.Add("已收纳项目可从「分区」页恢复到桌面。同步桌面的变更可能同步到其他设备。");
+        var sharedMoves = plan.Moves.Count(item => CanArchiveShared?.Invoke(item.Path) == true);
+        if (sharedMoves > 0) notices.Add($"将收纳 {sharedMoves} 个公用桌面快捷方式。所有账户的桌面都会少掉这些图标，Windows 可能要求管理员确认。");
+        PreviewWarning.Text = string.Join("\n", notices);
+        PreviewWarning.Visibility = notices.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         PreviewGroups.Children.Clear();
         foreach (var group in plan.Groups)
         {
@@ -657,7 +711,8 @@ public partial class OrganizeView : UserControl
             foreach (var item in group.Items)
                 items.Children.Add(new TextBlock
                 {
-                    Text = $"{item.Name} · {item.Verb}", ToolTip = item.Path,
+                    Text = item.Archive && CanArchiveShared?.Invoke(item.Path) == true ? $"{item.Name} · 收纳公用桌面快捷方式" :
+                        item.PreviousPanel is { } from ? $"{item.Name} · 从「{from}」{item.Verb}" : $"{item.Name} · {item.Verb}", ToolTip = item.Path,
                     Style = (Style)FindResource("Body"), Margin = new Thickness(12, 2, 0, 2)
                 });
             PreviewGroups.Children.Add(new Expander
@@ -675,7 +730,6 @@ public partial class OrganizeView : UserControl
     {
         if (_pending is not { } plan || _stale || _closed) return;
         if (!_mock && (ReadProfile(requireSaved: true) is null || _file.BlockRequests)) return;
-        if (CanApply?.Invoke() == false) return;
         await RunAsync(async ct =>
         {
             if (!_mock)
@@ -722,8 +776,7 @@ public partial class OrganizeView : UserControl
         catch (OperationCanceledException) { if (!_stale && !_closed) Status.Text = "已取消本次操作。"; }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            // 不再把所有异常压成一句话：保留异常类型和消息，便于用户回报具体失败原因。
-            if (!_closed) Status.Text = $"{message.Replace("正在", string.Empty).TrimEnd('…', '。')}未完成（{ex.GetType().Name}）：{ex.Message}";
+            if (!_closed) Status.Text = $"{message.Replace("正在", string.Empty).TrimEnd('…', '。')}未完成（{ex.GetType().Name}）。请检查设置或重试。";
         }
         finally
         {
@@ -806,19 +859,20 @@ public partial class OrganizeView : UserControl
     }
 
     /// <summary>一行候选：桌面图标带 DesktopItem，分区／收纳来源只有候选记录与路径。</summary>
-    public sealed class IconRow(DesktopItem? item, string reference, CategoryAssignment? baseline,
-        AiCandidate? candidate, string? path, bool locked) : RowModel
+    public sealed class IconRow(DesktopItem? item, string reference, AiCandidate? candidate, string? path,
+        bool locked, bool pathAvailable) : RowModel
     {
         private bool _included = item is null or { Kind: not ItemKind.Unsupported } && !locked;
         public DesktopItem? Item { get; } = item;
         public string Ref { get; } = reference;
-        public CategoryAssignment? Baseline { get; } = baseline;
+        internal string SelectionKey => Path ?? Item?.PersistentKey ?? Ref;
         public AiCandidate? Candidate { get; } = candidate;
         public string? Path { get; } = path;
         public bool Locked { get; } = locked;
         public string Name => Item?.DisplayName ?? Candidate?.Name ?? AiCandidate.NameOf(Path ?? string.Empty);
-        public string Kind => Item?.Kind.ToString() ?? "引用";
-        public string Original => DesktopWorkspace.CategoryLabel(Baseline?.CategoryId);
+        public string Kind => Item?.Kind.ToString() ?? (Path is { } local && Directory.Exists(local) ? "Folder" :
+            System.IO.Path.GetExtension(Path)?.ToLowerInvariant() is ".lnk" or ".url" ? "Shortcut" : "File");
+        public string Original => Candidate?.PanelName ?? "未分区";
         public string Origin => Candidate?.Source switch
         {
             AiCandidateSource.Desktop => "桌面",
@@ -829,8 +883,9 @@ public partial class OrganizeView : UserControl
         public string ArchivedText => Candidate?.Archived == true ? "是" : "否";
         public string PanelName => Candidate?.PanelName ?? string.Empty;
         /// <summary>文件找不到时不允许参与，避免把已丢失的项目当作可搬移对象。</summary>
-        public bool Selectable => Candidate?.Selectable ?? true;
-        public bool Included { get => _included; set => Set(ref _included, value); }
+        public bool Selectable => pathAvailable && !Locked && Item?.Kind != ItemKind.Unsupported && (Candidate?.Selectable ?? true);
+        public string Availability => Selectable ? string.Empty : Candidate?.Unavailable ?? "图标已锁定或路径不可用。";
+        public bool Included { get => _included && Selectable; set => Set(ref _included, value && Selectable); }
     }
 
     public sealed class GroupRow(string key, string label) : RowModel

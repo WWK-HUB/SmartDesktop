@@ -89,4 +89,13 @@ public sealed class WindowFitTests
         Assert.Equal(837, result.Frame.Width);
         Assert.Equal(760, result.MinWidth);
     }
+
+    [Fact]
+    public void AWorkAreaSmallerThanTheFallbackMinimumStillContainsTheFrame()
+    {
+        var result = WindowFit.Apply(80, 10, 305, 225, 1000, 680, 760, 540);
+        Assert.Equal(new WindowFrame(80, 10, 305, 225), result.Frame);
+        Assert.Equal(305, result.MinWidth);
+        Assert.Equal(225, result.MinHeight);
+    }
 }

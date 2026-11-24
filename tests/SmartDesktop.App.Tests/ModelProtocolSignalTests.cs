@@ -179,6 +179,23 @@ public sealed class ModelProtocolSignalTests
     }
 
     [Fact]
+    public async Task RepeatedGatewayFailureIsReportedAsServiceFailureRatherThanRateLimit()
+    {
+        var calls = 0;
+        using var client = new HttpClient(new Stub((_, _) =>
+        {
+            calls++;
+            var unavailable = new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { Content = new StringContent("{}") };
+            unavailable.Headers.RetryAfter = new(TimeSpan.Zero);
+            return Task.FromResult(unavailable);
+        }));
+
+        var result = await Organizer(client).AnalyzeAsync(Profile(ModelProtocol.OpenAi), "k", Consent(ModelProtocol.OpenAi), Request, default);
+        Assert.Equal(ErrorCodes.AiService, result.Code);
+        Assert.InRange(calls, 2, 3);
+    }
+
+    [Fact]
     public void UnsupportedOutputModesAreDetectedPerProtocol()
     {
         Assert.False(ModelOrganizer.SupportsOutput(ModelProtocol.Anthropic, ModelOutput.JsonObject));

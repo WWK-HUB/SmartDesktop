@@ -76,7 +76,8 @@ public sealed class ModelOrganizerTests
         var profile = Profile(ModelProtocol.OpenAi);
         foreach (var consent in new[] { null, Consent(profile) with { Endpoint = "https://other.invalid/v1/" },
             Consent(profile) with { Protocol = ModelProtocol.Anthropic },
-            Consent(profile) with { NoticeVersion = 0 } })
+            Consent(profile) with { NoticeVersion = 0 },
+            Consent(profile) with { NoticeVersion = ModelOrganizer.NoticeVersion - 1 } })
         {
             var result = await runtime.AnalyzeAsync(profile, "fake-key", consent, Request, default);
             Assert.Equal("AI_CONSENT_REQUIRED", result.Code);

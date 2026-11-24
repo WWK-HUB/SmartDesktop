@@ -56,7 +56,7 @@ public partial class MainWindow
             File.WriteAllText(shortcut, "synthetic shortcut bytes");
             File.WriteAllText(Path.Combine(directory, "child.txt"), "nested payload");
             var original = new[] { document, shortcut, directory };
-            var manual = new DesktopPanel(Guid.NewGuid(), "手动收藏", 60, 80, [document]);
+            var manual = new DesktopPanel(Guid.NewGuid(), "手动收藏", [document]);
             archiveStore.Save([manual]);
             var archivedPlan = new AiDesktopPanelPlan([new("已收纳资料",
                 original.Select((path, index) => new AiPanelItem($"p{index}", Path.GetFileName(path), path, AiCandidateAction.Archive)).ToArray())], 0);
@@ -139,7 +139,7 @@ public partial class MainWindow
                 !File.Exists(blockedMoves[0].StoredPath) && archiveStore.Read().Pending is null,
                 "a locked source rolls back the earlier rename and clears the transaction");
 
-            var other = new DesktopPanel(Guid.NewGuid(), "另一个分区", 0, 0, []);
+            var other = new DesktopPanel(Guid.NewGuid(), "另一个分区", []);
             archiveStore.Save([manual with { Paths = [shortcut] }, other with { Paths = [shortcut] }]);
             using (var shortcuts = new DesktopPanels(this, false, new DesktopArchive(archiveStore, desktop, archivePath)))
             {
@@ -174,9 +174,9 @@ public partial class MainWindow
             File.WriteAllText(sharedShortcut, "shared shortcut bytes");
             var externalFile = Path.Combine(moveRoot, "外部文件.txt");
             File.WriteAllText(externalFile, "external fixture");
-            var oldSmart = new DesktopPanel(Guid.NewGuid(), "旧智能分区", 0, 0, [sharedShortcut, document]) { AiManaged = true };
-            var oldEmpty = new DesktopPanel(Guid.NewGuid(), "旧空分区", 0, 0, []) { AiManaged = true };
-            var mixed = new DesktopPanel(Guid.NewGuid(), "混合智能分区", 0, 0, [externalFile, sharedShortcut]) { AiManaged = true };
+            var oldSmart = new DesktopPanel(Guid.NewGuid(), "旧智能分区", [sharedShortcut, document]) { AiManaged = true };
+            var oldEmpty = new DesktopPanel(Guid.NewGuid(), "旧空分区", []) { AiManaged = true };
+            var mixed = new DesktopPanel(Guid.NewGuid(), "混合智能分区", [externalFile, sharedShortcut]) { AiManaged = true };
             archiveStore.Save([manual with { Paths = [] }, oldSmart, oldEmpty, mixed]);
             using (var cleanup = new DesktopPanels(this, false, new DesktopArchive(archiveStore, desktop, archivePath, sharedDesktop)))
             {
@@ -273,10 +273,20 @@ public partial class MainWindow
             Check(shellConflict && File.ReadAllText(shellLink) == "separate file" && File.ReadAllText(shellMoved).Contains("example.invalid"),
                 "Windows Shell wrapper protects a conflicting destination");
             var panelRoot = Path.Combine(folder, $"desktop-panels-{Guid.NewGuid():N}");
-            var firstPanel = new DesktopPanel(Guid.NewGuid(), "课程", 40, 70, []);
-            var secondPanel = new DesktopPanel(Guid.NewGuid(), "工具", 440, 70, []);
+            var firstPanel = new DesktopPanel(Guid.NewGuid(), "课程", []);
+            var secondPanel = new DesktopPanel(Guid.NewGuid(), "工具", []);
             var store = new DesktopPanelStore(panelRoot);
-            store.Save([firstPanel, secondPanel]);
+            Directory.CreateDirectory(panelRoot);
+            File.WriteAllText(Path.Combine(panelRoot, "desktop-panels.json"), JsonSerializer.Serialize(new
+            {
+                Version = 1,
+                Panels = new[] { firstPanel, secondPanel }.Select((panel, index) => new
+                {
+                    panel.Id, panel.Name, panel.Paths, Left = 40 + 400 * index, Top = 70, StackId = firstPanel.Id
+                })
+            }));
+            Check(store.Load().Select(panel => panel.Id).SequenceEqual([firstPanel.Id, secondPanel.Id]),
+                "obsolete position and stack fields in saved panels do not affect loading or order");
             using (var panels = new DesktopPanels(this, panelRoot, nativeDesktop: false))
             {
                 panels.Start();

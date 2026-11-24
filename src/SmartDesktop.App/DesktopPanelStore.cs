@@ -3,10 +3,9 @@ using System.Text.Json;
 
 namespace SmartDesktop.App;
 
-internal sealed record DesktopPanel(Guid Id, string Name, double Left, double Top, string[] Paths)
+internal sealed record DesktopPanel(Guid Id, string Name, string[] Paths)
 {
     public bool AiManaged { get; init; }
-    public Guid? StackId { get; init; }
     public bool Wide { get; init; }
     public double? ContentHeight { get; init; }
 }
@@ -36,7 +35,7 @@ internal sealed class DesktopPanelStore(string? root)
             if (document is not { Version: 1, Panels.Length: <= MaxPanels } ||
                 document.Panels.DistinctBy(panel => panel?.Id).Count() != document.Panels.Length ||
                 document.Panels.Any(panel => panel is not { Name.Length: > 0 and <= 48, Paths.Length: <= MaxItems } ||
-                    panel.Id == Guid.Empty || !double.IsFinite(panel.Left) || !double.IsFinite(panel.Top) ||
+                    panel.Id == Guid.Empty ||
                     panel.Paths.Any(path => LocalPath(path) is null) ||
                     panel.Paths.Distinct(StringComparer.OrdinalIgnoreCase).Count() != panel.Paths.Length))
                 throw new InvalidDataException();

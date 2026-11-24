@@ -18,7 +18,7 @@ namespace SmartDesktop.App;
 
 public partial class OrganizeView : UserControl
 {
-    /// <summary>同页三步：选图标与需求 → 编辑方案 → 确认应用（原独立预览窗口）。</summary>
+    /// <summary>同页三步：选图标与需求 → 编辑方案 → 确认应用。</summary>
     private enum Step { Choose, Draft, Review, Settings }
 
     private readonly DesktopSnapshot _source;
@@ -117,15 +117,6 @@ public partial class OrganizeView : UserControl
         UpdateConnection();
         // 真实模式下未完成授权就直接把人带到连接设置，免得在需求页反复点不动。
         if (!_mock && ReadProfile(requireSaved: true) is null) ShowStep(Step.Settings);
-    }
-
-    /// <summary>当前位置：宿主用它决定返回键行为。</summary>
-    internal bool CanGoBack => _step is Step.Draft or Step.Review or Step.Settings;
-
-    internal void Back()
-    {
-        if (_operation is not null) return;
-        ShowStep(_step == Step.Settings ? Step.Choose : _step == Step.Review ? Step.Draft : Step.Choose);
     }
 
     private void ShowStep(Step step)
@@ -785,8 +776,6 @@ public partial class OrganizeView : UserControl
         }
     }
 
-    private void OnUnloaded(object sender, RoutedEventArgs e) => Dispose();
-
     /// <summary>页面被替换或窗口关闭时释放网络连接并取消在途请求。</summary>
     internal void Dispose()
     {
@@ -904,7 +893,6 @@ public partial class OrganizeView : UserControl
         public string Name => Icon.Name;
         public string Original => Icon.Original;
         public string Reason { get; } = reason;
-        internal double? RawConfidence { get; } = confidence;
         public string Confidence { get; } = confidence?.ToString("P0") ?? "—";
         public ObservableCollection<GroupRow> Options { get; } = options;
         public bool Eligible { get; init; }

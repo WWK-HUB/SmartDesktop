@@ -5,7 +5,7 @@
 需求来源：V2.0 第 3/8 章。编译定义唯一来源：`src/SmartDesktop.Contracts`。
 本文件帮助成员找到定义，不授权模块自己重新定义相似类型。
 
-2026-11-22 AI 增补见 [ADR-0005](decisions/ADR-0005-ai-model-consent-and-organizing.md)。`AiOrganizingContracts.cs` 定义模型协议、授权、白名单请求及建议；`IAiDesktopMetadata` 以当前快照及选中的图标 ID 查询只读路径，`IAiOrganizer` 只接收白名单输入。响应按临时编号覆盖全部本批图标，分类、理由和模型自评由本地验证。应用层以单独的采纳入口把有效分类交给既有规划器。旧快照结构、摘要算法和恢复身份不变，旧 AiEnabled 不生成联网授权或执行 Approval。
+2026-11-22 AI 增补见 [ADR-0005](decisions/ADR-0005-ai-model-consent-and-organizing.md)。`AiOrganizingContracts.cs` 定义模型协议、授权、白名单请求及建议；`IAiDesktopMetadata` 以当前快照及选中的图标 ID 查询只读路径，`IAiOrganizer` 只接收白名单输入。响应按临时编号覆盖全部本批图标，分类、理由和模型自评由本地验证。应用把采纳的分组转换为桌面分区预览，确认后更新分区并执行所选收纳。旧快照结构、摘要算法和恢复身份不变，旧 AiEnabled 不生成联网授权或执行 Approval。
 
 ## 调用边界
 

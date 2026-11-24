@@ -9,6 +9,7 @@ internal sealed class DesktopArchive(DesktopPanelStore store, string? desktop, s
     Action<string, string>? moveWithPermission = null)
 {
     private static readonly StringComparer Paths = StringComparer.OrdinalIgnoreCase;
+    internal const string RunningAppNotice = "这是 SmartDesktop 正在使用的程序或文件夹，需保留在原位以便下次启动。";
     private DesktopPanelState _state = new(1, []);
 
     internal IReadOnlyList<ArchivedDesktopItem> Items => _state.Archive ?? [];
@@ -53,6 +54,12 @@ internal sealed class DesktopArchive(DesktopPanelStore store, string? desktop, s
         DesktopPanelStore.LocalPath(path) is { } full &&
         Paths.Equals(Path.GetDirectoryName(full), desktop);
 
+    internal static bool IsRunningAppPath(string path) => DesktopPanelStore.LocalPath(path) is { } full &&
+        (Paths.Equals(full, Environment.ProcessPath) ||
+            AppContext.BaseDirectory.StartsWith(
+                Path.EndsInDirectorySeparator(full) ? full : full + Path.DirectorySeparatorChar,
+                StringComparison.OrdinalIgnoreCase));
+
     internal DesktopPanel[] Load(bool allowElevation = false)
     {
         _state = store.Read();
@@ -71,6 +78,7 @@ internal sealed class DesktopArchive(DesktopPanelStore store, string? desktop, s
     {
         return paths.Select(path =>
         {
+            if (IsRunningAppPath(path)) throw new IOException(RunningAppNotice);
             var destination = IsOnSharedDesktop(path) ? CanArchiveShared(path) ? SharedArchiveRoot : null :
                 IsOnDesktop(path) ? root : null;
             if (destination is null) throw new IOException("桌面或收纳设置已变化。请重新检查要收纳的项目。");

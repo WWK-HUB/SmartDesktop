@@ -345,6 +345,19 @@ internal sealed class DesktopPanels : IDisposable
             (System.Drawing.Icon)System.Drawing.SystemIcons.Application.Clone();
         _tray = new Forms.NotifyIcon { Icon = icon, Text = "SmartDesktop", ContextMenuStrip = menu, Visible = true };
         _tray.DoubleClick += (_, _) => OpenManager();
+        _tray.BalloonTipClicked += (_, _) =>
+        {
+            OpenManager();
+            _manager.ShowPanels();
+        };
+    }
+
+    internal bool NotifyStartupReminder()
+    {
+        if (_tray is null) return false;
+        _tray.ShowBalloonTip(6500, "让桌面分区随 Windows 启动",
+            "已收纳图标会在 SmartDesktop 启动后显示。点击这里打开分区页设置登录自启动。", Forms.ToolTipIcon.Info);
+        return true;
     }
 
     internal void KeepTrayResident()

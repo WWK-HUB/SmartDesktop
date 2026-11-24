@@ -30,6 +30,7 @@ public partial class MainWindow : Window
     private readonly DesktopPanels _desktopPanels;
     internal WindowsAutoStart? AutoStartRegistration { get; set; }
     private bool _updatingAutoStart;
+    private bool _sentStartupReminder;
     private bool _panelsStarted;
     private bool _exitDesktopPanels;
     private OrganizeView? _organize;
@@ -49,6 +50,9 @@ public partial class MainWindow : Window
 
     private static readonly (string Title, string Body, string Hint)[] GuideSteps =
     [
+        ("重启后继续显示桌面分区",
+            "整理时收纳的项目会移出原桌面。重启后，SmartDesktop 启动才会显示分区。建议现在开启登录自启动。",
+            "请把应用保留在固定文件夹。重启后没看到分区时，到原解压文件夹运行 SmartDesktop.App.exe。应用已运行时可从任务栏右下角托盘打开。要把项目放回原桌面，请在「分区」页选择恢复。"),
         ("桌面分区",
             "点击桌面右侧把手可收起或固定分区，悬停可临时展开。滚轮浏览全部卡片。",
             "拖动卡片标题可改变顺序，拖动底角可改变尺寸。拖动文件图标可加入分区、换分区或恢复到桌面。"),
@@ -299,34 +303,75 @@ public partial class MainWindow : Window
             AutoStartBox.IsEnabled = registration is not null;
             AutoStartHint.Text = registration switch
             {
-                null => "在正式应用的默认启动模式下可以启用。",
+                null => "在正式应用的默认启动模式下可以启用。需要手动打开时，请运行解压目录中的 SmartDesktop.App.exe。",
                 { Registered: true, CurrentPath: false } => "自启动指向旧路径。若已移动或升级应用，请关闭后重新开启。",
-                _ => "开启后，应用会在当前用户登录时启动并驻留托盘。请将应用保留在固定位置。"
+                _ => "开启后，应用会在当前用户登录时启动并驻留托盘。需要手动打开时，请运行解压目录中的 SmartDesktop.App.exe。"
             };
+            RefreshStartupPrompts(registration);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or SecurityException)
         {
             AutoStartBox.IsEnabled = false;
             AutoStartHint.Text = "无法读取 Windows 自启动设置。";
+            RefreshStartupPrompts(null);
         }
         finally { _updatingAutoStart = false; }
     }
 
     private void AutoStart_Changed(object sender, RoutedEventArgs e)
     {
-        if (_updatingAutoStart || AutoStartRegistration is not { } registration) return;
-        var enabled = AutoStartBox.IsChecked == true;
+        if (!_updatingAutoStart) SetAutoStart(AutoStartBox.IsChecked == true);
+    }
+
+    private void EnableAutoStart_Click(object sender, RoutedEventArgs e)
+    {
+        var error = SetAutoStart(true);
+        if (!GuideOpen) return;
+        if (error is null) GuideNextButton.Focus();
+        else
+        {
+            GuideAutoStartStatus.Text = error;
+            GuideAutoStartStatus.Visibility = Visibility.Visible;
+        }
+    }
+
+    private string? SetAutoStart(bool enabled)
+    {
+        if (AutoStartRegistration is not { } registration) return "当前模式无法设置登录自启动。";
+        string? failure = null;
         try
         {
             registration.Set(enabled);
-            Status(enabled ? "已开启登录 Windows 后自动启动。" : "已关闭登录自启动。");
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or SecurityException)
         {
-            Status(registration.Command.Length > 260 && enabled
-                ? error.Message : "无法更新 Windows 自启动设置。请检查当前用户的系统权限。");
+            failure = registration.Command.Length > 260 && enabled
+                ? error.Message : "无法更新 Windows 自启动设置。请检查当前用户的系统权限。";
         }
+        Status(failure ?? (enabled ? "已开启登录 Windows 后自动启动。" : "已关闭登录自启动。"));
         RefreshAutoStart();
+        return failure;
+    }
+
+    private void RefreshStartupPrompts((bool Registered, bool CurrentPath)? registration)
+    {
+        var needsStartup = registration is { CurrentPath: false };
+        var stale = registration is { Registered: true, CurrentPath: false };
+        var action = stale ? "更新自启动路径" : "开启登录自启动";
+        StartupReminder.Visibility = needsStartup && ArchiveList.Items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        StartupReminderText.Text = stale
+            ? "自启动目前指向旧目录。更新路径后，下次登录将使用当前应用。也可到当前解压文件夹运行 SmartDesktop.App.exe。"
+            : "已收纳的图标需要打开 SmartDesktop 才会在分区内显示。建议开启自启动，也可到解压文件夹运行 SmartDesktop.App.exe。";
+        ReminderAutoStartButton.Content = action;
+
+        var startupStep = GuideOpen && _guideStep == 0;
+        GuideAutoStartButton.Content = action;
+        GuideAutoStartButton.Visibility = startupStep && needsStartup ? Visibility.Visible : Visibility.Collapsed;
+        GuideAutoStartStatus.Text = registration is { CurrentPath: true } ? "当前应用已登记为登录自启动。" : "";
+        GuideAutoStartStatus.Visibility = startupStep && GuideAutoStartStatus.Text.Length > 0
+            ? Visibility.Visible : Visibility.Collapsed;
+        GuideNextButton.Content = startupStep && needsStartup ? "稍后，下一步" :
+            _guideStep < GuideSteps.Length - 1 ? "下一步" : "开始使用";
     }
 
     private void IncludeSharedDesktop_Changed(object sender, RoutedEventArgs e)
@@ -382,7 +427,12 @@ public partial class MainWindow : Window
         var archived = _desktopPanels.ArchiveItems
             .Select(item => new ArchiveRow(Path.GetFileName(item.OriginalPath), item.OriginalPath, item))
             .ToArray();
+        var firstArchive = ArchiveList.Items.Count == 0 && archived.Length > 0;
         ArchiveList.ItemsSource = archived;
+        RefreshAutoStart();
+        if (firstArchive && !_sentStartupReminder && (!IsVisible || WindowState == WindowState.Minimized) &&
+            StartupReminder.Visibility == Visibility.Visible)
+            _sentStartupReminder = _desktopPanels.NotifyStartupReminder();
         ArchiveEmpty.Visibility = archived.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         ArchiveHeading.Visibility = archived.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         ArchiveHint.Visibility = archived.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
@@ -702,8 +752,15 @@ public partial class MainWindow : Window
             _mock is null ? Path.Exists : null);
         candidates = candidates with
         {
-            Items = [.. candidates.Items.Select(item => _desktopPanels.IsOnSharedDesktop(item.Path) && !_desktopPanels.CanArchiveShared(item.Path)
-                ? item with { Selectable = false, Unavailable = _desktopPanels.SharedExclusion(item.Path) } : item)]
+            Items = [.. candidates.Items.Select(item =>
+            {
+                if (_desktopPanels.IsOnSharedDesktop(item.Path) && !_desktopPanels.CanArchiveShared(item.Path))
+                    return item with { Selectable = false, Unavailable = _desktopPanels.SharedExclusion(item.Path) };
+                if (_mock is null && DesktopArchive.IsDirectChild(item.Path, DesktopArchive.UserDesktop) &&
+                    DesktopArchive.IsRunningAppPath(item.Path))
+                    return item with { Selectable = false, Unavailable = DesktopArchive.RunningAppNotice };
+                return item;
+            })]
         };
         var view = new OrganizeView(source, Workspace.CaptureAiTemplate().LockedPersistentKeys,
             _session.Shell as IAiDesktopMetadata, _aiSettings, _mock is not null, candidates, paths)
@@ -781,7 +838,7 @@ public partial class MainWindow : Window
         GuideBody.Text = step.Body;
         GuideHint.Text = step.Hint;
         GuideBackButton.IsEnabled = _guideStep > 0;
-        GuideNextButton.Content = _guideStep < GuideSteps.Length - 1 ? "下一步" : "开始使用";
+        RefreshAutoStart();
         GuideTitle.Focus();
         if (System.Windows.Automation.Peers.AutomationPeer.ListenerExists(
                 System.Windows.Automation.Peers.AutomationEvents.LiveRegionChanged))

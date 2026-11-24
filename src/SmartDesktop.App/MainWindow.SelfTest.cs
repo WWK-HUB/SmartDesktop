@@ -470,13 +470,17 @@ public partial class MainWindow
 
             GuideButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
-            Check(GuideOpen && GuideTitle.Text == "桌面分区" && !GuideBackButton.IsEnabled &&
-                GuideBody.Text.Contains("滚轮"), "the guide opens in the same window at the first step");
+            Check(GuideOpen && GuideTitle.Text == "重启后继续显示桌面分区" && !GuideBackButton.IsEnabled &&
+                GuideBody.Text.Contains("收纳") && GuideHint.Text.Contains("SmartDesktop.App.exe") &&
+                GuideAutoStartButton.Visibility == Visibility.Collapsed, "the guide first explains restart and manual recovery without writing startup settings in demo mode");
+            GuideNext();
+            Check(GuideTitle.Text == "桌面分区" && GuideBackButton.IsEnabled &&
+                GuideBody.Text.Contains("滚轮"), "the second step explains the desktop board");
             GuideNext();
             Check(GuideTitle.Text == "新建与整理" && GuideBackButton.IsEnabled && GuideHint.Text.Contains("模型连接"),
                 "the guide explains creating partitions and the model consent boundary");
             GuideBack();
-            Check(GuideTitle.Text == "桌面分区" && !GuideBackButton.IsEnabled, "the guide can step backwards");
+            Check(GuideTitle.Text == "桌面分区" && GuideBackButton.IsEnabled, "the guide can step backwards");
             GuideNext();
             GuideNext();
             Check(GuideTitle.Text == "预览与确认" && GuideBody.Text.Contains("编辑方案"),
@@ -650,17 +654,48 @@ public partial class MainWindow
                     var testExecutable = Path.GetFullPath(Path.Combine(folder, "空格 试用", "SmartDesktop.App.exe"));
                     var registration = new WindowsAutoStart(registry, registryPath, testExecutable);
                     Check(registration.Read() == (false, false), "automatic startup is opt-in");
-                    registration.Set(true);
+                    AutoStartRegistration = registration;
+                    ShowGuide();
+                    Check(GuideAutoStartButton.IsVisible && Equals(GuideNextButton.Content, "稍后，下一步") &&
+                        StartupReminder.Visibility == Visibility.Collapsed, "first-use guide offers an opt-in without flagging an empty archive");
+                    await Click(GuideNextButton);
+                    Check(registration.Read() == (false, false), "choosing later continues without registering startup");
+                    GuideBack();
+                    await Click(GuideAutoStartButton);
+                    Check(GuideAutoStartStatus.IsVisible && AutoStartBox.IsChecked == true && GuideOpen &&
+                        GuideAutoStartButton.Visibility == Visibility.Collapsed, "enabling from the guide updates settings and confirms inline");
                     using (var savedKey = registry.OpenSubKey(registryPath))
                         Check(savedKey?.GetValue("SmartDesktop") as string == $"\"{testExecutable}\" --autostart" &&
                             registration.Read() == (true, true), "startup registration quotes paths with spaces and non-ASCII characters");
                     var moved = new WindowsAutoStart(registry, registryPath, Path.Combine(folder, "新路径", "SmartDesktop.App.exe"));
                     Check(moved.Read() == (true, false), "a moved executable detects its stale registration");
-                    registration.Set(false);
-                    Check(registration.Read() == (false, false), "disabling startup removes the registration");
+                    CloseGuide();
+                    var archivedSource = ArchiveList.ItemsSource;
+                    ArchiveList.ItemsSource = new[] { new ArchiveRow("测试", document, new(document, shortcut)) };
+                    AutoStartRegistration = moved;
+                    RefreshAutoStart();
+                    Check(StartupReminder.IsVisible && Equals(ReminderAutoStartButton.Content, "更新自启动路径") &&
+                        StartupReminderText.Text.Contains("SmartDesktop.App.exe"), "an archive with a stale startup path shows a recovery hint and one-click repair");
+                    await Click(ReminderAutoStartButton);
+                    Check(moved.Read() == (true, true) && StartupReminder.Visibility == Visibility.Collapsed,
+                        "repairing auto-start uses the current app and clears the archive reminder");
+                    AutoStartBox.IsChecked = false;
+                    Check(registration.Read() == (false, false) && StartupReminder.IsVisible &&
+                        Equals(ReminderAutoStartButton.Content, "开启登录自启动"), "disabling startup removes registration and reopens the archive reminder");
+                    ArchiveList.ItemsSource = archivedSource;
+                    AutoStartRegistration = null;
+                    RefreshAutoStart();
                 }
                 finally { registry.DeleteSubKey(registryPath, throwOnMissingSubKey: false); }
             }
+            var runningFolder = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
+            Check(DesktopArchive.IsRunningAppPath(runningFolder) &&
+                !DesktopArchive.IsRunningAppPath(runningFolder + "-other"),
+                "the current app folder stays out of desktop moves without excluding similarly named folders");
+            var appFolderBlocked = false;
+            try { archive.Prepare([runningFolder]); }
+            catch (IOException error) when (error.Message == DesktopArchive.RunningAppNotice) { appFolderBlocked = true; }
+            Check(appFolderBlocked, "the archive refuses to prepare a move that would move the running app folder");
             var leaseName = $"Local\\SmartDesktop.SelfTest.{Guid.NewGuid():N}";
             using (var lease = NativeInstanceLease.TryAcquire(leaseName))
             {

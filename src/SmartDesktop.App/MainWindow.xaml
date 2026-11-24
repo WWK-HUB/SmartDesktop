@@ -49,6 +49,16 @@
                     <TextBlock x:Name="PanelsHint" Style="{StaticResource Body}" Margin="0,4,0,0"
                                Text="分区显示在桌面右侧，滚轮浏览全部卡片。点击图标打开项目，可把文件拖进卡片，也可以在卡片之间拖动。"/>
 
+                    <Border x:Name="StartupReminder" Visibility="Collapsed" Background="#FFF3DE" BorderBrush="#E4CBA4"
+                            BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,12,0,0">
+                        <StackPanel>
+                            <TextBlock Text="让桌面分区在登录后自动回来" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="StartupReminderText" Style="{StaticResource Body}" Margin="0,4,0,0"/>
+                            <Button x:Name="ReminderAutoStartButton" Content="开启登录自启动" Click="EnableAutoStart_Click"
+                                    HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                        </StackPanel>
+                    </Border>
+
                     <WrapPanel Margin="0,14,0,0">
                         <Button x:Name="ScanPanelButton" Content="重新扫描桌面" Click="ScanPanelButton_Click" Margin="0,0,6,0"/>
                         <Button x:Name="RevealBoardButton" Content="显示桌面分区" Click="RevealBoardButton_Click" Margin="0,0,6,0"/>
@@ -216,10 +226,14 @@
                                        AutomationProperties.LiveSetting="Polite"/>
                             <TextBlock x:Name="GuideBody" Style="{StaticResource Body}" Margin="0,10,0,0"/>
                             <TextBlock x:Name="GuideHint" Style="{StaticResource Body}" Margin="0,10,0,0"/>
+                            <TextBlock x:Name="GuideAutoStartStatus" Style="{StaticResource Body}" Margin="0,10,0,0"
+                                       Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
                         </StackPanel>
                     </ScrollViewer>
                     <WrapPanel Grid.Row="2" Margin="0,12,0,0">
                         <Button x:Name="GuideBackButton" Content="上一步" Click="GuideBack_Click" Margin="0,0,6,0"/>
+                        <Button x:Name="GuideAutoStartButton" Content="开启登录自启动" Click="EnableAutoStart_Click"
+                                Visibility="Collapsed" Style="{StaticResource Primary}" Margin="0,0,6,0"/>
                         <Button x:Name="GuideNextButton" Content="下一步" Click="GuideNext_Click"
                                 Style="{StaticResource Primary}" Margin="0,0,6,0"/>
                         <Button x:Name="GuideCloseButton" Content="关闭" Click="GuideClose_Click"/>

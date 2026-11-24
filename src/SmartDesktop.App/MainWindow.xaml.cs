@@ -269,9 +269,10 @@ public partial class MainWindow : Window
             : ModelState();
     }
 
-    private void IncludeSharedDesktop_Click(object sender, RoutedEventArgs e)
+    private void IncludeSharedDesktop_Changed(object sender, RoutedEventArgs e)
     {
         var enabled = IncludeSharedDesktopBox.IsChecked == true;
+        if (enabled == _desktopPanels.IncludeSharedDesktop) return;
         var error = _desktopPanels.SetIncludeSharedDesktop(enabled);
         if (error is null) _organize?.InvalidateObservation();
         RefreshSettings();

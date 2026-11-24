@@ -168,6 +168,10 @@
                           Visibility="Collapsed">
                 <StackPanel>
                     <TextBlock Text="设置" FontSize="24" FontWeight="SemiBold"/>
+                    <TextBlock Text="启动" Style="{StaticResource Section}"/>
+                    <CheckBox x:Name="AutoStartBox" Checked="AutoStart_Changed" Unchecked="AutoStart_Changed"
+                              Content="登录 Windows 后自动启动" Margin="0,0,0,6"/>
+                    <TextBlock x:Name="AutoStartHint" Style="{StaticResource Body}"/>
                     <TextBlock Text="运行环境" Style="{StaticResource Section}"/>
                     <TextBlock x:Name="AdapterText" Style="{StaticResource Body}"/>
                     <TextBlock x:Name="AvailabilityText" Style="{StaticResource Body}"/>
@@ -188,7 +192,7 @@
                     </WrapPanel>
                     <TextBlock Text="退出" Style="{StaticResource Section}"/>
                     <TextBlock Style="{StaticResource Body}"
-                               Text="关闭窗口后进程驻留在托盘，分区继续显示在桌面上。选「退出 SmartDesktop」才会结束进程并撤下桌面分区。"/>
+                               Text="有分区或随 Windows 启动时，关闭管理窗口会保留托盘图标。通过托盘菜单可重新打开或退出。"/>
                 </StackPanel>
             </ScrollViewer>
 

@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="SmartDesktop · 桌面分区" SizeToContent="Height" ResizeMode="NoResize" WindowStyle="None"
         ShowInTaskbar="False" ShowActivated="False" AllowsTransparency="True" Background="Transparent"
-        UseLayoutRounding="True" WindowStartupLocation="Manual">
+        UseLayoutRounding="True" WindowStartupLocation="Manual" AllowDrop="True">
     <Window.Resources>
         <Style x:Key="ScrollPage" TargetType="RepeatButton">
             <Setter Property="Focusable" Value="False"/>
@@ -50,9 +50,47 @@
             </Setter>
         </Style>
     </Window.Resources>
-    <ScrollViewer x:Name="BoardScroll" Background="#011C2B27" VerticalScrollBarVisibility="Auto"
-                  HorizontalScrollBarVisibility="Disabled" CanContentScroll="False" PanningMode="VerticalOnly"
-                  ScrollChanged="OnScrollChanged" AutomationProperties.Name="桌面分区滚动区">
-        <Grid x:Name="CardsGrid" Margin="0,0,6,0"/>
-    </ScrollViewer>
+    <Grid ClipToBounds="True" MouseEnter="Board_MouseEnter" MouseLeave="Board_MouseLeave">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="34"/>
+        </Grid.ColumnDefinitions>
+        <Grid ClipToBounds="True">
+            <Grid x:Name="BoardSurface">
+                <Grid.RenderTransform><TranslateTransform x:Name="BoardSlide"/></Grid.RenderTransform>
+                <ScrollViewer x:Name="BoardScroll" Background="#011C2B27" VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled" CanContentScroll="False" PanningMode="VerticalOnly"
+                              ScrollChanged="OnScrollChanged" AutomationProperties.Name="桌面分区滚动区">
+                    <Grid x:Name="CardsGrid" Margin="0,0,6,0"/>
+                </ScrollViewer>
+                <Canvas IsHitTestVisible="False">
+                    <Border x:Name="InsertionLine" Height="3" Background="#E1F6BA" CornerRadius="1.5" Visibility="Collapsed"/>
+                </Canvas>
+            </Grid>
+        </Grid>
+        <Button x:Name="EdgeHandle" Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Top"
+                Margin="3,10,0,0" Height="94" Cursor="Hand" Foreground="#ECF4EB"
+                Click="Edge_Click" MouseEnter="Edge_MouseEnter" MouseLeave="Edge_MouseLeave"
+                DragEnter="Edge_DragEnter" DragOver="Edge_DragEnter">
+            <Button.Template>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="HandleSurface" CornerRadius="10,3,3,10" Background="#F0263731"
+                            BorderBrush="#8C96B6A1" BorderThickness="1">
+                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                            <TextBlock Text="▦" FontSize="16" Foreground="#D1EBAC" HorizontalAlignment="Center"/>
+                            <ContentPresenter Margin="0,7,0,0" HorizontalAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="HandleSurface" Property="Background" Value="#FF385044"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="HandleSurface" Property="BorderBrush" Value="#E1F6BA"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Button.Template>
+        </Button>
+    </Grid>
 </Window>

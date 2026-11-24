@@ -13,6 +13,7 @@ internal sealed class DesktopArchive(DesktopPanelStore store, string? desktop, s
 
     internal IReadOnlyList<ArchivedDesktopItem> Items => _state.Archive ?? [];
     internal bool IncludeSharedDesktop => _state.IncludeSharedDesktop;
+    internal bool KeepBoardOpen => _state.KeepBoardOpen;
     internal bool HasSharedRecovery => _state.Pending?.Items.Any(item => IsOnSharedDesktop(item.OriginalPath)) == true;
 
     internal bool IsOnDesktop(string path) => IsDirectChild(path, desktop);
@@ -82,6 +83,12 @@ internal sealed class DesktopArchive(DesktopPanelStore store, string? desktop, s
         EnsureReady();
         if (enabled && !SupportsSharedDesktop) throw new IOException("公用桌面需要与本机数据目录位于同一磁盘。");
         SaveState(_state with { IncludeSharedDesktop = enabled });
+    }
+
+    internal void SetKeepBoardOpen(bool open)
+    {
+        EnsureReady();
+        SaveState(_state with { KeepBoardOpen = open });
     }
 
     /// <summary>收纳记录按原始路径索引，供候选收集与「已在分区」筛选使用。</summary>

@@ -24,14 +24,19 @@
                             <MenuItem Header="重命名…" Click="Rename"/>
                             <MenuItem Header="上移一位" Click="MoveUp"/>
                             <MenuItem Header="下移一位" Click="MoveDown"/>
+                            <MenuItem x:Name="ToggleWidthMenu" Header="横跨两列" Click="ToggleWidth"/>
+                            <MenuItem Header="恢复默认大小" Click="ResetSize"/>
                             <MenuItem Header="删除分区" Click="DeletePanel"/>
                             <Separator/>
                             <MenuItem Header="打开管理窗口" Click="OpenManager"/>
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>
-                <Border Background="Transparent" Padding="7,0,8,0">
+                <Border Background="Transparent" Padding="7,0,8,0" Cursor="SizeAll" ToolTip="拖动标题调整分区顺序"
+                        PreviewMouseLeftButtonDown="StartTitleGesture" PreviewMouseLeftButtonUp="EndTitleGesture"
+                        PreviewMouseMove="DragTitle" LostMouseCapture="EndTitleGesture">
                     <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Text="⠿" Foreground="#A8C0B0" Margin="6,0,0,0" VerticalAlignment="Center"/>
                         <Border DockPanel.Dock="Left" Width="8" Height="8" CornerRadius="2" Margin="0,0,8,0"
                                 VerticalAlignment="Center" Background="{StaticResource Mint}"/>
                         <TextBlock x:Name="PanelTitle" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="14"
@@ -104,8 +109,31 @@
             </ListBox>
             <TextBlock x:Name="EmptyHint" Grid.Row="1" IsHitTestVisible="False" VerticalAlignment="Center"
                        HorizontalAlignment="Center" Text="拖入文件或文件夹" Foreground="#D5E2D8"/>
-            <TextBlock x:Name="Status" Grid.Row="2" Padding="7,4,7,6" Foreground="#BDD3C4" FontSize="11.5" TextWrapping="Wrap"
-                       AutomationProperties.LiveSetting="Polite"/>
+            <DockPanel Grid.Row="2">
+                <Thumb x:Name="ResizeGrip" DockPanel.Dock="Left" Width="20" Height="22" Margin="0,0,2,0"
+                       VerticalAlignment="Bottom" Cursor="SizeNESW" Focusable="False"
+                       ToolTip="向左或向右拖动切换宽度，向上或向下拖动调整高度"
+                       DragStarted="ResizeStarted" DragDelta="ResizeDelta" DragCompleted="ResizeCompleted">
+                    <Thumb.Template>
+                        <ControlTemplate TargetType="Thumb">
+                            <Border x:Name="Grip" Background="Transparent" CornerRadius="5">
+                                <Path Width="10" Height="10" Stretch="Uniform" Stroke="#AAC3B2" StrokeThickness="1.1"
+                                      Data="M 1,6 L 6,1 M 1,10 L 10,1 M 5,10 L 10,5"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Grip" Property="Background" Value="#42708F7D"/>
+                                </Trigger>
+                                <Trigger Property="IsDragging" Value="True">
+                                    <Setter TargetName="Grip" Property="Background" Value="#66708F7D"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Thumb.Template>
+                </Thumb>
+                <TextBlock x:Name="Status" Padding="0,4,7,6" Foreground="#BDD3C4" FontSize="11.5" TextWrapping="Wrap"
+                           AutomationProperties.LiveSetting="Polite"/>
+            </DockPanel>
         </Grid>
     </Border>
 </UserControl>

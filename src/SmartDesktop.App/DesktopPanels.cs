@@ -23,6 +23,7 @@ internal sealed class DesktopPanels : IDisposable
     private DesktopPanelBoard? _board;
     private DesktopPanel[] _panels = [];
     private Forms.NotifyIcon? _tray;
+    private bool _keepTrayResident;
     private bool _invalidStore;
     private bool _sharedRecovery;
     private Rect _workArea;
@@ -50,7 +51,9 @@ internal sealed class DesktopPanels : IDisposable
     }
 
     internal DesktopPanelBoard? Board => _board;
-    internal bool HasResidentPanels => _board is not null && _tray?.Visible == true;
+    internal bool IsTrayResident => _tray?.Visible == true;
+    internal bool IsDraggingItem => _draggedItem is not null;
+    internal bool KeepBoardOpen => _archive.KeepBoardOpen;
     internal bool UseShellIcons => _native;
     internal bool StoreInvalid => _invalidStore;
     internal long Revision { get; private set; }
@@ -136,6 +139,17 @@ internal sealed class DesktopPanels : IDisposable
 
     internal void Reveal(Guid id) => _board?.Reveal(id);
 
+    internal bool SetKeepBoardOpen(bool open)
+    {
+        try { _archive.SetKeepBoardOpen(open); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or Win32Exception)
+        {
+            _manager.Status("无法保存侧栏展开状态。");
+            return false;
+        }
+        return true;
+    }
+
     internal void OpenAddItem(Guid panelId)
     {
         OpenManager();
@@ -215,7 +229,7 @@ internal sealed class DesktopPanels : IDisposable
             _timer.Stop();
             _board?.CloseBoard();
             _board = null;
-            ReleaseTray();
+            if (!_keepTrayResident) ReleaseTray();
             return;
         }
         if (_board is { } board)
@@ -309,7 +323,7 @@ internal sealed class DesktopPanels : IDisposable
 
     private void Restack()
     {
-        if (_draggedItem is not null || _board is not { } board) return;
+        if (IsDraggingItem || _board is not { IsEditingLayout: false } board) return;
         var area = SystemParameters.WorkArea;
         if (_workArea != area)
         {
@@ -331,6 +345,13 @@ internal sealed class DesktopPanels : IDisposable
             (System.Drawing.Icon)System.Drawing.SystemIcons.Application.Clone();
         _tray = new Forms.NotifyIcon { Icon = icon, Text = "SmartDesktop", ContextMenuStrip = menu, Visible = true };
         _tray.DoubleClick += (_, _) => OpenManager();
+    }
+
+    internal void KeepTrayResident()
+    {
+        if (!_native) return;
+        _keepTrayResident = true;
+        EnsureTray();
     }
 
     internal void OpenManager()
@@ -361,6 +382,26 @@ internal sealed class DesktopPanels : IDisposable
         var updated = (DesktopPanel[])_panels.Clone();
         (updated[from], updated[to]) = (updated[to], updated[from]);
         if (Commit(updated, card)) _board?.Reveal(card.PanelId);
+    }
+
+    internal bool InsertCard(DesktopPanelCard source, Guid target, bool after)
+    {
+        var panel = _panels.FirstOrDefault(panel => panel.Id == source.PanelId);
+        if (panel is null || target == source.PanelId) return false;
+        var reordered = _panels.Where(item => item.Id != source.PanelId).ToList();
+        var index = reordered.FindIndex(item => item.Id == target);
+        if (index < 0) return false;
+        reordered.Insert(after ? index + 1 : index, panel);
+        return _panels.SequenceEqual(reordered) || Commit([.. reordered], source);
+    }
+
+    internal void ResizeCard(DesktopPanelCard card, bool wide, double? height)
+    {
+        var panel = _panels.FirstOrDefault(panel => panel.Id == card.PanelId);
+        if (panel is null) return;
+        var updated = panel with { Wide = wide, ContentHeight = height };
+        if (panel != updated && !Commit([.. _panels.Select(item => item.Id == updated.Id ? updated : item)], card))
+            card.SetContentHeight(panel.ContentHeight);
     }
 
     internal void Open(DesktopPanelCard window, string path)

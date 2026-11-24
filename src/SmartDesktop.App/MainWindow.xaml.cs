@@ -1,10 +1,12 @@
 using System.ComponentModel;
 using System.IO;
+using System.Security;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
@@ -26,6 +28,9 @@ public partial class MainWindow : Window
     private readonly bool _uiSelfTest;
     private readonly AiSettingsFile _aiSettings;
     private readonly DesktopPanels _desktopPanels;
+    internal WindowsAutoStart? AutoStartRegistration { get; set; }
+    private bool _updatingAutoStart;
+    private bool _panelsStarted;
     private bool _exitDesktopPanels;
     private OrganizeView? _organize;
     private Task _pendingOperation = Task.CompletedTask;
@@ -45,8 +50,8 @@ public partial class MainWindow : Window
     private static readonly (string Title, string Body, string Hint)[] GuideSteps =
     [
         ("桌面分区",
-            "分区卡片固定在桌面右侧，滚轮可以浏览全部卡片。卡片内部滚到底后，滚轮会继续滚动整个分区区域。",
-            "把文件或文件夹直接拖进卡片即可加入；在卡片之间拖动图标可以换分区；拖到桌面上会移出分区。"),
+            "点击桌面右侧把手可收起或固定分区，悬停可临时展开。滚轮浏览全部卡片。",
+            "拖动卡片标题可改变顺序，拖动底角可改变尺寸。拖动文件图标可加入分区、换分区或恢复到桌面。"),
         ("新建与整理",
             "点「新建分区」命名后就能拖入文件。也可以到「智能整理」让模型按你的要求分组，候选来自桌面、已有分区和已收纳项目。",
             "智能整理需要先在「模型连接」里填写服务地址、模型并同意数据授权；不授权也能手动建分区。"),
@@ -55,7 +60,7 @@ public partial class MainWindow : Window
             "应用后分区会出现在桌面右侧，原有分区顺序保留。"),
         ("恢复与退出",
             "「分区」页可以一键取消所有分区并恢复桌面，已收纳的项目会回到原桌面，图标位置由 Windows 安排。",
-            "关闭窗口后程序驻留托盘，分区继续显示；F1 随时重开本教程。")
+            "关闭窗口后可用托盘打开应用，也可以在「设置」开启登录自启动。按 F1 可重开教程。")
     ];
 
     public MainWindow(IAppSession session, bool smoke = false, bool uiSelfTest = false)
@@ -98,11 +103,25 @@ public partial class MainWindow : Window
     {
         Loaded -= OnLoaded;
         FitToWorkArea();
-        _desktopPanels.Start();
+        StartPanels();
         NewPanelButton.Focus();
-        RefreshPanels();
         if (_smoke || _uiSelfTest || _session.Mode == AdapterMode.Native)
             _startupOperation = InitializeAsync();
+    }
+
+    private void StartPanels()
+    {
+        if (_panelsStarted) return;
+        _panelsStarted = true;
+        _desktopPanels.Start();
+        RefreshPanels();
+    }
+
+    internal void StartInTray()
+    {
+        _ = new WindowInteropHelper(this).EnsureHandle();
+        _desktopPanels.KeepTrayResident();
+        StartPanels();
     }
 
     /// <summary>
@@ -150,7 +169,7 @@ public partial class MainWindow : Window
         if (_released || e.Cancel) return;
         e.Cancel = true;
         if (_closing) return;
-        if (!_exitDesktopPanels && _desktopPanels.HasResidentPanels)
+        if (!_exitDesktopPanels && _desktopPanels.IsTrayResident)
         {
             Hide();
             return;
@@ -259,6 +278,7 @@ public partial class MainWindow : Window
 
     private void RefreshSettings()
     {
+        RefreshAutoStart();
         IncludeSharedDesktopBox.IsChecked = _desktopPanels.IncludeSharedDesktop;
         IncludeSharedDesktopBox.IsEnabled = _desktopPanels.SupportsSharedDesktop;
         SharedDesktopHint.Text = _desktopPanels.SupportsSharedDesktop
@@ -267,6 +287,46 @@ public partial class MainWindow : Window
         AiStateText.Text = _mock is not null
             ? "演示模式使用合成响应，不发起网络请求，也不需要授权。"
             : ModelState();
+    }
+
+    private void RefreshAutoStart()
+    {
+        _updatingAutoStart = true;
+        try
+        {
+            var registration = AutoStartRegistration?.Read();
+            AutoStartBox.IsChecked = registration is { Registered: true };
+            AutoStartBox.IsEnabled = registration is not null;
+            AutoStartHint.Text = registration switch
+            {
+                null => "在正式应用的默认启动模式下可以启用。",
+                { Registered: true, CurrentPath: false } => "自启动指向旧路径。若已移动或升级应用，请关闭后重新开启。",
+                _ => "开启后，应用会在当前用户登录时启动并驻留托盘。请将应用保留在固定位置。"
+            };
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or SecurityException)
+        {
+            AutoStartBox.IsEnabled = false;
+            AutoStartHint.Text = "无法读取 Windows 自启动设置。";
+        }
+        finally { _updatingAutoStart = false; }
+    }
+
+    private void AutoStart_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_updatingAutoStart || AutoStartRegistration is not { } registration) return;
+        var enabled = AutoStartBox.IsChecked == true;
+        try
+        {
+            registration.Set(enabled);
+            Status(enabled ? "已开启登录 Windows 后自动启动。" : "已关闭登录自启动。");
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or SecurityException)
+        {
+            Status(registration.Command.Length > 260 && enabled
+                ? error.Message : "无法更新 Windows 自启动设置。请检查当前用户的系统权限。");
+        }
+        RefreshAutoStart();
     }
 
     private void IncludeSharedDesktop_Changed(object sender, RoutedEventArgs e)

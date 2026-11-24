@@ -354,6 +354,34 @@ public partial class MainWindow
                 panels.MoveCard(first, 1);
                 Check(store.Load()[1].Id == firstPanel.Id && board.Cards[1].PanelId == firstPanel.Id,
                     "card order is saved and updated immediately");
+                var third = board.Cards[2];
+                Check(panels.InsertCard(first, third.PanelId, after: true) &&
+                    store.Load().Take(3).Select(panel => panel.Id).SequenceEqual([second.PanelId, third.PanelId, first.PanelId]),
+                    "a drop inserts a partition in sequence without changing its items");
+                board.Place(new Rect(0, 0, 1300, 720));
+                panels.ResizeCard(third, wide: true, height: 245);
+                board.UpdateLayout();
+                Check(store.Load()[1] is { Wide: true, ContentHeight: 245 } && Grid.GetColumnSpan(third) == 3 &&
+                    Math.Abs(third.ItemsList.ActualHeight - 245) <= 1 && Grid.GetRow(third) < Grid.GetRow(first),
+                    "custom height and double-width span lay out without overlaps");
+                board.Place(new Rect(0, 0, 800, 540));
+                Check(Grid.GetColumnSpan(third) == 1 && store.Load()[1].Wide,
+                    "narrow work area fits a wide card without rewriting its width preference");
+                await Click(board.EdgeHandle);
+                await Task.Delay(280);
+                Check(!board.IsExpanded && !store.Read().KeepBoardOpen && board.ActualWidth <= 35 && board.Cards.Count == 34,
+                    "the edge button collapses the board to its handle while preserving all cards");
+            }
+            using (var reopened = new DesktopPanels(this, panelRoot, nativeDesktop: false))
+            {
+                reopened.Start();
+                var board = reopened.Board!;
+                Check(!board.IsExpanded && board.Cards[2].PanelId == firstPanel.Id &&
+                    board.Cards[1].Wide && board.Cards[1].ItemsList.MinHeight == 245,
+                    "reloading restores edge state, partition order and per-card dimensions");
+                await Click(board.EdgeHandle);
+                Check(board.IsExpanded && store.Read().KeepBoardOpen && board.Cards.Count == 34,
+                    "clicking the collapsed handle pins all cards open and saves the preference");
             }
 
             // ---------- 单窗口：分区页与同页命名 ----------
@@ -607,6 +635,32 @@ public partial class MainWindow
             Check(!StartupOptions.Parse([]).Mock, "launch without arguments selects production");
             Check(StartupOptions.Parse(["--mock"]).Mock && StartupOptions.Parse(["--ui-self-test"]).Mock,
                 "development entry points explicitly select synthetic adapters");
+            Check(StartupOptions.Parse(["--autostart"]) is { AutoStart: true, Mock: false },
+                "Windows sign-in uses the native background launch path");
+            var conflictingAutoStart = false;
+            try { StartupOptions.Parse(["--autostart", "--mock"]); }
+            catch (ArgumentException) { conflictingAutoStart = true; }
+            Check(conflictingAutoStart, "synthetic launch cannot act as the Windows sign-in startup entry");
+            var registryPath = $@"Software\SmartDesktop.SelfTest.{Guid.NewGuid():N}";
+            using (var registry = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.CurrentUser,
+                Microsoft.Win32.RegistryView.Default))
+            {
+                try
+                {
+                    var testExecutable = Path.GetFullPath(Path.Combine(folder, "空格 试用", "SmartDesktop.App.exe"));
+                    var registration = new WindowsAutoStart(registry, registryPath, testExecutable);
+                    Check(registration.Read() == (false, false), "automatic startup is opt-in");
+                    registration.Set(true);
+                    using (var savedKey = registry.OpenSubKey(registryPath))
+                        Check(savedKey?.GetValue("SmartDesktop") as string == $"\"{testExecutable}\" --autostart" &&
+                            registration.Read() == (true, true), "startup registration quotes paths with spaces and non-ASCII characters");
+                    var moved = new WindowsAutoStart(registry, registryPath, Path.Combine(folder, "新路径", "SmartDesktop.App.exe"));
+                    Check(moved.Read() == (true, false), "a moved executable detects its stale registration");
+                    registration.Set(false);
+                    Check(registration.Read() == (false, false), "disabling startup removes the registration");
+                }
+                finally { registry.DeleteSubKey(registryPath, throwOnMissingSubKey: false); }
+            }
             var leaseName = $"Local\\SmartDesktop.SelfTest.{Guid.NewGuid():N}";
             using (var lease = NativeInstanceLease.TryAcquire(leaseName))
             {

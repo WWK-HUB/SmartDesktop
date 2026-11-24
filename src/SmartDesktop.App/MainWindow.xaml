@@ -116,7 +116,7 @@
 
                     <TextBlock x:Name="ArchiveHeading" Text="已收纳的项目" Style="{StaticResource Section}"/>
                     <TextBlock x:Name="ArchiveHint" Style="{StaticResource Body}"
-                               Text="这些文件已移入本机收纳目录，分区里只保留引用。恢复到桌面后，图标位置由 Windows 安排。"/>
+                               Text="恢复时从分区移除对应图标，并收起空的智能分区。恢复后的桌面位置由 Windows 安排。"/>
                     <WrapPanel Margin="0,6,0,0">
                         <Button x:Name="RestoreAllButton" Content="全部恢复到桌面" Click="RestoreAll_Click" Margin="0,0,6,0"/>
                     </WrapPanel>

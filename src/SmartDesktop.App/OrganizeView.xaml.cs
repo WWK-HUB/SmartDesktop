@@ -667,9 +667,9 @@ public partial class OrganizeView : UserControl
             .Select(row =>
             {
                 var path = _draftPaths[row.Icon.Ref];
-                var action = row.Icon.Candidate is { } candidate
-                    ? AiCandidates.Decide(candidate, selected: true, canArchive: DesktopArchive.IsDirectChild(path, desktop))
-                    : DesktopArchive.IsDirectChild(path, desktop) ? AiCandidateAction.Archive : AiCandidateAction.Reference;
+                var onPersonalDesktop = DesktopArchive.IsDirectChild(path, desktop);
+                var action = row.Icon.Candidate is { } candidate ? AiCandidates.Decide(candidate, selected: true, canArchive: onPersonalDesktop) :
+                    onPersonalDesktop ? AiCandidateAction.Archive : AiCandidateAction.Reference;
                 return new AiPanelItem(row.Icon.Item?.ItemId ?? row.Icon.Ref, row.Name, path, action, row.Icon.Candidate?.PanelName);
             })
             .Where(item => seen.Add(item.Path)).ToArray())).Where(group => group.Count > 0).ToArray();

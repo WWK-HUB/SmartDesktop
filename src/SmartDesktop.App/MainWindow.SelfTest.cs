@@ -79,17 +79,17 @@ public partial class MainWindow
                     state.Pending is null,
                     "existing and new components open the new paths after an atomic commit");
                 File.WriteAllText(document, "new unrelated document");
-                var restoreConflict = false;
-                try { archive.Restore(state.Panels, entries); }
-                catch (IOException) { restoreConflict = true; }
-                Check(restoreConflict && File.ReadAllText(document) == "new unrelated document" && File.Exists(destinations[0]),
-                    "restoring cannot overwrite a file added at the original path");
+                Check(archivedPanels.RestoreArchive(entries)?.Contains("已有") == true &&
+                    File.ReadAllText(document) == "new unrelated document" && File.Exists(destinations[0]) &&
+                    archivedPanels.Panels.Single(panel => panel.AiManaged).Paths.SequenceEqual(destinations),
+                    "restore conflicts leave the unrelated file and existing board references intact");
                 File.Delete(document);
                 Check(archivedPanels.RestoreArchive(entries) is null &&
                     File.ReadAllText(document) == "document payload" && File.Exists(shortcut) && Directory.Exists(directory) &&
                     archiveStore.Read().Archive!.Length == 0 &&
-                    archiveStore.Load().Single(panel => panel.AiManaged).Paths.SequenceEqual(original),
-                    "restoring the archive returns originals and retargets every component");
+                    archiveStore.Load().Single().Id == manual.Id && archiveStore.Load().Single().Paths.Length == 0 &&
+                    archivedPanels.Board!.Cards.Single().PanelId == manual.Id,
+                    "restoring all files removes their aliases and the emptied smart card, while keeping the manual card");
 
                 Check(archivedPanels.Apply(archivedPlan) is null, "archive fixture for second pass is ready");
                 var archivedShortcut = archiveStore.Read().Archive!.Single(item => item.OriginalPath == shortcut);
@@ -161,11 +161,41 @@ public partial class MainWindow
                 Check(shortcuts.ReturnShortcutToDesktop(first, archived.StoredPath) &&
                     File.ReadAllText(shortcut) == "synthetic shortcut bytes" && !File.Exists(archived.StoredPath) &&
                     archiveStore.Read().Archive!.Length == 0 && archiveStore.Read().Pending is null &&
-                    archiveStore.Load()[0].Paths.Length == 0 && archiveStore.Load()[1].Paths.SequenceEqual([shortcut]),
-                    "dragging out restores the archive transactionally and detaches only the dragged reference");
-                Check(shortcuts.ReturnShortcutToDesktop(second, shortcut) && File.Exists(shortcut) &&
-                    archiveStore.Load()[1].Paths.Length == 0,
-                    "dragging out a legacy reference keeps the existing desktop shortcut without making a duplicate");
+                    archiveStore.Load().All(panel => panel.Paths.Length == 0),
+                    "dragging a stored shortcut home clears all references and restores the original only once");
+                Check(shortcuts.AddReference(first.PanelId, shortcut) is null && shortcuts.AddReference(second.PanelId, shortcut) is null &&
+                    shortcuts.ReturnShortcutToDesktop(second, shortcut) && File.Exists(shortcut) &&
+                    archiveStore.Load().All(panel => panel.Paths.Length == 0),
+                    "dragging out a legacy reference keeps the desktop shortcut and clears both references");
+            }
+
+            var sharedDesktop = Directory.CreateDirectory(Path.Combine(moveRoot, "Shared desktop fixture")).FullName;
+            var sharedShortcut = Path.Combine(sharedDesktop, "多人可用.lnk");
+            File.WriteAllText(sharedShortcut, "shared shortcut bytes");
+            var externalFile = Path.Combine(moveRoot, "外部文件.txt");
+            File.WriteAllText(externalFile, "external fixture");
+            var oldSmart = new DesktopPanel(Guid.NewGuid(), "旧智能分区", 0, 0, [sharedShortcut, document]) { AiManaged = true };
+            var oldEmpty = new DesktopPanel(Guid.NewGuid(), "旧空分区", 0, 0, []) { AiManaged = true };
+            var mixed = new DesktopPanel(Guid.NewGuid(), "混合智能分区", 0, 0, [externalFile, sharedShortcut]) { AiManaged = true };
+            archiveStore.Save([manual with { Paths = [] }, oldSmart, oldEmpty, mixed]);
+            using (var cleanup = new DesktopPanels(this, false, new DesktopArchive(archiveStore, desktop, archivePath, sharedDesktop)))
+            {
+                cleanup.Start();
+                Check(cleanup.Panels.Select(panel => panel.Id).SequenceEqual([manual.Id, mixed.Id]) &&
+                    archiveStore.Load().Last().Paths.SequenceEqual([externalFile]) && File.Exists(document) &&
+                    File.ReadAllText(sharedShortcut) == "shared shortcut bytes",
+                    "upgrading legacy data cleans public and stale personal aliases and prunes empty smart cards without touching originals");
+                var sharedPlan = new AiDesktopPanelPlan([new("共享", [new("shared", "共享", sharedShortcut)])], 0);
+                var card = cleanup.Board!.Cards[0];
+                Check(cleanup.Apply(sharedPlan) == DesktopPanels.SharedDesktopNotice &&
+                    cleanup.AddReference(card.PanelId, sharedShortcut) == DesktopPanels.SharedDesktopNotice &&
+                    !cleanup.Drop(card, new DataObject(DataFormats.FileDrop, new[] { sharedShortcut }), null) &&
+                    archiveStore.Load().All(panel => !panel.Paths.Contains(sharedShortcut)),
+                    "a shared desktop icon cannot recreate duplicates through AI, path entry, or drag-and-drop");
+                Check(cleanup.Apply(new AiDesktopPanelPlan([new("新归属", [new("external", "外部", externalFile)])], 0)) is null &&
+                    archiveStore.Load().Select(panel => panel.Name).SequenceEqual([manual.Name, "新归属"]) &&
+                    File.ReadAllText(externalFile) == "external fixture",
+                    "reorganizing prunes an emptied smart group while preserving empty manual groups and unrelated originals");
             }
             var panelRoot = Path.Combine(folder, $"desktop-panels-{Guid.NewGuid():N}");
             var firstPanel = new DesktopPanel(Guid.NewGuid(), "课程", 40, 70, []);

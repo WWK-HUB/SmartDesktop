@@ -103,6 +103,14 @@ public sealed class AiCandidateTests
     }
 
     [Fact]
+    public void VerifiedPersonalPathCanBeArchivedEvenIfFoundThroughAnExistingPanel()
+    {
+        var set = AiCandidates.Collect([], SamplePanels(Stored("a1", "工具.lnk")), Archive);
+        var reference = Assert.Single(set.Items, item => item.Source == AiCandidateSource.Panel);
+        Assert.Equal(AiCandidateAction.Archive, AiCandidates.Decide(reference, selected: true, canArchive: true));
+    }
+
+    [Fact]
     public void ResetSummaryCountsRestoredAndReferenceOnlyItems()
     {
         var stored = Stored("a1", "工具.lnk");

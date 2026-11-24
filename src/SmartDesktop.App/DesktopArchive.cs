@@ -5,7 +5,7 @@ using SmartDesktop.Application;
 
 namespace SmartDesktop.App;
 
-internal sealed class DesktopArchive(DesktopPanelStore store, string? desktop, string? root)
+internal sealed class DesktopArchive(DesktopPanelStore store, string? desktop, string? root, string? sharedDesktop = null)
 {
     private static readonly StringComparer Paths = StringComparer.OrdinalIgnoreCase;
     private DesktopPanelState _state = new(1, []);
@@ -13,9 +13,13 @@ internal sealed class DesktopArchive(DesktopPanelStore store, string? desktop, s
     internal IReadOnlyList<ArchivedDesktopItem> Items => _state.Archive ?? [];
 
     internal bool IsOnDesktop(string path) => IsDirectChild(path, desktop);
+    internal bool IsOnSharedDesktop(string path) => IsDirectChild(path, sharedDesktop);
 
     internal static string? UserDesktop => DesktopPanelStore.LocalPath(
         Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
+
+    internal static string? SharedDesktop => DesktopPanelStore.LocalPath(
+        Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory));
 
     internal static string? StorageDirectory(string? settings, string? desktop)
     {
@@ -49,7 +53,7 @@ internal sealed class DesktopArchive(DesktopPanelStore store, string? desktop, s
     internal ArchivedDesktopItem[] Prepare(IEnumerable<string> paths)
     {
         var batch = root is null ? null : Path.Combine(root, Guid.NewGuid().ToString("N"));
-        return paths.Select(path => batch is not null && IsOnDesktop(path)
+        return paths.Select(path => batch is not null && IsOnDesktop(path) && !IsOnSharedDesktop(path)
             ? new ArchivedDesktopItem(path, Path.Combine(batch, Path.GetFileName(path)))
             : throw new IOException("桌面或收纳目录已变化。请重新生成方案。")).ToArray();
     }

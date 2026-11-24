@@ -505,15 +505,15 @@ public partial class MainWindow : Window
     private void RestoreOne_Click(object sender, RoutedEventArgs e)
     {
         if (((FrameworkElement)sender).DataContext is not ArchiveRow row) return;
-        Ask($"将「{row.Name}」移回桌面？", () => Apply(_desktopPanels.RestoreArchive([row.Item]), "已恢复到桌面。"));
+        Ask($"将「{row.Name}」移回桌面并从所有分区移除？", () => Apply(_desktopPanels.RestoreArchive([row.Item]), "已恢复到桌面，分区引用已移除。"));
     }
 
     private void RestoreAll_Click(object sender, RoutedEventArgs e)
     {
         var items = _desktopPanels.ArchiveItems;
         if (items.Length == 0) return;
-        Ask($"将全部 {items.Length} 个已收纳项目移回桌面并保留当前分区？",
-            () => Apply(_desktopPanels.RestoreArchive(items), $"已恢复 {items.Length} 个项目到桌面。"));
+        Ask($"将全部 {items.Length} 个已收纳项目移回桌面，并移除分区里的已恢复图标及空的智能分区？",
+            () => Apply(_desktopPanels.RestoreArchive(items), $"已恢复 {items.Length} 个项目到桌面，分区引用已移除。"));
     }
 
     /// <summary>把命令结果落成状态文字：null 表示成功并显示成功文案，否则原样显示原因。</summary>
@@ -594,6 +594,11 @@ public partial class MainWindow : Window
             [.. paths.Values.Distinct(StringComparer.OrdinalIgnoreCase)],
             _desktopPanels.CandidatePanels(), _desktopPanels.CandidateArchive(),
             _mock is null ? Path.Exists : null);
+        candidates = candidates with
+        {
+            Items = [.. candidates.Items.Select(item => _desktopPanels.IsOnSharedDesktop(item.Path)
+                ? item with { Selectable = false, Unavailable = DesktopPanels.SharedDesktopNotice } : item)]
+        };
         var view = new OrganizeView(source, Workspace.CaptureAiTemplate().LockedPersistentKeys,
             _session.Shell as IAiDesktopMetadata, _aiSettings, _mock is not null, candidates, paths)
         {

@@ -135,13 +135,12 @@ public static class AiCandidates
     /// <summary>
     /// 只有仍在桌面的文件才需要搬进收纳；已收纳项只换引用，桌面外的引用永不移动原文件。
     /// 不可选的项目（文件已找不到）一律保持原状，避免把失败当成搬移。
-    /// canArchive 为 false 表示目标不在个人桌面这一层（例如演示路径），此时只建立引用。
+    /// 优先使用调用方核实的个人桌面归属。没有路径核实时，按候选来源推断。
     /// </summary>
-    public static AiCandidateAction Decide(AiCandidate candidate, bool selected, bool canArchive = true) =>
+    public static AiCandidateAction Decide(AiCandidate candidate, bool selected, bool? canArchive = null) =>
         !selected || !candidate.Selectable ? AiCandidateAction.Keep
         : candidate.Archived ? AiCandidateAction.Regroup
-        : candidate.Source == AiCandidateSource.Desktop ? (canArchive ? AiCandidateAction.Archive : AiCandidateAction.Reference)
-        : AiCandidateAction.Reference;
+        : (canArchive ?? candidate.Source == AiCandidateSource.Desktop) ? AiCandidateAction.Archive : AiCandidateAction.Reference;
 }
 
 /// <summary>「取消所有分区并恢复桌面」的一次性摘要，用于同页确认。</summary>

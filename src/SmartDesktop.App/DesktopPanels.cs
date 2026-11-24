@@ -34,7 +34,8 @@ internal sealed class DesktopPanels : IDisposable
     private static DesktopArchive CreateArchive(string? root, bool nativeDesktop)
     {
         var desktop = nativeDesktop ? DesktopArchive.UserDesktop : null;
-        return new(new DesktopPanelStore(root), desktop, DesktopArchive.StorageDirectory(root, desktop));
+        return new(new DesktopPanelStore(root), desktop, DesktopArchive.StorageDirectory(root, desktop),
+            nativeDesktop ? DesktopArchive.SharedDesktop : null);
     }
 
     internal DesktopPanels(MainWindow manager, bool nativeDesktop, DesktopArchive archive)
@@ -53,6 +54,8 @@ internal sealed class DesktopPanels : IDisposable
     internal event Action? Changed;
     internal DesktopPanel[] Panels => _panels;
     internal ArchivedDesktopItem[] ArchiveItems => _invalidStore ? [] : [.. _archive.Items];
+    internal const string SharedDesktopNotice = "项目位于 Windows 公用桌面，将留在桌面上。";
+    internal bool IsOnSharedDesktop(string path) => _archive.IsOnSharedDesktop(path);
 
     internal string? NameError(string name)
     {
@@ -122,6 +125,7 @@ internal sealed class DesktopPanels : IDisposable
         if (_panels.FirstOrDefault(panel => panel.Id == panelId) is not { } panel) return "分区已不存在，请刷新后重试。";
         if (DesktopPanelStore.LocalPath(input.Trim('"')) is not { } path || !Path.Exists(path))
             return "请输入可访问的本地文件或文件夹路径。";
+        if (IsOnSharedDesktop(path)) return SharedDesktopNotice;
         if (panel.Paths.Contains(path, Paths)) return "这个项目已在分区中。";
         return SavePanels([.. _panels.Select(item => item.Id == panelId ? item with { Paths = [.. item.Paths, path] } : item)]);
     }
@@ -133,6 +137,17 @@ internal sealed class DesktopPanels : IDisposable
         {
             _invalidStore = true;
             return;
+        }
+        var cleaned = _panels.Select(panel =>
+        {
+            var paths = panel.Paths.Where(path => !IsOnSharedDesktop(path) && !(panel.AiManaged && _archive.IsOnDesktop(path))).ToArray();
+            return paths.Length == panel.Paths.Length ? panel : panel with { Paths = paths };
+        }).ToArray();
+        var remaining = RemoveEmptySmartPanels(cleaned);
+        if (!_panels.SequenceEqual(remaining))
+        {
+            if (SavePanels(remaining) is not { } error) return;
+            _manager.Status(error);
         }
         RefreshBoard();
     }
@@ -183,12 +198,16 @@ internal sealed class DesktopPanels : IDisposable
     internal string? Apply(AiDesktopPanelPlan plan)
     {
         if (_invalidStore) return "现有分区设置无法读取，请检查数据目录后重试。";
+        var itemsToApply = plan.Groups.SelectMany(group => group.Items).ToArray();
+        if (itemsToApply.Any(item => IsOnSharedDesktop(item.Path))) return SharedDesktopNotice;
+        if (itemsToApply.Any(item => !item.Archive && _archive.IsOnDesktop(item.Path)))
+            return "有项目仍位于个人桌面，请刷新候选并核对搬移预览。";
         ArchivedDesktopItem[] archived;
-        try { archived = _archive.Prepare(plan.Groups.SelectMany(group => group.Items)); }
+        try { archived = _archive.Prepare(itemsToApply); }
         catch (IOException error) { return error.Message; }
         var locations = archived.ToDictionary(item => item.OriginalPath, item => item.StoredPath, Paths);
         string Reference(string path) => locations.GetValueOrDefault(path, path);
-        var assigned = plan.Groups.SelectMany(group => group.Items).Select(item => Reference(item.Path)).ToHashSet(Paths);
+        var assigned = itemsToApply.Select(item => Reference(item.Path)).ToHashSet(Paths);
         var prior = Retarget(_panels, locations);
         // 所有分区都要清掉已重新分配的引用，否则手动分区的旧引用会指向已被智能整理接管的项目。
         var cleaned = prior.Select(panel => panel with
@@ -237,10 +256,16 @@ internal sealed class DesktopPanels : IDisposable
     }
 
     internal string? RestoreArchive(ArchivedDesktopItem[] entries)
-    {
-        var retarget = entries.ToDictionary(item => item.StoredPath, item => item.OriginalPath, Paths);
-        return SavePanels(Retarget(_panels, retarget), panels => _archive.Restore(panels, entries));
-    }
+        => SavePanels(WithoutRestoredReferences(entries), panels => _archive.Restore(panels, entries));
+
+    private DesktopPanel[] WithoutRestoredReferences(ArchivedDesktopItem[] entries) =>
+        WithoutReferences(entries.SelectMany(item => new[] { item.OriginalPath, item.StoredPath }).ToHashSet(Paths));
+
+    private DesktopPanel[] WithoutReferences(HashSet<string> paths) =>
+        [.. _panels.Select(panel => panel with { Paths = [.. panel.Paths.Where(path => !paths.Contains(path))] })];
+
+    private static DesktopPanel[] RemoveEmptySmartPanels(DesktopPanel[] panels) =>
+        [.. panels.Where(panel => !panel.AiManaged || panel.Paths.Length != 0)];
 
     private void Restack()
     {
@@ -322,12 +347,15 @@ internal sealed class DesktopPanels : IDisposable
     {
         var panel = Get(window);
         var incoming = paths.Select(DesktopPanelStore.LocalPath).OfType<string>().Distinct(Paths).ToArray();
+        var shared = incoming.Any(IsOnSharedDesktop);
+        if (shared) incoming = [.. incoming.Where(path => !IsOnSharedDesktop(path))];
         var added = incoming.Except(panel.Paths, Paths).ToArray();
         var shortcuts = archiveDesktopShortcuts
             ? incoming.Where(path => _archive.IsOnDesktop(path) && IsShortcutFile(path)).ToArray() : [];
         if (added.Length == 0 && shortcuts.Length == 0)
         {
-            window.SetStatus(panel.Paths.Length == DesktopPanelStore.MaxItems ? "这个分区已满。" : "请拖入新的本地文件或文件夹。");
+            window.SetStatus(shared ? SharedDesktopNotice : panel.Paths.Length == DesktopPanelStore.MaxItems
+                ? "这个分区已满。" : "请拖入新的本地文件或文件夹。");
             return false;
         }
         if (added.Length + panel.Paths.Length > DesktopPanelStore.MaxItems)
@@ -337,19 +365,23 @@ internal sealed class DesktopPanels : IDisposable
         }
         var updated = _panels.Select(current => current.Id == panel.Id ?
             current with { Paths = [.. current.Paths, .. added] } : current).ToArray();
-        if (shortcuts.Length == 0) return Commit(updated, window);
-
+        var accepted = false;
         try
         {
-            var archived = _archive.Prepare(shortcuts);
-            var locations = archived.ToDictionary(item => item.OriginalPath, item => item.StoredPath, Paths);
-            return Commit(Retarget(updated, locations), window, panels => _archive.Apply(panels, archived));
+            if (shortcuts.Length == 0) accepted = Commit(updated, window);
+            else
+            {
+                var archived = _archive.Prepare(shortcuts);
+                var locations = archived.ToDictionary(item => item.OriginalPath, item => item.StoredPath, Paths);
+                accepted = Commit(Retarget(updated, locations), window, panels => _archive.Apply(panels, archived));
+            }
         }
         catch (IOException error)
         {
             window.SetStatus(error.Message);
-            return false;
         }
+        if (shared && accepted) window.SetStatus("已添加可整理项目。公用桌面项目留在原处。");
+        return accepted;
     }
 
     private static bool IsShortcutFile(string path) =>
@@ -360,13 +392,9 @@ internal sealed class DesktopPanels : IDisposable
     internal bool ReturnShortcutToDesktop(DesktopPanelCard card, string path)
     {
         if (!IsShortcutFile(path) || !Get(card).Paths.Contains(path, Paths)) return false;
-        var updated = WithoutReference(card.PanelId, path);
         if (FindArchivedItem(path) is { } item)
-        {
-            var location = new Dictionary<string, string>(Paths) { [path] = item.OriginalPath };
-            return Commit(Retarget(updated, location), card, panels => _archive.Restore(panels, [item]));
-        }
-        return _archive.IsOnDesktop(path) && Commit(updated, card);
+            return Commit(WithoutRestoredReferences([item]), card, panels => _archive.Restore(panels, [item]));
+        return _archive.IsOnDesktop(path) && Commit(WithoutReferences(new HashSet<string>(Paths) { path }), card);
     }
 
     internal void Drag(DesktopPanelCard window, string path)
@@ -450,6 +478,7 @@ internal sealed class DesktopPanels : IDisposable
 
     private string? SavePanels(DesktopPanel[] panels, Action<DesktopPanel[]>? write = null)
     {
+        panels = RemoveEmptySmartPanels(panels);
         try
         {
             if (panels.Length > DesktopPanelStore.MaxPanels || panels.Any(panel => panel.Paths.Length > DesktopPanelStore.MaxItems))

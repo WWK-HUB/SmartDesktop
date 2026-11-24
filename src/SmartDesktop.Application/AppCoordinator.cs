@@ -78,9 +78,6 @@ public sealed class AppCoordinator(IShellAdapter shell, IPlanner planner, ISnaps
     public Task<Result<CategoryAssignment[]>> ClassifyPreferencesAsync(WorkspacePreferences? preferences,
         CancellationToken ct = default) => ClassifyWithAsync(snapshot => ClassifySavedAsync(snapshot, preferences, ct));
 
-    public Task<Result<CategoryAssignment[]>> GetAiBaselineAsync(DesktopSnapshot snapshot,
-        WorkspacePreferences? preferences, CancellationToken ct) => ClassifySavedAsync(snapshot, preferences, ct);
-
     private Task<Result<CategoryAssignment[]>> ClassifyWithAsync(
         Func<DesktopSnapshot, Task<Result<CategoryAssignment[]>>> classify) => Serialized(async () =>
     {
@@ -105,14 +102,6 @@ public sealed class AppCoordinator(IShellAdapter shell, IPlanner planner, ISnaps
     public Task<Result<LayoutPlan>> PreviewPreferencesAsync(LayoutTemplate template, WorkspacePreferences? preferences,
         CancellationToken ct = default) => PreviewWithAsync(template, snapshot => ClassifySavedAsync(snapshot, preferences, ct), ct);
 
-    public Task<Result<LayoutPlan>> PreviewAcceptedAiAsync(Guid snapshotId, string fingerprint,
-        LayoutTemplate template, CategoryAssignment[] accepted, AiGroup[] groups, CancellationToken ct = default) =>
-        PreviewWithAsync(template, snapshot =>
-            Task.FromResult(snapshot.SnapshotId == snapshotId && snapshot.Fingerprint == fingerprint
-                ? Result<CategoryAssignment[]>.Success(ContractJson.Clone(accepted))
-                : Result<CategoryAssignment[]>.Failure(ErrorCodes.PlanStale, "桌面已变化，请重新分析。")), ct,
-            groups.ToDictionary(g => g.Key, g => g.Label, StringComparer.Ordinal));
-
     private async Task<Result<CategoryAssignment[]>> ClassifySavedAsync(DesktopSnapshot snapshot,
         WorkspacePreferences? preferences, CancellationToken ct)
     {
@@ -130,8 +119,7 @@ public sealed class AppCoordinator(IShellAdapter shell, IPlanner planner, ISnaps
     }
 
     private Task<Result<LayoutPlan>> PreviewWithAsync(LayoutTemplate template,
-        Func<DesktopSnapshot, Task<Result<CategoryAssignment[]>>> classify, CancellationToken ct,
-        IReadOnlyDictionary<string, string>? categoryLabels = null) => Serialized(async () =>
+        Func<DesktopSnapshot, Task<Result<CategoryAssignment[]>>> classify, CancellationToken ct) => Serialized(async () =>
     {
         InvalidatePreview();
         await InvalidateVisualAsync(ZoneInvalidationReason.LayoutChanged);
@@ -142,15 +130,6 @@ public sealed class AppCoordinator(IShellAdapter shell, IPlanner planner, ISnaps
         Assignments = ContractJson.Clone(assigned.Data);
         var result = await planner.CreatePlanAsync(Source, assigned.Data, template, ct);
         if (!result.Ok || result.Data is not { } plan) return result;
-        if (categoryLabels is not null)
-        {
-            plan = ContractJson.Seal(plan with
-            {
-                Zones = plan.Zones.Select(z => categoryLabels.TryGetValue(z.CategoryId, out var label)
-                    ? z with { Title = label } : z).ToArray()
-            });
-            result = Result<LayoutPlan>.Success(plan, result.Message, result.TraceId);
-        }
         LastAttemptedPlan = ContractJson.Clone(plan);
         var guard = PlanGuard.Validate(Source, plan);
         if (!guard.Ok) return Result<LayoutPlan>.Failure(guard.Code, guard.Message);

@@ -762,7 +762,7 @@ public partial class MainWindow : Window
                 return item;
             })]
         };
-        var view = new OrganizeView(source, Workspace.CaptureAiTemplate().LockedPersistentKeys,
+        var view = new OrganizeView(source, Workspace.CaptureLockedPersistentKeys(),
             _session.Shell as IAiDesktopMetadata, _aiSettings, _mock is not null, candidates, paths)
         {
             CanArchiveShared = _desktopPanels.CanArchiveShared,

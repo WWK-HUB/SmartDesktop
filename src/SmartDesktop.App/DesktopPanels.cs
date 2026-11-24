@@ -96,7 +96,7 @@ internal sealed class DesktopPanels : IDisposable
         if (_invalidStore) return "分区设置无法读取。请检查用户数据目录中的 desktop-panels.json。";
         if (_panels.Length >= DesktopPanelStore.MaxPanels) return $"最多可创建 {DesktopPanelStore.MaxPanels} 个分区。";
         if (NameError(name) is { } invalid) return invalid;
-        var panel = new DesktopPanel(Guid.NewGuid(), name.Trim(), 0, 0, []);
+        var panel = new DesktopPanel(Guid.NewGuid(), name.Trim(), []);
         if (SavePanels([.. _panels, panel]) is { } error) return error;
         _board?.Reveal(panel.Id);
         return null;
@@ -129,12 +129,6 @@ internal sealed class DesktopPanels : IDisposable
         if (SavePanels(updated) is { } error) return error;
         _board?.Reveal(id);
         return null;
-    }
-
-    internal string? RemoveItem(Guid id, string path)
-    {
-        if (_panels.All(panel => panel.Id != id)) return "分区已不存在，请刷新后重试。";
-        return SavePanels(WithoutReference(id, path));
     }
 
     internal void Reveal(Guid id) => _board?.Reveal(id);
@@ -277,7 +271,7 @@ internal sealed class DesktopPanels : IDisposable
             existing ??= matches.SingleOrDefault();
             var items = group.Items.Select(item => Reference(item.Path));
             if (existing is null)
-                cleaned.Add(new(Guid.NewGuid(), group.Name, 0, 0, items.ToArray()) { AiManaged = true });
+                cleaned.Add(new(Guid.NewGuid(), group.Name, items.ToArray()) { AiManaged = true });
             else
                 cleaned[cleaned.IndexOf(existing)] = existing with { Paths = [.. existing.Paths.Concat(items)] };
         }

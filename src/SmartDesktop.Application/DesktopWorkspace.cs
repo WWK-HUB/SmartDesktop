@@ -406,31 +406,7 @@ public sealed partial class DesktopWorkspace(AppCoordinator coordinator, ISnapsh
         Message = "方案待确认。尚未写入图标坐标；改动任何输入都需要重新预览。";
     });
 
-    public LayoutTemplate CaptureAiTemplate() => _draft.ToTemplate();
-
-    public Task<Result<CategoryAssignment[]>> GetAiBaselineAsync(DesktopSnapshot snapshot, CancellationToken ct) =>
-        coordinator.GetAiBaselineAsync(snapshot, preferences, ct);
-
-    public Task PreviewAiAsync(DesktopSnapshot source, LayoutTemplate template,
-        CategoryAssignment[] assignments, AiGroup[] groups) => Run("正在生成智能整理预览…", async () =>
-    {
-        _restorePreview = false;
-        if (!CanUseZones && template.Mode == LayoutMode.Zones)
-        {
-            Fail(ErrorCodes.ZonesUnavailable, ZonesInfo, "");
-            return;
-        }
-        var result = await coordinator.PreviewAcceptedAiAsync(source.SnapshotId, source.Fingerprint, template, assignments, groups);
-        DisplayPlan = coordinator.LastAttemptedPlan;
-        _aiCategoryLabels = groups.ToDictionary(g => g.Key, g => g.Label, StringComparer.Ordinal);
-        BuildPlanSummary();
-        RebuildItems();
-        if (!Report(result)) return;
-        Page = WorkspacePage.Preview;
-        Message = "已采纳本次智能整理方案。检查布局后确认整理。";
-    });
-
-    private IReadOnlyDictionary<string, string> _aiCategoryLabels = new Dictionary<string, string>();
+    public string[] CaptureLockedPersistentKeys() => [.. _draft.LockedPersistentKeys];
 
     public Task CancelAsync() => Run("正在清除预览…", async () =>
     {
@@ -864,8 +840,7 @@ public sealed partial class DesktopWorkspace(AppCoordinator coordinator, ISnapsh
             var target = DisplayPlan?.TargetCells.FirstOrDefault(t => t.ItemId == item.ItemId)?.Cell;
             var locked = (DisplayPlan?.LockedPersistentKeys ?? [.. _draft.LockedPersistentKeys]).Contains(item.PersistentKey, StringComparer.Ordinal);
             return new DesktopRow(item.ItemId, item.DisplayName,
-                assignment is not null && _aiCategoryLabels.TryGetValue(assignment.CategoryId, out var aiLabel)
-                    ? aiLabel : CategoryLabel(assignment?.CategoryId),
+                CategoryLabel(assignment?.CategoryId),
                 assignment?.Source.ToString() ?? "尚未分类", assignment?.Reason ?? "查看分类后显示来源与理由。",
                 Format(item.CurrentCell), target is null ? "—" : Format(target),
                 target is null ? "待预览" : target == item.CurrentCell ? "保留原位" : "拟移动",

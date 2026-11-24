@@ -45,6 +45,8 @@ public sealed class AiCandidateTests
         Assert.Equal("工具", item.PanelName);
         Assert.Equal(AiCandidateSource.Archive, item.Source);
         Assert.Equal("工具", item.Name);
+        Assert.Equal(Desktop("工具.lnk"), item.OriginalPath);
+        Assert.Equal(stored, item.Path);
         Assert.True(item.Selectable);
     }
 
@@ -126,6 +128,15 @@ public sealed class AiCandidateTests
         Assert.Equal(AiResetSummary.Empty, summary);
         Assert.Contains("没有分区", summary.Describe());
         Assert.Equal(0, summary.Total);
+    }
+
+    [Fact]
+    public void ResetSummaryIncludesArchivedFilesWithoutAnyRemainingPanelReference()
+    {
+        var summary = AiReset.Summarize([], Archive);
+
+        Assert.Equal(new AiResetSummary(0, 1, 0), summary);
+        Assert.Contains("1 个已收纳项目", summary.Describe());
     }
 
     [Fact]

@@ -90,6 +90,26 @@ public partial class MainWindow
                     archiveStore.Read().Archive!.Length == 0 &&
                     archiveStore.Load().Single(panel => panel.AiManaged).Paths.SequenceEqual(original),
                     "restoring the archive returns originals and retargets every component");
+
+                Check(archivedPanels.Apply(archivedPlan) is null, "archive fixture for second pass is ready");
+                var archivedShortcut = archiveStore.Read().Archive!.Single(item => item.OriginalPath == shortcut);
+                var regain = new AiDesktopPanelPlan([new(manual.Name,
+                    [new("regroup", "启动快捷方式", archivedShortcut.StoredPath, AiCandidateAction.Regroup)])], 2);
+                Check(archivedPanels.Apply(regain) is null && archivedPanels.Panels.Length == 2 &&
+                    archivedPanels.Panels[0].Id == manual.Id && archivedPanels.Panels[0].Paths.SequenceEqual([archivedShortcut.StoredPath]) &&
+                    archiveStore.Read().Archive!.Length == 3 && File.Exists(archivedShortcut.StoredPath),
+                    "regrouping reuses a matching manual card and keeps the stored shortcut at the same path");
+                foreach (var panel in archivedPanels.Panels) archivedPanels.Delete(panel.Id);
+                Check(archivedPanels.ResetSummary() == new AiResetSummary(0, 3, 0),
+                    "reset summarizes every stored project even with no surviving card");
+                File.WriteAllText(shortcut, "new shortcut at the destination");
+                Check(archivedPanels.ResetAll()?.Contains("已有") == true && archiveStore.Read().Archive!.Length == 3 &&
+                    File.Exists(archivedShortcut.StoredPath) && File.ReadAllText(shortcut) == "new shortcut at the destination",
+                    "reset shows the conflict inline and preserves the archived and replacement files");
+                File.Delete(shortcut);
+                Check(archivedPanels.ResetAll() is null && archiveStore.Read().Archive!.Length == 0 &&
+                    File.ReadAllText(document) == "document payload" && File.Exists(shortcut) && Directory.Exists(directory),
+                    "reset returns all orphaned originals without requiring any partition");
             }
             var pendingMoves = archive.Prepare(archivedPlan.Groups.SelectMany(group => group.Items));
             archiveStore.SaveState(archiveStore.Read() with { Pending = new(false, pendingMoves) });
@@ -356,6 +376,9 @@ public partial class MainWindow
             var resetPanels = _desktopPanels.Panels.Length;
             Check(_desktopPanels.ResetSummary().Panels == resetPanels,
                 "reset summary is computed from the live partition set");
+            Check(ResetAll() && ConfirmOpen && _desktopPanels.Create("确认后新增") is null &&
+                Confirm()?.Contains("重新确认") == true && _desktopPanels.Panels.Length == resetPanels + 1,
+                "a partition added after the reset summary is not silently removed by an old confirmation");
             Check(ResetAll() && ConfirmOpen, "cancel-all asks inside the page instead of opening a dialog");
             Check(Confirm() is null, "confirming in the page cancels every partition");
             Check(_desktopPanels.Panels.Length == 0 && _desktopPanels.Board is null &&
@@ -379,25 +402,62 @@ public partial class MainWindow
                     var source = aiSession.Workspace.Snapshot!;
                     await aiHost.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
                     // 入口按钮由该窗口自己的忙保护驱动，不能借用外层窗口的局部 Click。
-                    aiHost.StartOrganizeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    aiHost.OpenModelButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     await aiHost._pendingOperation;
                     await aiHost.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
                     var editor = aiHost._organize ?? throw new InvalidOperationException("整理页没有在同一窗口内打开。");
                     Check(aiHost.Page == "智能整理" && aiHost.OrganizeHost.Visibility == Visibility.Visible &&
                         ReferenceEquals(aiHost.OrganizeHost.Content, editor),
                         "organizing opens inside the management window instead of a second window");
-                    Check(editor.Step1Panel.Visibility == Visibility.Visible &&
-                        editor.IconsGrid.Items.Count > 0 && editor.SourceSummary.Text.Contains("个候选"),
-                        "the candidate list is populated from the scanned desktop in the first step");
-                    editor.ShowSettings();
-                    await aiHost.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
                     Check(editor.SettingsPanel.Visibility == Visibility.Visible &&
                         Equals(editor.ConsentNotice.Foreground, editor.FindResource("Ink")),
-                        "model settings stay readable inside the same page");
+                        "opening model settings first stays inside the same management window");
+                    editor.Address.Text = "http://127.0.0.1:8310/v1";
+                    editor.ModelName.Text = "synthetic-consent";
+                    editor.ConsentBox.IsChecked = true;
+                    Check(editor.ConsentBox.IsChecked == true, "clicking the consent checkbox leaves it checked");
+                    editor.GrantButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Check(aiHost._aiSettings.Load()?.Consent?.NoticeVersion == ModelOrganizer.NoticeVersion,
+                        "granting consent saves the current data notice without sending a request");
+                    aiHost.MinWidth = 500;
+                    aiHost.MinHeight = 420;
+                    aiHost.Width = 620;
+                    aiHost.Height = 480;
+                    await aiHost.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                    Check(Grid.GetRow(editor.ConsentCard) == 1 && Grid.GetColumn(editor.ConsentCard) == 0,
+                        "model connection and consent stack vertically in a narrow management window");
+                    await aiHost.Capture($"{folder}/10-model-connection-narrow.png");
+                    aiHost.Width = 1000;
+                    aiHost.Height = 680;
                     editor.ShowChoose();
                     await aiHost.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
-                    Check(editor.Step1Panel.Visibility == Visibility.Visible,
-                        "returning to the first step keeps the candidate list");
+                    Check(editor.Step1Panel.Visibility == Visibility.Visible &&
+                        editor.IconsGrid.Items.Count > 0 && editor.SourceSummary.Text.Contains("个候选"),
+                        "returning from model settings shows freshly scanned candidates");
+                    var known = source.Items.First(item => item.Movable);
+                    var nodes = AiCandidates.Collect([document], [new("手动", [document, shortcut], false)], [], Path.Exists);
+                    var candidateView = new OrganizeView(source with { Items = [known] }, [], null,
+                        new AiSettingsFile(null), false, nodes, new Dictionary<string, string> { [known.ItemId] = document });
+                    try
+                    {
+                        var rows = candidateView.IconsGrid.Items.OfType<OrganizeView.IconRow>().ToArray();
+                        Check(rows.Length == 2 && rows.Single(row => row.Path == document).Item?.ItemId == known.ItemId,
+                            "a desktop project already referenced in a panel maps to one scanned row");
+                    }
+                    finally { candidateView.Dispose(); }
+                    editor.Intent.Text = "刷新后保留我的整理要求";
+                    var excluded = editor.IconsGrid.Items.OfType<OrganizeView.IconRow>().First(row => row.Included);
+                    excluded.Included = false;
+                    var selection = editor.IncludedKeys();
+                    editor.InvalidateObservation();
+                    editor.RefreshCandidatesButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await aiHost._pendingOperation;
+                    editor = aiHost._organize ?? throw new InvalidOperationException("候选没有刷新。");
+                    Check(editor.AnalyzeButton.IsEnabled && editor.Intent.Text == "刷新后保留我的整理要求" &&
+                        editor.IncludedKeys().SetEquals(selection),
+                        "refreshing stale candidates restores actionability and keeps intent and selected items");
+                    editor.IconsGrid.Items.OfType<OrganizeView.IconRow>()
+                        .Single(row => row.SelectionKey == excluded.SelectionKey).Included = true;
                     await editor.ExerciseDemoAsync();
                     var cards = aiHost._desktopPanels.Board?.Cards;
                     Check(cards?.Any(card => card.PanelName == "已改名的工具组") == true &&

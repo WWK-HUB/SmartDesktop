@@ -36,6 +36,8 @@ public sealed record AiCandidate(
     bool Selectable,
     string? Unavailable)
 {
+    public string? OriginalPath { get; init; }
+
     /// <summary>快捷方式按卡片习惯去掉扩展名；其余文件名原样保留。</summary>
     public static string NameOf(string path)
     {
@@ -86,7 +88,7 @@ public static class AiCandidates
             byPath[item.StoredPath] = new AiCandidate(
                 item.StoredPath, AiCandidate.NameOf(item.OriginalPath), item.StoredPath,
                 AiCandidateSource.Archive, Archived: true, PanelName: null, ShortcutTarget: null,
-                Selectable: true, Unavailable: null);
+                Selectable: true, Unavailable: null) { OriginalPath = item.OriginalPath };
         }
 
         foreach (var panel in panels)
@@ -164,7 +166,6 @@ public static class AiReset
     {
         var stored = archive.Select(item => item.StoredPath).ToHashSet(Paths);
         var references = panels.SelectMany(panel => panel.Paths).Distinct(Paths).ToArray();
-        var restored = references.Count(stored.Contains);
-        return new AiResetSummary(panels.Count, restored, references.Length - restored);
+        return new AiResetSummary(panels.Count, stored.Count, references.Count(path => !stored.Contains(path)));
     }
 }

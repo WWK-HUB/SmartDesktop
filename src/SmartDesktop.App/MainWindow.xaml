@@ -16,7 +16,7 @@
 
         <!-- 标题栏：分区与整理入口都在同一个窗口里 -->
         <Border Grid.Row="0" Background="{StaticResource Pine}" Padding="18,10">
-            <DockPanel>
+            <DockPanel LastChildFill="False">
                 <TextBlock Text="SmartDesktop" Foreground="{StaticResource RailText}" FontSize="18"
                            FontWeight="SemiBold" VerticalAlignment="Center"/>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
@@ -158,7 +158,7 @@
                     <TextBlock x:Name="OrganizeStateText" Style="{StaticResource Body}" Margin="0,10,0,0"
                                AutomationProperties.LiveSetting="Polite"/>
                 </StackPanel>
-                <ContentControl x:Name="OrganizeHost" Visibility="Collapsed"/>
+                <ContentControl x:Name="OrganizeHost" Visibility="Collapsed" Margin="18,14"/>
             </Grid>
 
             <!-- 页面三：设置（运行环境、数据位置、AI 授权状态） -->

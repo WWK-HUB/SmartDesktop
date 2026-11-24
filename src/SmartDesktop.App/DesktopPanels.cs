@@ -49,6 +49,8 @@ internal sealed class DesktopPanels : IDisposable
     internal bool HasResidentPanels => _board is not null && _tray?.Visible == true;
     internal bool UseShellIcons => _native;
     internal bool StoreInvalid => _invalidStore;
+    internal long Revision { get; private set; }
+    internal event Action? Changed;
     internal DesktopPanel[] Panels => _panels;
     internal ArchivedDesktopItem[] ArchiveItems => _invalidStore ? [] : [.. _archive.Items];
 
@@ -67,7 +69,7 @@ internal sealed class DesktopPanels : IDisposable
         if (_panels.Length >= DesktopPanelStore.MaxPanels) return $"最多可创建 {DesktopPanelStore.MaxPanels} 个分区。";
         if (NameError(name) is { } invalid) return invalid;
         var panel = new DesktopPanel(Guid.NewGuid(), name.Trim(), 0, 0, []);
-        if (!Commit([.. _panels, panel], null, owner: _manager)) return "分区设置无法保存。请检查本机数据目录后重试。";
+        if (SavePanels([.. _panels, panel]) is { } error) return error;
         _board?.Reveal(panel.Id);
         return null;
     }
@@ -79,16 +81,14 @@ internal sealed class DesktopPanels : IDisposable
         var trimmed = name.Trim();
         if (_panels.FirstOrDefault(panel => panel.Id == id) is not { } panel) return "分区已不存在，请刷新后重试。";
         if (Paths.Equals(panel.Name, trimmed)) return null;
-        return Commit([.. _panels.Select(current => current.Id == id ? current with { Name = trimmed } : current)], null, owner: _manager)
-            ? null : "分区设置无法保存。请检查本机数据目录后重试。";
+        return SavePanels([.. _panels.Select(current => current.Id == id ? current with { Name = trimmed } : current)]);
     }
 
     internal string? Delete(Guid id)
     {
         if (_invalidStore) return "分区设置无法读取。请检查用户数据目录中的 desktop-panels.json。";
         if (_panels.All(panel => panel.Id != id)) return "分区已不存在，请刷新后重试。";
-        return Commit([.. _panels.Where(panel => panel.Id != id)], null, owner: _manager)
-            ? null : "分区设置无法保存。请检查本机数据目录后重试。";
+        return SavePanels([.. _panels.Where(panel => panel.Id != id)]);
     }
 
     internal string? Move(Guid id, int offset)
@@ -98,7 +98,7 @@ internal sealed class DesktopPanels : IDisposable
         if (from < 0 || to < 0 || to >= _panels.Length) return null;
         var updated = (DesktopPanel[])_panels.Clone();
         (updated[from], updated[to]) = (updated[to], updated[from]);
-        if (!Commit(updated, null, owner: _manager)) return "分区设置无法保存。请检查本机数据目录后重试。";
+        if (SavePanels(updated) is { } error) return error;
         _board?.Reveal(id);
         return null;
     }
@@ -106,11 +106,25 @@ internal sealed class DesktopPanels : IDisposable
     internal string? RemoveItem(Guid id, string path)
     {
         if (_panels.All(panel => panel.Id != id)) return "分区已不存在，请刷新后重试。";
-        return Commit(WithoutReference(id, path), null, owner: _manager)
-            ? null : "分区设置无法保存。请检查本机数据目录后重试。";
+        return SavePanels(WithoutReference(id, path));
     }
 
     internal void Reveal(Guid id) => _board?.Reveal(id);
+
+    internal void OpenAddItem(Guid panelId)
+    {
+        OpenManager();
+        _manager.BeginAddItem(panelId);
+    }
+
+    internal string? AddReference(Guid panelId, string input)
+    {
+        if (_panels.FirstOrDefault(panel => panel.Id == panelId) is not { } panel) return "分区已不存在，请刷新后重试。";
+        if (DesktopPanelStore.LocalPath(input.Trim('"')) is not { } path || !Path.Exists(path))
+            return "请输入可访问的本地文件或文件夹路径。";
+        if (panel.Paths.Contains(path, Paths)) return "这个项目已在分区中。";
+        return SavePanels([.. _panels.Select(item => item.Id == panelId ? item with { Paths = [.. item.Paths, path] } : item)]);
+    }
 
     internal void Start()
     {
@@ -127,12 +141,12 @@ internal sealed class DesktopPanels : IDisposable
     {
         if (_invalidStore)
         {
-            MessageBox.Show(_manager, "分区设置无法读取。请检查用户数据目录中的 desktop-panels.json。", "桌面分区");
+            _manager.Status("分区设置无法读取。请检查用户数据目录中的 desktop-panels.json。");
             return;
         }
         if (_panels.Length >= DesktopPanelStore.MaxPanels)
         {
-            MessageBox.Show(_manager, $"最多可创建 {DesktopPanelStore.MaxPanels} 个分区。", "桌面分区");
+            _manager.Status($"最多可创建 {DesktopPanelStore.MaxPanels} 个分区。");
             return;
         }
         // 托盘和卡片入口都回到同一个管理窗口输入名称，不再单独弹窗。
@@ -181,21 +195,20 @@ internal sealed class DesktopPanels : IDisposable
         {
             Paths = [.. panel.Paths.Where(path => !assigned.Contains(path))]
         }).ToList();
-        var auto = cleaned.Where(panel => panel.AiManaged).ToList();
         foreach (var group in plan.Groups)
         {
-            var index = auto.FindIndex(panel => Paths.Equals(panel.Name, group.Name));
+            var matches = cleaned.Where(panel => Paths.Equals(panel.Name, group.Name)).ToArray();
+            var existing = matches.FirstOrDefault(panel => panel.AiManaged);
+            if (existing is null && matches.Length > 1)
+                return $"已有多个名为「{group.Name}」的分区，请为方案使用另一个名称。";
+            existing ??= matches.SingleOrDefault();
             var items = group.Items.Select(item => Reference(item.Path));
-            if (index < 0)
-                auto.Add(new(Guid.NewGuid(), group.Name, 0, 0, items.ToArray()) { AiManaged = true });
+            if (existing is null)
+                cleaned.Add(new(Guid.NewGuid(), group.Name, 0, 0, items.ToArray()) { AiManaged = true });
             else
-                auto[index] = auto[index] with { Paths = [.. auto[index].Paths.Concat(items)] };
+                cleaned[cleaned.IndexOf(existing)] = existing with { Paths = [.. existing.Paths.Concat(items)] };
         }
-        var existingIds = prior.Select(panel => panel.Id).ToHashSet();
-        var byId = auto.ToDictionary(panel => panel.Id);
-        var ok = Commit([.. cleaned.Select(panel => byId.GetValueOrDefault(panel.Id, panel)),
-            .. auto.Where(panel => !existingIds.Contains(panel.Id))], null, panels => _archive.Apply(panels, archived));
-        return ok ? null : "方案尚未保存。请检查本机数据目录后重试。";
+        return SavePanels([.. cleaned], panels => _archive.Apply(panels, archived));
     }
 
     private static DesktopPanel[] Retarget(DesktopPanel[] panels, IReadOnlyDictionary<string, string> paths) => paths.Count == 0 ? panels :
@@ -220,14 +233,13 @@ internal sealed class DesktopPanels : IDisposable
     internal string? ResetAll()
     {
         if (_invalidStore) return "无法读取分区或收纳设置。请检查数据目录后重启应用。";
-        return Commit([], null, panels => _archive.RestoreAll(panels)) ? null : "取消分区未完成，原有分区保持不变。";
+        return SavePanels([], panels => _archive.RestoreAll(panels));
     }
 
     internal string? RestoreArchive(ArchivedDesktopItem[] entries)
     {
         var retarget = entries.ToDictionary(item => item.StoredPath, item => item.OriginalPath, Paths);
-        return Commit(Retarget(_panels, retarget), null, panels => _archive.Restore(panels, entries))
-            ? null : "恢复未完成，收纳记录保持不变。";
+        return SavePanels(Retarget(_panels, retarget), panels => _archive.Restore(panels, entries));
     }
 
     private void Restack()
@@ -429,25 +441,32 @@ internal sealed class DesktopPanels : IDisposable
 
     private DesktopPanel Get(DesktopPanelCard window) => _panels.Single(panel => panel.Id == window.PanelId);
 
-    private bool Commit(DesktopPanel[] panels, DesktopPanelCard? window, Action<DesktopPanel[]>? write = null, Window? owner = null)
+    private bool Commit(DesktopPanel[] panels, DesktopPanelCard card, Action<DesktopPanel[]>? write = null)
+    {
+        if (SavePanels(panels, write) is not { } error) return true;
+        card.SetStatus(error);
+        return false;
+    }
+
+    private string? SavePanels(DesktopPanel[] panels, Action<DesktopPanel[]>? write = null)
     {
         try
         {
             if (panels.Length > DesktopPanelStore.MaxPanels || panels.Any(panel => panel.Paths.Length > DesktopPanelStore.MaxItems))
-                throw new IOException("分区存储已满。");
+                return "分区存储已满。";
             (write ?? _archive.Save)(panels);
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or Win32Exception)
         {
             Console.Error.WriteLine($"Desktop panel save failed ({error.HResult:X8}).");
-            var notice = write is null ? "分区设置无法保存。请检查本机数据目录后重试。" : error.Message;
-            if (window is null) MessageBox.Show(owner ?? _manager, notice, "桌面分区");
-            else window.SetStatus(notice);
-            return false;
+            return write is not null && error is IOException { InnerException: not UnauthorizedAccessException }
+                ? error.Message : "无法保存本机分区数据，请检查数据目录后重试。";
         }
         _panels = panels;
+        Revision++;
         RefreshBoard();
-        return true;
+        Changed?.Invoke();
+        return null;
     }
 
     private void ReleaseTray()

@@ -30,9 +30,9 @@ public static class WindowFit
         double desiredLeft = double.NaN,
         double desiredTop = double.NaN)
     {
-        // 工作区小到减掉间隙都不够用时，宁可没有间隙也要给出可用尺寸。
-        var availableWidth = Math.Max(320, workWidth - Gap * 2);
-        var availableHeight = Math.Max(240, workHeight - Gap * 2);
+        // 极小工作区优先使用全部空间，仍把窗口限制在可见范围内。
+        var availableWidth = Math.Min(workWidth, Math.Max(320, workWidth - Gap * 2));
+        var availableHeight = Math.Min(workHeight, Math.Max(240, workHeight - Gap * 2));
         var floorWidth = Math.Min(minWidth, availableWidth);
         var floorHeight = Math.Min(minHeight, availableHeight);
         var actualWidth = Math.Clamp(width, floorWidth, availableWidth);

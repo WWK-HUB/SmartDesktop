@@ -108,17 +108,7 @@ internal partial class DesktopPanelCard : UserControl
         PanelMenu.ContextMenu.IsOpen = true;
     }
 
-    private void AddFiles(object sender, RoutedEventArgs e)
-    {
-        var picker = new Microsoft.Win32.OpenFileDialog { Multiselect = true, DereferenceLinks = false };
-        if (picker.ShowDialog(Window.GetWindow(this)) == true) _owner.Add(this, picker.FileNames);
-    }
-
-    private void AddFolder(object sender, RoutedEventArgs e)
-    {
-        var picker = new Microsoft.Win32.OpenFolderDialog();
-        if (picker.ShowDialog(Window.GetWindow(this)) == true) _owner.Add(this, [picker.FolderName]);
-    }
+    private void AddItem(object sender, RoutedEventArgs e) => _owner.OpenAddItem(PanelId);
 
     private void Rename(object sender, RoutedEventArgs e) => _owner.Rename(this);
     private void MoveUp(object sender, RoutedEventArgs e) => _owner.MoveCard(this, -1);

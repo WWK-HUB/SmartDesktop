@@ -19,8 +19,7 @@
                         AutomationProperties.Name="分区操作" Click="ShowMenu">
                     <Button.ContextMenu>
                         <ContextMenu>
-                            <MenuItem Header="添加文件…" Click="AddFiles"/>
-                            <MenuItem Header="添加文件夹…" Click="AddFolder"/>
+                            <MenuItem Header="按路径添加项目…" Click="AddItem"/>
                             <Separator/>
                             <MenuItem Header="重命名…" Click="Rename"/>
                             <MenuItem Header="上移一位" Click="MoveUp"/>

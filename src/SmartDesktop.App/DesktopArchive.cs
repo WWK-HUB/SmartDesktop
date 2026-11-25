@@ -15,6 +15,9 @@ internal sealed class DesktopArchive(DesktopPanelStore store, string? desktop, s
     internal IReadOnlyList<ArchivedDesktopItem> Items => _state.Archive ?? [];
     internal bool IncludeSharedDesktop => _state.IncludeSharedDesktop;
     internal bool KeepBoardOpen => _state.KeepBoardOpen;
+    internal DesktopWidget[] Widgets => _state.Widgets ?? [];
+    internal Guid[] BoardOrder => DesktopBoardOrder.Normalize(_state.BoardOrder, _state.Panels, Widgets);
+    internal string? DataRoot => store.DataRoot;
     internal bool HasSharedRecovery => _state.Pending?.Items.Any(item => IsOnSharedDesktop(item.OriginalPath)) == true;
 
     internal bool IsOnDesktop(string path) => IsDirectChild(path, desktop);
@@ -106,7 +109,17 @@ internal sealed class DesktopArchive(DesktopPanelStore store, string? desktop, s
     internal void Save(DesktopPanel[] panels)
     {
         EnsureReady();
-        SaveState(_state with { Panels = panels });
+        SaveState(_state with { Panels = panels, BoardOrder = DesktopBoardOrder.WithPanels(_state, panels) });
+    }
+
+    internal DesktopPanel[] SaveBoard(DesktopWidget[] widgets, Guid[] requestedOrder)
+    {
+        EnsureReady();
+        var order = DesktopBoardOrder.Normalize(requestedOrder, _state.Panels, widgets);
+        var byId = _state.Panels.ToDictionary(panel => panel.Id);
+        var panels = order.Where(byId.ContainsKey).Select(id => byId[id]).ToArray();
+        SaveState(_state with { Widgets = widgets, BoardOrder = order, Panels = panels });
+        return panels;
     }
 
     internal void Apply(DesktopPanel[] panels, ArchivedDesktopItem[] archived)
@@ -159,7 +172,7 @@ internal sealed class DesktopArchive(DesktopPanelStore store, string? desktop, s
                 Move(from, to, shared, allowElevation: true);
                 moved++;
             }
-            SaveState(old with { Panels = panels, Archive = archive });
+            SaveState(old with { Panels = panels, Archive = archive, BoardOrder = DesktopBoardOrder.WithPanels(old, panels) });
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or Win32Exception)
         {

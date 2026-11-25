@@ -394,6 +394,8 @@ public partial class MainWindow
                     "clicking the collapsed handle pins all cards open and saves the preference");
             }
 
+            await VerifyDesktopWidgetsAsync(folder, Check, Click);
+
             // ---------- 单窗口：分区页与同页命名 ----------
             Check(Page == "分区" && PanelsPage.Visibility == Visibility.Visible &&
                 OrganizePage.Visibility == Visibility.Collapsed && SettingsPage.Visibility == Visibility.Collapsed,

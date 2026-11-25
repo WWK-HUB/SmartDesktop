@@ -49,6 +49,25 @@
                     <TextBlock x:Name="PanelsHint" Style="{StaticResource Body}" Margin="0,4,0,0"
                                Text="分区显示在桌面右侧，滚轮浏览全部卡片。点击图标打开项目，可把文件拖进卡片，也可以在卡片之间拖动。"/>
 
+                    <Expander IsExpanded="True" Margin="0,14,0,0">
+                        <Expander.Header><TextBlock Text="小组件" FontSize="16" FontWeight="SemiBold"/></Expander.Header>
+                        <WrapPanel x:Name="WidgetsStrip" Margin="0,8,0,0" TextElement.FontSize="13"
+                                   SizeChanged="WidgetStrip_SizeChanged"/>
+                    </Expander>
+                    <Border x:Name="WidgetEditorHost" Visibility="Collapsed" Margin="0,8,0,0" Padding="12"
+                            Background="#EDF2E8" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="8">
+                        <StackPanel>
+                            <TextBlock x:Name="WidgetEditorTitle" FontWeight="SemiBold" FontSize="16" Margin="0,0,0,6"/>
+                            <StackPanel x:Name="WidgetFields"/>
+                            <CheckBox x:Name="WidgetWideBox" Content="宽屏时横跨两列" Margin="0,8,0,0"/>
+                            <TextBlock x:Name="WidgetEditorStatus" Style="{StaticResource Body}" AutomationProperties.LiveSetting="Polite" Margin="0,4,0,0"/>
+                            <WrapPanel Margin="0,6,0,0">
+                                <Button x:Name="SaveWidgetButton" Content="保存" Style="{StaticResource Primary}" Click="SaveWidget_Click" Margin="0,0,6,0"/>
+                                <Button Content="取消" Click="CloseWidgetEditor_Click" Margin="0"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
                     <Border x:Name="StartupReminder" Visibility="Collapsed" Background="#FFF3DE" BorderBrush="#E4CBA4"
                             BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,12,0,0">
                         <StackPanel>

@@ -185,6 +185,7 @@ public partial class MainWindow : Window
         catch (Exception ex) { Console.Error.WriteLine(ex.GetType().Name); _exitCode = 1; }
         Workspace.PropertyChanged -= WorkspaceChanged;
         _organize?.Dispose();
+        EndWidgetEdit();
         _desktopPanels.Dispose();
         if (_session is NativeSession native) native.ObservationInvalidated -= ObservationInvalidated;
         try { await _session.DisposeAsync(); }
@@ -413,6 +414,7 @@ public partial class MainWindow : Window
     private void RefreshPanels()
     {
         if (PanelList is null) return;
+        RefreshWidgetStrip();
         var rows = _desktopPanels.Panels
             .Select(panel => new PanelRow(panel.Id, panel.Name, panel.Paths.Length == 0 ? "空分区" : $"{panel.Paths.Length} 项"))
             .ToArray();
@@ -461,6 +463,7 @@ public partial class MainWindow : Window
 
     internal void BeginName(Guid? id, string initial = "")
     {
+        EndWidgetEdit();
         if (Page != "分区") ShowPanels();
         EndConfirm();
         _addingItem = null;
@@ -530,6 +533,7 @@ public partial class MainWindow : Window
     /// <summary>在页面里二次确认不可撤销的操作；确认后执行并把结果写进状态行。</summary>
     private void Ask(string message, Func<string?> run)
     {
+        EndWidgetEdit();
         ShowPanels();
         EndName();
         var revision = _desktopPanels.Revision;
@@ -682,7 +686,7 @@ public partial class MainWindow : Window
 
     private void RevealBoardButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_desktopPanels.Board is null) { Status("请先新建分区。"); return; }
+        if (_desktopPanels.Board is null) { Status("请先新建分区或添加小组件。"); return; }
         WindowState = WindowState.Minimized;
     }
 
@@ -892,6 +896,8 @@ public partial class MainWindow : Window
     {
         if (e.Key == Key.F1) { ShowGuide(); e.Handled = true; return; }
         if (e.Key == Key.Escape && GuideOpen) { CloseGuide(); e.Handled = true; return; }
+        if (e.Key == Key.Escape && Page == "分区" && _widgetEditor is not null)
+        { EndWidgetEdit(); e.Handled = true; return; }
         if (e.Key == Key.Escape && ConfirmOpen) { EndConfirm(); e.Handled = true; return; }
         if (Keyboard.Modifiers == ModifierKeys.Alt)
         {

@@ -11,7 +11,7 @@ using Forms = System.Windows.Forms;
 
 namespace SmartDesktop.App;
 
-internal sealed class DesktopPanels : IDisposable
+internal sealed partial class DesktopPanels : IDisposable
 {
     private sealed record DraggedItem(Guid Source, string Path, string Token);
     private const string ItemFormat = "SmartDesktop.DesktopPanel.Item";
@@ -47,6 +47,7 @@ internal sealed class DesktopPanels : IDisposable
         _manager = manager;
         _native = nativeDesktop;
         _archive = archive;
+        Weather = new DesktopWeather(archive.DataRoot, mock: !nativeDesktop);
         _timer.Tick += (_, _) => Restack();
     }
 
@@ -218,7 +219,7 @@ internal sealed class DesktopPanels : IDisposable
 
     private void RefreshBoard()
     {
-        if (_panels.Length == 0)
+        if (_panels.Length == 0 && Widgets.Length == 0)
         {
             _timer.Stop();
             _board?.CloseBoard();
@@ -228,12 +229,12 @@ internal sealed class DesktopPanels : IDisposable
         }
         if (_board is { } board)
         {
-            board.Sync(_panels);
+            board.Sync(_panels, Widgets, _archive.BoardOrder);
             return;
         }
         _workArea = SystemParameters.WorkArea;
         _board = new DesktopPanelBoard(this, _workArea);
-        _board.Sync(_panels);
+        _board.Sync(_panels, Widgets, _archive.BoardOrder);
         _board.Show();
         if (!_native) return;
         EnsureTray();
@@ -379,27 +380,6 @@ internal sealed class DesktopPanels : IDisposable
     {
         OpenManager();
         _manager.DeletePanel(window.PanelId);
-    }
-
-    internal void MoveCard(DesktopPanelCard card, int offset)
-    {
-        var from = Array.FindIndex(_panels, panel => panel.Id == card.PanelId);
-        var to = from + offset;
-        if (from < 0 || to < 0 || to >= _panels.Length) return;
-        var updated = (DesktopPanel[])_panels.Clone();
-        (updated[from], updated[to]) = (updated[to], updated[from]);
-        if (Commit(updated, card)) _board?.Reveal(card.PanelId);
-    }
-
-    internal bool InsertCard(DesktopPanelCard source, Guid target, bool after)
-    {
-        var panel = _panels.FirstOrDefault(panel => panel.Id == source.PanelId);
-        if (panel is null || target == source.PanelId) return false;
-        var reordered = _panels.Where(item => item.Id != source.PanelId).ToList();
-        var index = reordered.FindIndex(item => item.Id == target);
-        if (index < 0) return false;
-        reordered.Insert(after ? index + 1 : index, panel);
-        return _panels.SequenceEqual(reordered) || Commit([.. reordered], source);
     }
 
     internal void ResizeCard(DesktopPanelCard card, bool wide, double? height)
@@ -607,5 +587,6 @@ internal sealed class DesktopPanels : IDisposable
         ReleaseTray();
         _board?.CloseBoard();
         _board = null;
+        Weather.Dispose();
     }
 }

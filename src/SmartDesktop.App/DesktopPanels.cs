@@ -56,6 +56,7 @@ internal sealed partial class DesktopPanels : IDisposable
     internal bool IsDraggingItem => _draggedItem is not null;
     internal bool KeepBoardOpen => _archive.KeepBoardOpen;
     internal bool KeepBoardOnTop => _archive.KeepBoardOnTop;
+    internal PartitionAppearance Appearance => _archive.Appearance;
     internal bool UseShellIcons => _native;
     internal bool StoreInvalid => _invalidStore;
     internal long Revision { get; private set; }
@@ -134,6 +135,21 @@ internal sealed partial class DesktopPanels : IDisposable
     }
 
     internal void Reveal(Guid id) => _board?.Reveal(id);
+
+    internal void PreviewAppearance(PartitionAppearance appearance) => _board?.SetAppearance(appearance);
+
+    internal string? SaveAppearance(PartitionAppearance appearance)
+    {
+        if (_invalidStore) return "分区数据暂不可用，无法保存外观。";
+        if (Appearance == appearance) return null;
+        try { _archive.SetAppearance(appearance); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or Win32Exception)
+        {
+            return "无法保存分区外观，请检查本机数据目录。";
+        }
+        _board?.SetAppearance(appearance);
+        return null;
+    }
 
     internal bool SetKeepBoardOpen(bool open)
     {

@@ -17,7 +17,7 @@ using SmartDesktop.Contracts;
 namespace SmartDesktop.App;
 
 /// <summary>
-/// 单窗口管理界面，包括分区、智能整理、设置和小组件。
+/// 单窗口管理界面，包括分区、智能整理、设置、小组件和个性化。
 /// 桌面右侧的分区卡片仍是独立工具窗口，由 <see cref="DesktopPanels"/> 维护。
 /// </summary>
 public partial class MainWindow : Window
@@ -84,6 +84,8 @@ public partial class MainWindow : Window
         // 卡片菜单、托盘与分区页都调用这个窗口的公开入口，输入与确认只在页面里发生。
         _desktopPanels = new DesktopPanels(this, (session as NativeSession)?.Store.RootPath, _mock is null);
         _desktopPanels.Changed += RefreshPanels;
+        AppearanceEditor.AppearanceChanged += QueueAppearanceSave;
+        _appearanceTimer.Tick += (_, _) => FlushAppearance();
         DataContext = Workspace;
         Workspace.PropertyChanged += WorkspaceChanged;
         if (_session is NativeSession observationSource) observationSource.ObservationInvalidated += ObservationInvalidated;
@@ -172,6 +174,7 @@ public partial class MainWindow : Window
     {
         base.OnClosing(e);
         if (_released || e.Cancel) return;
+        FlushAppearance();
         e.Cancel = true;
         if (_closing) return;
         if (!_exitDesktopPanels && _desktopPanels.IsTrayResident)
@@ -206,15 +209,17 @@ public partial class MainWindow : Window
 
     private void ShowPage(string page)
     {
+        if (_page == "个性化" && page != _page) FlushAppearance();
         _page = page;
         PanelsPage.Visibility = page == "分区" ? Visibility.Visible : Visibility.Collapsed;
         OrganizePage.Visibility = page == "智能整理" ? Visibility.Visible : Visibility.Collapsed;
         SettingsPage.Visibility = page == "设置" ? Visibility.Visible : Visibility.Collapsed;
         WidgetsPage.Visibility = page == "小组件" ? Visibility.Visible : Visibility.Collapsed;
+        PersonalizationPage.Visibility = page == "个性化" ? Visibility.Visible : Visibility.Collapsed;
         foreach (var (button, active) in new[]
         {
             (PanelsNav, page == "分区"), (OrganizeNav, page == "智能整理"),
-            (SettingsNav, page == "设置"), (WidgetsNav, page == "小组件")
+            (SettingsNav, page == "设置"), (WidgetsNav, page == "小组件"), (PersonalizationNav, page == "个性化")
         })
         {
             button.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
@@ -225,6 +230,7 @@ public partial class MainWindow : Window
         if (page == "智能整理") RefreshOrganizeChrome();
         if (page == "设置") RefreshSettings();
         if (page == "小组件") RefreshWidgetStrip();
+        if (page == "个性化") AppearanceEditor.LoadAppearance(_pendingAppearance ?? _desktopPanels.Appearance);
         Animate(PageOf(page));
     }
 
@@ -233,6 +239,7 @@ public partial class MainWindow : Window
         "智能整理" => OrganizePage,
         "设置" => SettingsPage,
         "小组件" => WidgetsPage,
+        "个性化" => PersonalizationPage,
         _ => PanelsPage
     };
 
@@ -270,6 +277,7 @@ public partial class MainWindow : Window
     private void OrganizeNav_Click(object sender, RoutedEventArgs e) => ShowOrganize();
     private void SettingsNav_Click(object sender, RoutedEventArgs e) => ShowPage("设置");
     private void WidgetsNav_Click(object sender, RoutedEventArgs e) => ShowPage("小组件");
+    private void PersonalizationNav_Click(object sender, RoutedEventArgs e) => ShowPage("个性化");
 
     internal void ShowPanels()
     {
@@ -932,7 +940,11 @@ public partial class MainWindow : Window
         if (e.Key == Key.Escape && Page == "分区" && ConfirmOpen) { EndConfirm(); e.Handled = true; return; }
         if (Keyboard.Modifiers == ModifierKeys.Alt)
         {
-            var page = e.SystemKey switch { Key.D1 => "分区", Key.D2 => "智能整理", Key.D3 => "设置", Key.D4 => "小组件", _ => null };
+            var page = e.SystemKey switch
+            {
+                Key.D1 => "分区", Key.D2 => "智能整理", Key.D3 => "设置",
+                Key.D4 => "小组件", Key.D5 => "个性化", _ => null
+            };
             if (page is not null) { ShowPage(page); e.Handled = true; }
             return;
         }

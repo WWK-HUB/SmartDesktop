@@ -241,13 +241,14 @@ internal partial class DesktopPanelCard : UserControl, IDesktopBoardCard
     private void OnDragOver(object sender, DragEventArgs e)
     {
         e.Effects = _owner.DropEffect(e.Data, e.AllowedEffects);
-        PanelFrame.BorderBrush = (System.Windows.Media.Brush)FindResource(e.Effects == DragDropEffects.None ? "FrameIdle" : "FrameDrop");
+        PanelFrame.SetResourceReference(Border.BorderBrushProperty,
+            e.Effects == DragDropEffects.None ? "PartitionOutline" : "PartitionEmphasis");
         e.Handled = true;
     }
 
     private void OnDragLeave(object sender, DragEventArgs e) => ResetDropFrame();
 
-    private void ResetDropFrame() => PanelFrame.BorderBrush = (System.Windows.Media.Brush)FindResource("FrameIdle");
+    private void ResetDropFrame() => PanelFrame.SetResourceReference(Border.BorderBrushProperty, "PartitionOutline");
 
     private void OnDrop(object sender, DragEventArgs e)
     {

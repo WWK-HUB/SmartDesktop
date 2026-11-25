@@ -1,0 +1,156 @@
+<UserControl x:Class="SmartDesktop.App.PersonalizationView" x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel>
+        <TextBlock Text="个性化" FontSize="24" FontWeight="SemiBold"/>
+        <TextBlock Style="{StaticResource Body}" Margin="0,4,0,0"
+                   Text="调整桌面分区的背景、透明度和圆角。修改会立即显示在桌面上。"/>
+        <WrapPanel Margin="0,14,0,0">
+            <Border Width="448" Margin="0,0,16,12" Padding="16" Background="White"
+                    BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="12">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,9">
+                        <Border x:Name="ColorChip" DockPanel.Dock="Right" Width="24" Height="24"
+                                CornerRadius="6" BorderThickness="1" BorderBrush="{StaticResource Line}"/>
+                        <TextBlock Text="分区背景颜色" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <Border CornerRadius="7" BorderThickness="1">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+                                <Style.Triggers>
+                                    <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                        <Setter Property="BorderBrush" Value="{StaticResource Accent}"/>
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <Canvas x:Name="ColorPlane" Height="132" Focusable="True" ClipToBounds="True" Cursor="Cross"
+                                AutomationProperties.Name="背景颜色色板" ToolTip="拖动选色，方向键微调饱和度和明度"
+                                SizeChanged="ColorPlane_SizeChanged" MouseLeftButtonDown="ColorPlane_MouseDown"
+                                MouseMove="ColorPlane_MouseMove" MouseLeftButtonUp="ColorPlane_MouseUp" KeyDown="ColorPlane_KeyDown">
+                            <Grid Width="{Binding ActualWidth, ElementName=ColorPlane}" Height="{Binding ActualHeight, ElementName=ColorPlane}" IsHitTestVisible="False">
+                                <Grid.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                        <GradientStop Color="#00000000" Offset="0"/>
+                                        <GradientStop Color="Black" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </Grid.Background>
+                            </Grid>
+                            <Grid x:Name="ColorCursor" Width="16" Height="16" IsHitTestVisible="False">
+                                <Ellipse Stroke="#172522" StrokeThickness="2.5"/>
+                                <Ellipse Stroke="White" StrokeThickness="1.2" Margin="2"/>
+                            </Grid>
+                        </Canvas>
+                    </Border>
+                    <Slider x:Name="HueSlider" AutomationProperties.Name="背景色相" Minimum="0" Maximum="360"
+                            SmallChange="1" LargeChange="30" IsMoveToPointEnabled="True" Margin="0,6,0,2"
+                            ValueChanged="Hue_Changed"/>
+                    <Border Height="5" CornerRadius="2" Margin="4,0,4,0">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                <GradientStop Color="#FF0000" Offset="0"/>
+                                <GradientStop Color="#FFFF00" Offset="0.166667"/>
+                                <GradientStop Color="#00FF00" Offset="0.333333"/>
+                                <GradientStop Color="#00FFFF" Offset="0.5"/>
+                                <GradientStop Color="#0000FF" Offset="0.666667"/>
+                                <GradientStop Color="#FF00FF" Offset="0.833333"/>
+                                <GradientStop Color="#FF0000" Offset="1"/>
+                            </LinearGradientBrush>
+                        </Border.Background>
+                    </Border>
+                    <DockPanel Margin="0,12,0,0">
+                        <TextBox x:Name="HexColorBox" DockPanel.Dock="Right" Width="95" MaxLength="7"
+                                 FontFamily="Consolas" AutomationProperties.Name="背景颜色十六进制"
+                                 KeyDown="Hex_KeyDown" LostKeyboardFocus="Hex_LostFocus" ToolTip="输入 #RRGGBB，按回车应用"/>
+                        <WrapPanel x:Name="ColorPresets" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <TextBlock x:Name="ColorInputHint" Foreground="#9A321D" FontSize="12" TextWrapping="Wrap"
+                               AutomationProperties.LiveSetting="Polite">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Style.Triggers>
+                                    <Trigger Property="Text" Value="">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+
+                    <DockPanel Margin="0,19,0,3">
+                        <TextBlock x:Name="TransparencyValue" DockPanel.Dock="Right" Foreground="{StaticResource Muted}"/>
+                        <TextBlock Text="背景透明度" FontWeight="SemiBold"/>
+                    </DockPanel>
+                    <Slider x:Name="TransparencySlider" AutomationProperties.Name="背景透明度"
+                            Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
+                            SmallChange="1" LargeChange="10" IsMoveToPointEnabled="True" ValueChanged="AppearanceSlider_Changed"/>
+                    <DockPanel Margin="0,1,0,0">
+                        <TextBlock DockPanel.Dock="Right" Text="全透明" FontSize="11" Foreground="{StaticResource Muted}"/>
+                        <TextBlock Text="不透明" FontSize="11" Foreground="{StaticResource Muted}"/>
+                    </DockPanel>
+
+                    <DockPanel Margin="0,14,0,3">
+                        <TextBlock x:Name="RadiusValue" DockPanel.Dock="Right" Foreground="{StaticResource Muted}"/>
+                        <TextBlock Text="卡片圆角" FontWeight="SemiBold"/>
+                    </DockPanel>
+                    <Slider x:Name="RadiusSlider" AutomationProperties.Name="卡片圆角" Minimum="0" Maximum="28"
+                            TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="4"
+                            IsMoveToPointEnabled="True" ValueChanged="AppearanceSlider_Changed"/>
+                </StackPanel>
+            </Border>
+
+            <Border Width="296" Padding="14" Background="White" BorderBrush="{StaticResource Line}"
+                    BorderThickness="1" CornerRadius="12" VerticalAlignment="Top" Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock Text="桌面预览" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,9"/>
+                    <Border x:Name="PreviewRegion" CornerRadius="10" Padding="16,24" MinHeight="196">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                <GradientStop Color="#172638" Offset="0"/>
+                                <GradientStop Color="#376D73" Offset="0.50"/>
+                                <GradientStop Color="#A8B6AE" Offset="1"/>
+                            </LinearGradientBrush>
+                        </Border.Background>
+                        <Border x:Name="PreviewCard" Background="{DynamicResource PartitionBackground}"
+                                BorderBrush="{DynamicResource PartitionOutline}" BorderThickness="1"
+                                CornerRadius="{DynamicResource PartitionRadius}" Padding="10,7,10,9" VerticalAlignment="Center">
+                            <StackPanel TextElement.Foreground="{DynamicResource PartitionInk}">
+                                <DockPanel>
+                                    <Border DockPanel.Dock="Right" Background="{DynamicResource PartitionControl}" CornerRadius="5" Padding="6,1">
+                                        <TextBlock Text="⋯"/>
+                                    </Border>
+                                    <Border DockPanel.Dock="Left" Width="8" Height="8" CornerRadius="2" Margin="1,0,6,0"
+                                            Background="{DynamicResource PartitionEmphasis}" VerticalAlignment="Center"/>
+                                    <TextBlock Text="课程资料" HorizontalAlignment="Left" VerticalAlignment="Center" FontWeight="SemiBold"
+                                               Background="{DynamicResource PartitionLabelBacking}"/>
+                                </DockPanel>
+                                <UniformGrid Columns="3" Margin="0,12,0,8" IsHitTestVisible="False">
+                                    <StackPanel>
+                                        <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8B7;" FontSize="25" Foreground="#FFCB62" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="课件" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,0"
+                                                   Background="{DynamicResource PartitionLabelBacking}"/>
+                                    </StackPanel>
+                                    <StackPanel>
+                                        <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8A5;" FontSize="25" Foreground="#8CD4FF" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="笔记" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,0"
+                                                   Background="{DynamicResource PartitionLabelBacking}"/>
+                                    </StackPanel>
+                                    <StackPanel>
+                                        <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8A5;" FontSize="25" Foreground="#FEAEA0" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="作业" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,0"
+                                                   Background="{DynamicResource PartitionLabelBacking}"/>
+                                    </StackPanel>
+                                </UniformGrid>
+                                <TextBlock Text="3 项" FontSize="11" Foreground="{DynamicResource PartitionMuted}" HorizontalAlignment="Left"
+                                           Background="{DynamicResource PartitionLabelBacking}"/>
+                            </StackPanel>
+                        </Border>
+                    </Border>
+                    <Button x:Name="ResetAppearanceButton" Content="恢复默认外观" HorizontalAlignment="Left"
+                            Margin="0,12,0,0" Padding="11,5" Click="Reset_Click"/>
+                </StackPanel>
+            </Border>
+        </WrapPanel>
+    </StackPanel>
+</UserControl>

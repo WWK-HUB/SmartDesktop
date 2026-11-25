@@ -485,6 +485,8 @@ public partial class MainWindow
             Check(!ConfirmOpen, "the in-page confirmation bar closes after the action runs");
             await Capture($"{folder}/03-panels-managed.png");
 
+            await VerifyPartitionAppearanceAsync(folder, Check, Click);
+
             // ---------- 页面切换、设置与教程 ----------
             await Click(OrganizeNav);
             Check(Page == "智能整理" && OrganizePage.Visibility == Visibility.Visible &&

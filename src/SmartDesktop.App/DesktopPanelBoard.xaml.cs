@@ -33,6 +33,7 @@ internal partial class DesktopPanelBoard : Window
     private string? _dragToken;
     private bool _visibleRefreshQueued;
     private bool _allowClose;
+    private PartitionAppearance? _appearance;
 
     internal nint Handle => new WindowInteropHelper(this).Handle;
     internal IReadOnlyList<DesktopPanelCard> Cards => _order.Select(id => _cards[id]).OfType<DesktopPanelCard>().ToArray();
@@ -47,6 +48,7 @@ internal partial class DesktopPanelBoard : Window
     {
         _owner = owner;
         InitializeComponent();
+        SetAppearance(owner.Appearance);
         Topmost = owner.KeepBoardOnTop;
         _expanded = _pinned = owner.KeepBoardOpen;
         BoardSurface.Visibility = _expanded ? Visibility.Visible : Visibility.Collapsed;
@@ -79,6 +81,13 @@ internal partial class DesktopPanelBoard : Window
         };
         Loaded += (_, _) => QueueVisibleCards();
         Place(workArea);
+    }
+
+    internal void SetAppearance(PartitionAppearance appearance)
+    {
+        if (_appearance == appearance) return;
+        _appearance = appearance;
+        appearance.ApplyTo(Resources);
     }
 
     internal void Place(Rect area)

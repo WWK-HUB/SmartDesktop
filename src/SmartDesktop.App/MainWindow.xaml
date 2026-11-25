@@ -1,6 +1,7 @@
 <Window x:Class="SmartDesktop.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:SmartDesktop.App"
         Title="SmartDesktop · 分区管理"
         Width="1000" Height="680" MinWidth="760" MinHeight="540"
         Background="{StaticResource CanvasBrush}" FontFamily="Microsoft YaHei UI" FontSize="14"
@@ -50,6 +51,8 @@
                         AutomationProperties.Name="设置"/>
                 <Button x:Name="WidgetsNav" Content="小组件" Click="WidgetsNav_Click" Margin="0,0,6,0"
                         AutomationProperties.Name="小组件" ToolTip="Alt+4"/>
+                <Button x:Name="PersonalizationNav" Content="个性化" Click="PersonalizationNav_Click" Margin="0,0,6,0"
+                        AutomationProperties.Name="个性化" ToolTip="Alt+5"/>
             </WrapPanel>
         </Border>
 
@@ -257,6 +260,10 @@
                         </StackPanel>
                     </Border>
                 </StackPanel>
+            </ScrollViewer>
+
+            <ScrollViewer x:Name="PersonalizationPage" VerticalScrollBarVisibility="Auto" Padding="18,14" Visibility="Collapsed">
+                <local:PersonalizationView x:Name="AppearanceEditor"/>
             </ScrollViewer>
 
             <!-- 新手教程：同页覆盖层，F1 打开 -->

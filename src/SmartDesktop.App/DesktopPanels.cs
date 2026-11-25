@@ -55,6 +55,7 @@ internal sealed partial class DesktopPanels : IDisposable
     internal bool IsTrayResident => _tray?.Visible == true;
     internal bool IsDraggingItem => _draggedItem is not null;
     internal bool KeepBoardOpen => _archive.KeepBoardOpen;
+    internal bool KeepBoardOnTop => _archive.KeepBoardOnTop;
     internal bool UseShellIcons => _native;
     internal bool StoreInvalid => _invalidStore;
     internal long Revision { get; private set; }
@@ -143,6 +144,23 @@ internal sealed partial class DesktopPanels : IDisposable
             return false;
         }
         return true;
+    }
+
+    internal string? SetKeepBoardOnTop(bool enabled)
+    {
+        if (_invalidStore) return "无法读取分区设置。";
+        if (enabled == KeepBoardOnTop) return null;
+        try { _archive.SetKeepBoardOnTop(enabled); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or Win32Exception)
+        {
+            return "无法保存桌面分区置顶设置，请检查数据目录。";
+        }
+        if (_board is { } board)
+        {
+            board.Topmost = enabled;
+            if (!enabled && _native) Restack();
+        }
+        return null;
     }
 
     internal void OpenAddItem(Guid panelId)
@@ -325,7 +343,7 @@ internal sealed partial class DesktopPanels : IDisposable
             board.Place(area);
             _workArea = area;
         }
-        if (board.IsVisible && board.WindowState == WindowState.Normal && board.Handle != 0)
+        if (!board.Topmost && board.IsVisible && board.WindowState == WindowState.Normal && board.Handle != 0)
             DesktopPanelHost.Restack([board.Handle]);
     }
 
@@ -335,6 +353,18 @@ internal sealed partial class DesktopPanels : IDisposable
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add("打开 SmartDesktop", null, (_, _) => OpenManager());
         menu.Items.Add("新建桌面分区", null, (_, _) => { OpenManager(); Create(); });
+        var topmostItem = new Forms.ToolStripMenuItem("桌面分区置顶");
+        topmostItem.Click += (_, _) =>
+        {
+            var error = _manager.ChangeBoardOnTop(!KeepBoardOnTop);
+            if (error is not null) OpenManager();
+        };
+        menu.Opening += (_, _) =>
+        {
+            topmostItem.Checked = KeepBoardOnTop;
+            topmostItem.Enabled = !_invalidStore;
+        };
+        menu.Items.Add(topmostItem);
         menu.Items.Add("退出 SmartDesktop", null, (_, _) => _manager.ExitDesktopPanels());
         var icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ??
             (System.Drawing.Icon)System.Drawing.SystemIcons.Application.Clone();

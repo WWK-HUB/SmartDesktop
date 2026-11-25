@@ -15,6 +15,7 @@ internal sealed class DesktopArchive(DesktopPanelStore store, string? desktop, s
     internal IReadOnlyList<ArchivedDesktopItem> Items => _state.Archive ?? [];
     internal bool IncludeSharedDesktop => _state.IncludeSharedDesktop;
     internal bool KeepBoardOpen => _state.KeepBoardOpen;
+    internal bool KeepBoardOnTop => _state.KeepBoardOnTop;
     internal DesktopWidget[] Widgets => _state.Widgets ?? [];
     internal Guid[] BoardOrder => DesktopBoardOrder.Normalize(_state.BoardOrder, _state.Panels, Widgets);
     internal string? DataRoot => store.DataRoot;
@@ -100,6 +101,12 @@ internal sealed class DesktopArchive(DesktopPanelStore store, string? desktop, s
     {
         EnsureReady();
         SaveState(_state with { KeepBoardOpen = open });
+    }
+
+    internal void SetKeepBoardOnTop(bool enabled)
+    {
+        EnsureReady();
+        SaveState(_state with { KeepBoardOnTop = enabled });
     }
 
     /// <summary>收纳记录按原始路径索引，供候选收集与「已在分区」筛选使用。</summary>

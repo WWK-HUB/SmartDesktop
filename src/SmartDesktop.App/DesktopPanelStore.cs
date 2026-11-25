@@ -14,7 +14,7 @@ internal sealed record ArchivedDesktopItem(string OriginalPath, string StoredPat
 internal sealed record DesktopArchiveTransaction(bool Returning, ArchivedDesktopItem[] Items);
 internal sealed record DesktopPanelState(int Version, DesktopPanel[] Panels,
     ArchivedDesktopItem[]? Archive = null, DesktopArchiveTransaction? Pending = null, bool IncludeSharedDesktop = false,
-    bool KeepBoardOpen = true, DesktopWidget[]? Widgets = null, Guid[]? BoardOrder = null);
+    bool KeepBoardOpen = true, DesktopWidget[]? Widgets = null, Guid[]? BoardOrder = null, bool KeepBoardOnTop = false);
 
 internal sealed class DesktopPanelStore(string? root)
 {

@@ -11,6 +11,12 @@ public partial class MainWindow
 {
     private async Task VerifyDesktopWidgetsAsync(string folder, Action<bool, string> check, Func<Button, Task> click)
     {
+        check(WidgetsPage.Visibility == Visibility.Collapsed && _widgetButtons.Count == 0,
+            "the partition page does not show or build the widget library");
+        await click(WidgetsNav);
+        check(Page == "小组件" && WidgetsPage.Visibility == Visibility.Visible && PanelsPage.Visibility == Visibility.Collapsed,
+            "widget navigation opens a dedicated management page");
+        await Capture($"{folder}/11-widgets.png");
         check(_widgetButtons.Count == 5 && _desktopPanels.Widgets.Length == 0 && _desktopPanels.Board is null,
             "five preview cards are available in a fresh profile without populating the desktop");
         await click(_widgetButtons[WidgetKind.Clock].Primary);
@@ -19,6 +25,7 @@ public partial class MainWindow
         var board = _desktopPanels.Board!;
         check(board.Cards.Count == 0 && board.WidgetCards.Count == 3, "widgets work without file partitions or model settings");
         await click(_widgetButtons[WidgetKind.Weather].Primary);
+        check(Page == "小组件" && WidgetEditorHost.IsVisible, "widget settings open in the widget page");
         var searchRow = WidgetFields.Children.OfType<WrapPanel>().Single();
         searchRow.Children.OfType<TextBox>().Single().Text = "上海";
         await click(searchRow.Children.OfType<Button>().Single());
@@ -85,6 +92,7 @@ public partial class MainWindow
         }
         foreach (var kind in Enum.GetValues<WidgetKind>()) await click(_widgetButtons[kind].Remove);
         check(_desktopPanels.Board is null, "removing all widget kinds leaves the fresh profile empty");
+        await click(PanelsNav);
         PanelsPage.ScrollToTop();
         Status("");
 

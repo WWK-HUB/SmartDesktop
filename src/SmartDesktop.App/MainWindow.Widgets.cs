@@ -95,10 +95,8 @@ public partial class MainWindow
 
     internal void EditWidget(WidgetKind kind)
     {
-        if (Page != "分区") ShowPanels();
+        if (Page != "小组件") ShowPage("小组件");
         EndWidgetEdit();
-        EndName();
-        EndConfirm();
         var widget = _desktopPanels.Widgets.FirstOrDefault(item => item.Kind == kind) ?? new(Guid.NewGuid(), kind);
         WidgetEditorTitle.Text = $"{WidgetDisplay.Title(kind)}设置";
         WidgetWideBox.IsChecked = widget.Wide;

@@ -47,6 +47,7 @@ internal partial class DesktopPanelBoard : Window
     {
         _owner = owner;
         InitializeComponent();
+        Topmost = owner.KeepBoardOnTop;
         _expanded = _pinned = owner.KeepBoardOpen;
         BoardSurface.Visibility = _expanded ? Visibility.Visible : Visibility.Collapsed;
         RefreshEdge();

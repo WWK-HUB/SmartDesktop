@@ -25,6 +25,7 @@ public partial class MainWindow
 
     private void RefreshWidgetStrip()
     {
+        _desktopPanels.Appearance.ApplyTo(WidgetsStrip.Resources);
         if (_widgetButtons.Count == 0)
             foreach (var kind in Enum.GetValues<WidgetKind>()) AddWidgetPreview(kind);
         foreach (var (kind, buttons) in _widgetButtons)

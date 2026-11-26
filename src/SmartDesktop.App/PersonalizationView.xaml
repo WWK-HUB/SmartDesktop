@@ -4,7 +4,7 @@
     <StackPanel>
         <TextBlock Text="个性化" FontSize="24" FontWeight="SemiBold"/>
         <TextBlock Style="{StaticResource Body}" Margin="0,4,0,0"
-                   Text="调整桌面分区的背景、透明度和圆角。修改会立即显示在桌面上。"/>
+                   Text="调整桌面分区和小组件的外观，侧栏把手也会同步配色。"/>
         <WrapPanel Margin="0,14,0,0">
             <Border Width="448" Margin="0,0,16,12" Padding="16" Background="White"
                     BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="12">
@@ -123,27 +123,27 @@
                                     <Border DockPanel.Dock="Left" Width="8" Height="8" CornerRadius="2" Margin="1,0,6,0"
                                             Background="{DynamicResource PartitionEmphasis}" VerticalAlignment="Center"/>
                                     <TextBlock Text="课程资料" HorizontalAlignment="Left" VerticalAlignment="Center" FontWeight="SemiBold"
-                                               Background="{DynamicResource PartitionLabelBacking}"/>
+                                               Effect="{DynamicResource PartitionTextEffect}"/>
                                 </DockPanel>
                                 <UniformGrid Columns="3" Margin="0,12,0,8" IsHitTestVisible="False">
                                     <StackPanel>
                                         <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8B7;" FontSize="25" Foreground="#FFCB62" HorizontalAlignment="Center"/>
                                         <TextBlock Text="课件" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,0"
-                                                   Background="{DynamicResource PartitionLabelBacking}"/>
+                                                   Effect="{DynamicResource PartitionTextEffect}"/>
                                     </StackPanel>
                                     <StackPanel>
                                         <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8A5;" FontSize="25" Foreground="#8CD4FF" HorizontalAlignment="Center"/>
                                         <TextBlock Text="笔记" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,0"
-                                                   Background="{DynamicResource PartitionLabelBacking}"/>
+                                                   Effect="{DynamicResource PartitionTextEffect}"/>
                                     </StackPanel>
                                     <StackPanel>
                                         <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8A5;" FontSize="25" Foreground="#FEAEA0" HorizontalAlignment="Center"/>
                                         <TextBlock Text="作业" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,0"
-                                                   Background="{DynamicResource PartitionLabelBacking}"/>
+                                                   Effect="{DynamicResource PartitionTextEffect}"/>
                                     </StackPanel>
                                 </UniformGrid>
                                 <TextBlock Text="3 项" FontSize="11" Foreground="{DynamicResource PartitionMuted}" HorizontalAlignment="Left"
-                                           Background="{DynamicResource PartitionLabelBacking}"/>
+                                           Effect="{DynamicResource PartitionTextEffect}"/>
                             </StackPanel>
                         </Border>
                     </Border>

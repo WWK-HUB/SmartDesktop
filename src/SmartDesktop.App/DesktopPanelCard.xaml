@@ -11,9 +11,10 @@
                 <RowDefinition Height="37"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
             <DockPanel LastChildFill="True">
-                <Button DockPanel.Dock="Right" x:Name="PanelMenu" Content="⋯" FontSize="16" Margin="0,4,0,4" Padding="8,0"
-                        Background="{DynamicResource PartitionControl}" BorderBrush="Transparent" Foreground="{DynamicResource PartitionInk}"
+                <Button DockPanel.Dock="Right" x:Name="PanelMenu" FontSize="16" Margin="0,4,0,4" Padding="8,0"
+                        Background="{DynamicResource PartitionControl}" BorderBrush="{DynamicResource PartitionOutline}" Foreground="{DynamicResource PartitionInk}"
                         AutomationProperties.Name="分区操作" Click="ShowMenu">
+                    <TextBlock Text="⋯" Effect="{DynamicResource PartitionTextEffect}"/>
                     <Button.ContextMenu>
                         <ContextMenu>
                             <MenuItem Header="按路径添加项目…" Click="AddItem"/>
@@ -32,12 +33,12 @@
                 <Border x:Name="TitleGrip" Background="Transparent" Padding="7,0,8,0" Cursor="SizeAll" ToolTip="拖动标题调整分区顺序">
                     <DockPanel>
                         <TextBlock DockPanel.Dock="Right" Text="⠿" Foreground="{DynamicResource PartitionMuted}"
-                                   Background="{DynamicResource PartitionLabelBacking}" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                                   Effect="{DynamicResource PartitionTextEffect}" Margin="6,0,0,0" VerticalAlignment="Center"/>
                         <Border DockPanel.Dock="Left" Width="8" Height="8" CornerRadius="2" Margin="0,0,8,0"
                                 VerticalAlignment="Center" Background="{DynamicResource PartitionEmphasis}"/>
                         <TextBlock x:Name="PanelTitle" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="14"
                                    TextTrimming="CharacterEllipsis" HorizontalAlignment="Left"
-                                   Background="{DynamicResource PartitionLabelBacking}"/>
+                                   Effect="{DynamicResource PartitionTextEffect}"/>
                     </DockPanel>
                 </Border>
             </DockPanel>
@@ -85,7 +86,7 @@
                         <StackPanel ToolTip="{Binding Path}">
                             <Grid Width="32" Height="32" Margin="0,0,0,4">
                                 <TextBlock Text="&#xE7C3;" FontFamily="Segoe MDL2 Assets" FontSize="24" Foreground="{DynamicResource PartitionMuted}"
-                                           Background="{DynamicResource PartitionLabelBacking}"
+                                           Effect="{DynamicResource PartitionTextEffect}"
                                            HorizontalAlignment="Center" VerticalAlignment="Center">
                                     <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/>
                                         <Style.Triggers><DataTrigger Binding="{Binding Icon}" Value="{x:Null}"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
@@ -93,8 +94,8 @@
                                 </TextBlock>
                                 <Image Source="{Binding Icon}" Stretch="Uniform"/>
                             </Grid>
-                            <TextBlock Text="{Binding Name}" TextAlignment="Center" FontSize="11.5" LineHeight="14" LineStackingStrategy="BlockLineHeight"
-                                       Background="{DynamicResource PartitionLabelBacking}" HorizontalAlignment="Center"
+                            <TextBlock x:Name="ItemLabel" Text="{Binding Name}" TextAlignment="Center" FontSize="11.5" LineHeight="14" LineStackingStrategy="BlockLineHeight"
+                                       Effect="{DynamicResource PartitionTextEffect}" HorizontalAlignment="Center"
                                        TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="28"/>
                         </StackPanel>
                     </DataTemplate>
@@ -108,7 +109,7 @@
             </ListBox>
             <TextBlock x:Name="EmptyHint" Grid.Row="1" IsHitTestVisible="False" VerticalAlignment="Center"
                        HorizontalAlignment="Center" Text="拖入文件或文件夹" Foreground="{DynamicResource PartitionMuted}"
-                       Background="{DynamicResource PartitionLabelBacking}"/>
+                       Effect="{DynamicResource PartitionTextEffect}"/>
             <DockPanel Grid.Row="2">
                 <Thumb x:Name="ResizeGrip" DockPanel.Dock="Left" Width="20" Height="22" Margin="0,0,2,0"
                        VerticalAlignment="Bottom" Cursor="SizeNESW" Focusable="False"
@@ -116,23 +117,24 @@
                        DragStarted="ResizeStarted" DragDelta="ResizeDelta" DragCompleted="ResizeCompleted">
                     <Thumb.Template>
                         <ControlTemplate TargetType="Thumb">
-                            <Border x:Name="Grip" Background="{DynamicResource PartitionLabelBacking}" CornerRadius="5">
+                            <Border x:Name="Grip" Background="{DynamicResource PartitionControl}" CornerRadius="5">
                                 <Path Width="10" Height="10" Stretch="Uniform" Stroke="{DynamicResource PartitionMuted}" StrokeThickness="1.1"
+                                      Effect="{DynamicResource PartitionTextEffect}"
                                       Data="M 1,6 L 6,1 M 1,10 L 10,1 M 5,10 L 10,5"/>
                             </Border>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Grip" Property="Background" Value="#42708F7D"/>
+                                    <Setter TargetName="Grip" Property="Background" Value="{DynamicResource PartitionControlHover}"/>
                                 </Trigger>
                                 <Trigger Property="IsDragging" Value="True">
-                                    <Setter TargetName="Grip" Property="Background" Value="#66708F7D"/>
+                                    <Setter TargetName="Grip" Property="Background" Value="{DynamicResource PartitionControlHover}"/>
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
                     </Thumb.Template>
                 </Thumb>
                 <TextBlock x:Name="Status" Padding="0,4,7,6" Foreground="{DynamicResource PartitionMuted}" FontSize="11.5" TextWrapping="Wrap"
-                           Background="{DynamicResource PartitionLabelBacking}" HorizontalAlignment="Left"
+                           Effect="{DynamicResource PartitionTextEffect}" HorizontalAlignment="Left"
                            AutomationProperties.LiveSetting="Polite"/>
             </DockPanel>
         </Grid>

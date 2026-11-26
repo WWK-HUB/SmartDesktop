@@ -12,11 +12,6 @@ namespace SmartDesktop.App;
 internal partial class DesktopWidgetCard : UserControl, IDesktopBoardCard
 {
     private static readonly CultureInfo Chinese = CultureInfo.GetCultureInfo("zh-CN");
-    private static readonly SolidColorBrush Mint = Brush(0xffd1ebac);
-    private static readonly SolidColorBrush Amber = Brush(0xffffdb9d);
-    private static readonly SolidColorBrush Fog = Brush(0xffbfd4ca);
-    private static readonly SolidColorBrush Faded = Brush(0xff88a398);
-    private static readonly SolidColorBrush Pine = Brush(0xff162d23);
     private readonly DesktopPanels? _owner;
     private readonly DesktopPanelBoard? _board;
     private DesktopWidget _widget;
@@ -141,7 +136,7 @@ internal partial class DesktopWidgetCard : UserControl, IDesktopBoardCard
             {
                 Text = day.Day.ToString(CultureInfo.InvariantCulture), FontSize = 11,
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-                Foreground = isToday ? Pine : isEvent ? Amber : current ? Foreground : Faded,
+                Opacity = current || isToday || isEvent ? 1 : 0.65,
                 TextDecorations = isEvent ? TextDecorations.Underline : null,
                 FontWeight = isToday ? FontWeights.SemiBold : FontWeights.Normal
             };
@@ -149,8 +144,15 @@ internal partial class DesktopWidgetCard : UserControl, IDesktopBoardCard
             {
                 Width = 20, Height = 20, CornerRadius = new(10),
                 HorizontalAlignment = HorizontalAlignment.Center,
-                Background = isToday ? Mint : Brushes.Transparent, Child = number
+                Child = number
             };
+            number.SetResourceReference(TextBlock.ForegroundProperty,
+                isToday ? "PartitionAccentInk" : isEvent ? "PartitionWarm" : current ? "PartitionInk" : "PartitionMuted");
+            if (isToday)
+            {
+                number.Effect = null;
+                cell.SetResourceReference(Border.BackgroundProperty, "PartitionEmphasis");
+            }
             var date = day.ToString("yyyy年M月d日 dddd", Chinese);
             AutomationProperties.SetName(cell, isEvent ? $"{date} · {countdown!.EventName}" : date);
             if (isEvent) cell.ToolTip = $"{date} · {countdown!.EventName}";
@@ -185,8 +187,8 @@ internal partial class DesktopWidgetCard : UserControl, IDesktopBoardCard
         var target = _widget.EventDate!.Value;
         var close = target.DayNumber - today.DayNumber is >= 0 and <= 3;
         DaysLeft.Text = WidgetDisplay.Countdown(today, target);
-        DaysLeft.Foreground = close ? Amber : Foreground;
-        TitleMark.Background = close ? Amber : Mint;
+        DaysLeft.SetResourceReference(TextBlock.ForegroundProperty, close ? "PartitionWarm" : "PartitionInk");
+        TitleMark.SetResourceReference(Border.BackgroundProperty, close ? "PartitionWarm" : "PartitionEmphasis");
         EventTitle.Text = _widget.EventName;
         EventTitle.ToolTip = EventTitle.Text;
         EventDate.Text = target.ToString("yyyy年M月d日 dddd", Chinese);
@@ -287,13 +289,14 @@ internal partial class DesktopWidgetCard : UserControl, IDesktopBoardCard
             WeatherGlyph.Text = "";
             WeatherUpdate.Text = "";
             ForecastDays.ItemsSource = null;
-            Surface.Background = Brush(0xf0253c44);
+            TitleMark.SetResourceReference(Border.BackgroundProperty, "PartitionEmphasis");
             return;
         }
-        var (glyph, condition, tone, background) = WeatherStyle(data.Code, data.IsDay);
-        Surface.Background = Brush(background);
+        var (glyph, condition) = WeatherStyle(data.Code, data.IsDay);
+        var tone = data.IsDay && data.Code is 0 or 1 or 2 ? "PartitionWarm" : "PartitionCool";
         Temperature.Text = Unit(data.Temperature);
-        TitleMark.Background = WeatherGlyph.Foreground = Brush(tone);
+        TitleMark.SetResourceReference(Border.BackgroundProperty, tone);
+        WeatherGlyph.SetResourceReference(TextBlock.ForegroundProperty, tone);
         WeatherGlyph.Text = glyph;
         var today = data.Days[0];
         var rain = today.RainChance is { } chance ? $" · 降雨 {chance}%" : "";
@@ -304,23 +307,23 @@ internal partial class DesktopWidgetCard : UserControl, IDesktopBoardCard
         WeatherUpdate.ToolTip = _weatherFailure ?? WeatherUpdate.Text;
         ForecastDays.ItemsSource = _wideLayout ? data.Days.Select(day =>
         {
-            var (icon, label, _, _) = WeatherStyle(day.Code, true);
+            var (icon, label) = WeatherStyle(day.Code, true);
             return $"{day.Date.ToString("ddd", Chinese)}  {icon} {label}\n{Unit(day.Low)} / {Unit(day.High)}";
         }).ToArray() : null;
     }
 
     private string Unit(double celsius) => _widget.Fahrenheit ? $"{Math.Round(celsius * 9 / 5 + 32):0}°F" : $"{Math.Round(celsius):0}°C";
 
-    private static (string Glyph, string Name, uint Tint, uint Surface) WeatherStyle(int code, bool day) => code switch
+    private static (string Glyph, string Name) WeatherStyle(int code, bool day) => code switch
     {
-        0 => day ? ("☀", "晴", 0xffffdc90, 0xf03c3520) : ("☾", "晴", 0xffcbd0ff, 0xf0232946),
-        1 or 2 => day ? ("⛅", "少云", 0xfff6dc9b, 0xf0323a35) : ("☾", "少云", 0xffcbd0ff, 0xf0232946),
-        3 => ("☁", "阴", 0xffcee2e8, day ? 0xf0253c44 : 0xf0232e44),
-        45 or 48 => ("≋", "雾", 0xffcee2e8, 0xf0253c44),
-        71 or 73 or 75 or 77 or 85 or 86 => ("❄", "雪", 0xffd9f4ff, day ? 0xf0223851 : 0xf0222b47),
-        >= 95 => ("ϟ", "雷雨", 0xffacd7fa, 0xf01e3448),
-        >= 51 and <= 82 => ("☂", "雨", 0xffacd7fa, day ? 0xf01e3448 : 0xf0202940),
-        _ => ("·", "天气", 0xffcee2e8, 0xf0253c44)
+        0 => (day ? "☀" : "☾", "晴"),
+        1 or 2 => (day ? "⛅" : "☾", "少云"),
+        3 => ("☁", "阴"),
+        45 or 48 => ("≋", "雾"),
+        71 or 73 or 75 or 77 or 85 or 86 => ("❄", "雪"),
+        >= 95 => ("ϟ", "雷雨"),
+        >= 51 and <= 82 => ("☂", "雨"),
+        _ => ("·", "天气")
     };
 
     private void Retry_Click(object sender, RoutedEventArgs e) => _ = RefreshWeatherAsync(DateTimeOffset.UtcNow);
@@ -351,10 +354,4 @@ internal partial class DesktopWidgetCard : UserControl, IDesktopBoardCard
         ErrorText.Visibility = error is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private static SolidColorBrush Brush(uint value)
-    {
-        var brush = new SolidColorBrush(Color.FromArgb((byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value));
-        brush.Freeze();
-        return brush;
-    }
 }

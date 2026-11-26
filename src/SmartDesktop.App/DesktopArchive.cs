@@ -10,6 +10,7 @@ internal sealed class DesktopArchive(DesktopPanelStore store, string? desktop, s
 {
     private static readonly StringComparer Paths = StringComparer.OrdinalIgnoreCase;
     internal const string RunningAppNotice = "这是 SmartDesktop 正在使用的程序或文件夹，需保留在原位以便下次启动。";
+    internal const string MissingIntakeRoot = "原收纳目录或其中的项目不可用。已保留已有记录，恢复原收纳目录后可继续收纳。";
     private DesktopPanelState _state = new(1, []);
 
     internal IReadOnlyList<ArchivedDesktopItem> Items => _state.Archive ?? [];
@@ -160,6 +161,19 @@ internal sealed class DesktopArchive(DesktopPanelStore store, string? desktop, s
     private void Transition(DesktopPanel[] panels, ArchivedDesktopItem[] archive, DesktopArchiveTransaction pending)
     {
         EnsureReady();
+        if (!pending.Returning)
+        {
+            foreach (var shared in pending.Items.Select(item => IsOnSharedDesktop(item.OriginalPath)).Distinct())
+            {
+                var destination = shared ? SharedArchiveRoot : root;
+                var existing = Items.Where(item => IsOnSharedDesktop(item.OriginalPath) == shared).ToArray();
+                if (existing.Length == 0) continue;
+                if (destination is null || DesktopItemAvailability.Read(destination) is not { Available: true, Kind: DesktopItemKind.Folder } ||
+                    existing.Any(item => !Paths.Equals(Path.GetDirectoryName(Path.GetDirectoryName(item.StoredPath)), destination)) ||
+                    !existing.Any(item => DesktopItemAvailability.Read(item.StoredPath).Available))
+                    throw new IOException(MissingIntakeRoot);
+            }
+        }
         if (pending.Items.Select(item => Direction(pending, item).To).Distinct(Paths).Count() != pending.Items.Length)
             throw new IOException("所选项目会恢复到同一个路径。请一次只选其中一个。");
         var old = _state;
@@ -240,7 +254,7 @@ internal sealed class DesktopArchive(DesktopPanelStore store, string? desktop, s
     private static (string From, string To) Direction(DesktopArchiveTransaction operation, ArchivedDesktopItem item) =>
         operation.Returning ? (item.StoredPath, item.OriginalPath) : (item.OriginalPath, item.StoredPath);
 
-    private static FileAttributes? Attributes(string path)
+    internal static FileAttributes? Attributes(string path)
     {
         try { return File.GetAttributes(path); }
         catch (FileNotFoundException) { return null; }

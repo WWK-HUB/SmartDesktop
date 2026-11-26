@@ -25,16 +25,34 @@ internal partial class DesktopPanelCard : UserControl, IDesktopBoardCard
                     extension.Equals(".url", StringComparison.OrdinalIgnoreCase) ? file[..^extension.Length] : file;
             }
         }
-        public BitmapSource? Icon { get; private set; }
-        public event PropertyChangedEventHandler? PropertyChanged;
-        private bool _requested;
-
-        internal async void RequestIcon()
+        private DesktopFileIcons.Result? _result;
+        public BitmapSource? Icon => _result?.Image;
+        public bool Unavailable => _result is { Availability.Available: false };
+        public string FallbackGlyph => (_result?.Availability.Kind ?? DesktopItemAvailability.KindFromPath(Path)) switch
         {
-            if (_requested) return;
-            _requested = true;
-            Icon = await DesktopFileIcons.GetAsync(Path);
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Icon)));
+            DesktopItemKind.Folder => "\uE8B7",
+            DesktopItemKind.Shortcut => "\uE71B",
+            _ => "\uE7C3"
+        };
+        public string Tooltip => Unavailable ? $"{_result!.Value.Availability.Message}\n{Path}" : Path;
+        public string AccessibleName => Unavailable ? $"{Name}，{_result!.Value.Availability.Message}" : Name;
+        public event PropertyChangedEventHandler? PropertyChanged;
+        private bool _loading;
+        private long _nextCheck;
+
+        internal async void RequestIcon(bool force = false)
+        {
+            if (_loading || !force && Environment.TickCount64 < _nextCheck) return;
+            _loading = true;
+            try
+            {
+                var result = await DesktopFileIcons.GetAsync(Path);
+                _nextCheck = Environment.TickCount64 + 10_000;
+                if (_result == result) return;
+                _result = result;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
+            }
+            finally { _loading = false; }
         }
     }
 
@@ -120,19 +138,20 @@ internal partial class DesktopPanelCard : UserControl, IDesktopBoardCard
     {
         if (!_owner.UseShellIcons || !_inViewport || !IsLoaded || _iconRefreshQueued) return;
         _iconRefreshQueued = true;
-        _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, RefreshVisibleIcons);
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => RefreshVisibleIcons());
     }
 
-    private void RefreshVisibleIcons()
+    internal void RefreshVisibleIcons(bool force = false)
     {
         _iconRefreshQueued = false;
-        if (!_inViewport || !IsLoaded || ItemsList.Template?.FindName("TileScroll", ItemsList) is not ScrollViewer scroll) return;
+        if (!_owner.UseShellIcons || !_inViewport || !IsLoaded ||
+            ItemsList.Template?.FindName("TileScroll", ItemsList) is not ScrollViewer scroll) return;
         for (var i = 0; i < ItemsList.Items.Count; i++)
         {
             if (ItemsList.ItemContainerGenerator.ContainerFromIndex(i) is not ListBoxItem { DataContext: Item item } tile)
                 continue;
             var y = tile.TranslatePoint(new Point(), scroll).Y;
-            if (y < scroll.ViewportHeight && y + tile.ActualHeight > 0) item.RequestIcon();
+            if (y < scroll.ViewportHeight && y + tile.ActualHeight > 0) item.RequestIcon(force);
         }
     }
 

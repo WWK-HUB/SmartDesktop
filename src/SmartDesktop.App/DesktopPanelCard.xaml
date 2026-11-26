@@ -58,7 +58,7 @@
                 </ListBox.ItemsPanel>
                 <ListBox.ItemContainerStyle>
                     <Style TargetType="ListBoxItem">
-                        <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
+                        <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}"/>
                         <Setter Property="Cursor" Value="Hand"/>
                         <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}"/>
                         <Setter Property="Template">
@@ -83,13 +83,22 @@
                 </ListBox.ItemContainerStyle>
                 <ListBox.ItemTemplate>
                     <DataTemplate>
-                        <StackPanel ToolTip="{Binding Path}">
+                        <StackPanel ToolTip="{Binding Tooltip}">
                             <Grid Width="32" Height="32" Margin="0,0,0,4">
-                                <TextBlock Text="&#xE7C3;" FontFamily="Segoe MDL2 Assets" FontSize="24" Foreground="{DynamicResource PartitionMuted}"
+                                <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="24"
                                            Effect="{DynamicResource PartitionTextEffect}"
                                            HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/>
-                                        <Style.Triggers><DataTrigger Binding="{Binding Icon}" Value="{x:Null}"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+                                    <TextBlock.Style><Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Setter Property="Text" Value="{Binding FallbackGlyph}"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource PartitionMuted}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Icon}" Value="{x:Null}"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                                            <DataTrigger Binding="{Binding Unavailable}" Value="True">
+                                                <Setter Property="Text" Value="&#xE7BA;"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource PartitionWarm}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
                                     </Style></TextBlock.Style>
                                 </TextBlock>
                                 <Image Source="{Binding Icon}" Stretch="Uniform"/>

@@ -444,6 +444,14 @@ internal sealed partial class DesktopPanels : IDisposable
             window.SetStatus("演示模式 · 打开引用");
             return;
         }
+        if (DesktopItemAvailability.Read(path) is { Available: false } unavailable)
+        {
+            window.RefreshVisibleIcons(force: true);
+            window.SetStatus(FindArchivedItem(path) is not null
+                ? "收纳项目不可用。请在管理窗口查看原位置和收纳路径。"
+                : $"{unavailable.Message}。请检查原路径。");
+            return;
+        }
         try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true })?.Dispose(); }
         catch (Exception error) when (error is Win32Exception or IOException or InvalidOperationException or UnauthorizedAccessException)
         {

@@ -78,6 +78,36 @@ public partial class MainWindow
                     state.Panels.Single(panel => panel.Id == manual.Id).Paths.Length == 0 &&
                     state.Pending is null,
                     "existing and new components open the new paths after an atomic commit");
+                var cachedFolder = await DesktopFileIcons.GetAsync(destinations[2]);
+                Check(cachedFolder is { Availability.Kind: DesktopItemKind.Folder, Image.IsFrozen: true },
+                    "the archive initially displays a Windows folder icon");
+                var offline = archivePath + "-offline";
+                Directory.Move(archivePath, offline);
+                var missingFolder = await DesktopFileIcons.GetAsync(destinations[2]);
+                var missingLink = await DesktopFileIcons.GetAsync(destinations[1]);
+                Check(missingFolder is { Availability.Access: DesktopItemAccess.Missing, Image: null } &&
+                    missingLink is { Availability: { Access: DesktopItemAccess.Missing, Kind: DesktopItemKind.Shortcut }, Image: null },
+                    "a missing archive produces explicit missing states instead of cached or generic paper icons");
+                var newShortcut = Path.Combine(desktop, "新增.lnk");
+                File.WriteAllText(newShortcut, "new fixture shortcut");
+                var before = File.ReadAllBytes(Path.Combine(data, "desktop-panels.json"));
+                var intakeError = archivedPanels.AddPaths(manual.Id, [newShortcut], archiveDesktopShortcuts: true, sharedConfirmed: false);
+                Check(intakeError == DesktopArchive.MissingIntakeRoot && !Directory.Exists(archivePath) && File.Exists(newShortcut) &&
+                    before.SequenceEqual(File.ReadAllBytes(Path.Combine(data, "desktop-panels.json"))),
+                    "a missing archive prevents new intake without creating a replacement root or losing records");
+                Directory.CreateDirectory(archivePath);
+                Check(archivedPanels.AddPaths(manual.Id, [newShortcut], archiveDesktopShortcuts: true, sharedConfirmed: false)
+                    == DesktopArchive.MissingIntakeRoot && before.SequenceEqual(File.ReadAllBytes(Path.Combine(data, "desktop-panels.json"))),
+                    "an empty replacement directory does not hide a missing archive");
+                Directory.Delete(archivePath);
+                Directory.Move(offline, archivePath);
+                var recoveredFolder = await DesktopFileIcons.GetAsync(destinations[2]);
+                Check(recoveredFolder is { Availability: { Available: true, Kind: DesktopItemKind.Folder }, Image.IsFrozen: true },
+                    "restoring the same folder path reloads its Windows icon without restarting the process");
+                var longFolder = Directory.CreateDirectory(Path.Combine(moveRoot, new string('a', 170), new string('b', 170))).FullName;
+                var longIcon = await DesktopFileIcons.GetAsync(longFolder);
+                Check(longFolder.Length >= 260 && longIcon is { Availability.Kind: DesktopItemKind.Folder, Image.IsFrozen: true },
+                    "an existing long-path folder keeps a Windows folder icon");
                 File.WriteAllText(document, "new unrelated document");
                 Check(archivedPanels.RestoreArchive(entries)?.Contains("已有") == true &&
                     File.ReadAllText(document) == "new unrelated document" && File.Exists(destinations[0]) &&
@@ -298,7 +328,7 @@ public partial class MainWindow
                 File.WriteAllText(sampleFile, "synthetic");
                 var fileIcon = await DesktopFileIcons.GetAsync(sampleFile);
                 var folderIcon = await DesktopFileIcons.GetAsync(Path.GetDirectoryName(sampleFile)!);
-                Check(fileIcon is { IsFrozen: true, PixelWidth: > 0 } && folderIcon is { IsFrozen: true, PixelWidth: > 0 },
+                Check(fileIcon.Image is { IsFrozen: true, PixelWidth: > 0 } && folderIcon.Image is { IsFrozen: true, PixelWidth: > 0 },
                     "Windows Shell returns shareable icons for a local file and folder");
                 var external = new DataObject(DataFormats.FileDrop, new[] { sampleFile });
                 Check(panels.DropEffect(external, DragDropEffects.Move) == DragDropEffects.None &&
@@ -714,7 +744,7 @@ public partial class MainWindow
                     Check(moved.Read() == (true, false), "a moved executable detects its stale registration");
                     CloseGuide();
                     var archivedSource = ArchiveList.ItemsSource;
-                    ArchiveList.ItemsSource = new[] { new ArchiveRow("测试", document, new(document, shortcut)) };
+                    ArchiveList.ItemsSource = new[] { new ArchiveRow(new(document, shortcut), DesktopItemAvailability.Read(shortcut)) };
                     AutoStartRegistration = moved;
                     RefreshAutoStart();
                     Check(StartupReminder.IsVisible && Equals(ReminderAutoStartButton.Content, "更新自启动路径") &&

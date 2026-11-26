@@ -447,8 +447,14 @@ public partial class MainWindow : Window
     /// <summary>分区页的一行：名称、项数、Id。</summary>
     internal sealed record PanelRow(Guid Id, string Name, string Summary);
 
-    /// <summary>收纳页的一行：显示名、原路径与原始记录。</summary>
-    internal sealed record ArchiveRow(string Name, string OriginalPath, ArchivedDesktopItem Item);
+    internal sealed record ArchiveRow(ArchivedDesktopItem Item, DesktopItemAvailability Availability)
+    {
+        public string Name => Path.GetFileName(Item.OriginalPath);
+        public string OriginalPath => Item.OriginalPath;
+        public string StoredPath => Item.StoredPath;
+        public bool Available => Availability.Available;
+        public string? Problem => Availability.Message;
+    }
 
     private void RefreshPanels()
     {
@@ -468,8 +474,12 @@ public partial class MainWindow : Window
         PanelsSummary.Visibility = _desktopPanels.StoreInvalid ? Visibility.Visible : Visibility.Collapsed;
 
         var archived = _desktopPanels.ArchiveItems
-            .Select(item => new ArchiveRow(Path.GetFileName(item.OriginalPath), item.OriginalPath, item))
+            .Select(item => new ArchiveRow(item, DesktopItemAvailability.Read(item.StoredPath)))
             .ToArray();
+        var unavailable = archived.Count(row => !row.Available);
+        ArchiveHealthNotice.Visibility = unavailable > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ArchiveHealthText.Text = unavailable == 0 ? "" :
+            $"{unavailable} 个收纳项目找不到或暂时无法访问。应用已保留原位置和收纳路径。恢复备份到对应的收纳路径后，可点击「重新检查」。";
         var firstArchive = ArchiveList.Items.Count == 0 && archived.Length > 0;
         ArchiveList.ItemsSource = archived;
         ArchiveHeading.Text = $"已收纳项目（{archived.Length}）";
@@ -479,7 +489,7 @@ public partial class MainWindow : Window
             _sentStartupReminder = _desktopPanels.NotifyStartupReminder();
         ArchiveEmpty.Visibility = archived.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         ArchiveHint.Visibility = archived.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        RestoreAllButton.IsEnabled = archived.Length != 0;
+        RestoreAllButton.IsEnabled = archived.Length != 0 && unavailable == 0;
         RetrySharedRecoveryButton.Visibility = _desktopPanels.SharedRecovery ? Visibility.Visible : Visibility.Collapsed;
         RefreshResetSummary();
     }
@@ -731,12 +741,25 @@ public partial class MainWindow : Window
 
     private void ScanPanelButton_Click(object sender, RoutedEventArgs e) => Start(ScanAsync);
 
+    private void ArchiveHealthDetails_Click(object sender, RoutedEventArgs e)
+    {
+        ArchivedItemsMenu.IsExpanded = true;
+        ArchivedItemsMenu.BringIntoView();
+    }
+
+    private void CheckArchiveHealth_Click(object sender, RoutedEventArgs e)
+    {
+        RefreshPanels();
+        _desktopPanels.Board?.CheckVisibleIcons(force: true);
+    }
+
     private async Task ScanAsync()
     {
         await Workspace.ScanAsync();
         _organize?.InvalidateObservation();
         Status(Workspace.ScanSummary ?? "已重新扫描桌面。");
         ShowPanels();
+        _desktopPanels.Board?.CheckVisibleIcons(force: true);
     }
 
     // ---------- 智能整理 ----------

@@ -74,6 +74,19 @@
                         </StackPanel>
                     </Border>
 
+                    <Border x:Name="ArchiveHealthNotice" Visibility="Collapsed" Background="#FFF3DE" BorderBrush="#E4CBA4"
+                            BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,12,0,0">
+                        <StackPanel>
+                            <TextBlock Text="部分收纳项目不可用" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="ArchiveHealthText" Style="{StaticResource Body}" Margin="0,4,0,0"
+                                       AutomationProperties.LiveSetting="Polite"/>
+                            <WrapPanel Margin="0,8,0,0">
+                                <Button Content="查看收纳路径" Click="ArchiveHealthDetails_Click" Padding="10,4" Margin="0,0,6,0"/>
+                                <Button Content="重新检查" Click="CheckArchiveHealth_Click" Padding="10,4" Margin="0"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
                     <WrapPanel Margin="0,14,0,0">
                         <Button x:Name="ScanPanelButton" Content="重新扫描桌面" Click="ScanPanelButton_Click" Margin="0,0,6,0"/>
                         <Button x:Name="RevealBoardButton" Content="显示桌面分区" Click="RevealBoardButton_Click" Margin="0,0,6,0"/>
@@ -164,10 +177,25 @@
                                                 CornerRadius="8" Padding="12,8" Margin="0,0,0,8">
                                             <DockPanel>
                                                 <Button DockPanel.Dock="Right" Content="恢复到桌面" Click="RestoreOne_Click"
-                                                        Margin="6,0,0,0" Padding="10,4"/>
+                                                        Margin="6,0,0,0" Padding="10,4" IsEnabled="{Binding Available}"/>
                                                 <StackPanel VerticalAlignment="Center">
                                                     <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
                                                     <TextBlock Text="{Binding OriginalPath}" Style="{StaticResource Body}"/>
+                                                    <StackPanel Margin="0,4,0,0">
+                                                        <StackPanel.Style>
+                                                            <Style TargetType="StackPanel">
+                                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding Available}" Value="False">
+                                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </StackPanel.Style>
+                                                        <TextBlock Text="{Binding Problem}" Foreground="#8D391C"/>
+                                                        <TextBox Text="{Binding StoredPath, Mode=OneWay}" IsReadOnly="True" Margin="0,4,0,0"
+                                                                 AutomationProperties.Name="收纳路径"/>
+                                                    </StackPanel>
                                                 </StackPanel>
                                             </DockPanel>
                                         </Border>

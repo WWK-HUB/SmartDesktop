@@ -17,7 +17,7 @@ using SmartDesktop.Contracts;
 namespace SmartDesktop.App;
 
 /// <summary>
-/// 单窗口管理界面：分区、智能整理、设置三页，加上同页新手教程与命名条。
+/// 单窗口管理界面，包括分区、智能整理、设置、小组件和个性化。
 /// 桌面右侧的分区卡片仍是独立工具窗口，由 <see cref="DesktopPanels"/> 维护。
 /// </summary>
 public partial class MainWindow : Window
@@ -30,6 +30,7 @@ public partial class MainWindow : Window
     private readonly DesktopPanels _desktopPanels;
     internal WindowsAutoStart? AutoStartRegistration { get; set; }
     private bool _updatingAutoStart;
+    private bool _updatingBoardOnTop;
     private bool _sentStartupReminder;
     private bool _panelsStarted;
     private bool _exitDesktopPanels;
@@ -55,7 +56,7 @@ public partial class MainWindow : Window
             "请把应用保留在固定文件夹。重启后没看到分区时，到原解压文件夹运行 SmartDesktop.App.exe。应用已运行时可从任务栏右下角托盘打开。要把项目放回原桌面，请在「分区」页选择恢复。"),
         ("桌面分区",
             "点击桌面右侧把手可收起或固定分区，悬停可临时展开。滚轮浏览全部卡片。",
-            "拖动卡片标题可改变顺序，拖动底角可改变尺寸。拖动文件图标可加入分区、换分区或恢复到桌面。"),
+            "在「小组件」页添加桌面卡片，可拖动标题和文件分区混排。在「设置」可开启桌面分区置顶。"),
         ("新建与整理",
             "点「新建分区」命名后就能拖入文件。也可以到「智能整理」让模型按你的要求分组，候选来自桌面、已有分区和已收纳项目。",
             "智能整理需要先在「模型连接」里填写服务地址、模型并同意数据授权；不授权也能手动建分区。"),
@@ -83,6 +84,8 @@ public partial class MainWindow : Window
         // 卡片菜单、托盘与分区页都调用这个窗口的公开入口，输入与确认只在页面里发生。
         _desktopPanels = new DesktopPanels(this, (session as NativeSession)?.Store.RootPath, _mock is null);
         _desktopPanels.Changed += RefreshPanels;
+        AppearanceEditor.AppearanceChanged += QueueAppearanceSave;
+        _appearanceTimer.Tick += (_, _) => FlushAppearance();
         DataContext = Workspace;
         Workspace.PropertyChanged += WorkspaceChanged;
         if (_session is NativeSession observationSource) observationSource.ObservationInvalidated += ObservationInvalidated;
@@ -171,6 +174,7 @@ public partial class MainWindow : Window
     {
         base.OnClosing(e);
         if (_released || e.Cancel) return;
+        FlushAppearance();
         e.Cancel = true;
         if (_closing) return;
         if (!_exitDesktopPanels && _desktopPanels.IsTrayResident)
@@ -185,6 +189,7 @@ public partial class MainWindow : Window
         catch (Exception ex) { Console.Error.WriteLine(ex.GetType().Name); _exitCode = 1; }
         Workspace.PropertyChanged -= WorkspaceChanged;
         _organize?.Dispose();
+        EndWidgetEdit();
         _desktopPanels.Dispose();
         if (_session is NativeSession native) native.ObservationInvalidated -= ObservationInvalidated;
         try { await _session.DisposeAsync(); }
@@ -204,11 +209,18 @@ public partial class MainWindow : Window
 
     private void ShowPage(string page)
     {
+        if (_page == "个性化" && page != _page) FlushAppearance();
         _page = page;
         PanelsPage.Visibility = page == "分区" ? Visibility.Visible : Visibility.Collapsed;
         OrganizePage.Visibility = page == "智能整理" ? Visibility.Visible : Visibility.Collapsed;
         SettingsPage.Visibility = page == "设置" ? Visibility.Visible : Visibility.Collapsed;
-        foreach (var (button, active) in new[] { (PanelsNav, page == "分区"), (OrganizeNav, page == "智能整理"), (SettingsNav, page == "设置") })
+        WidgetsPage.Visibility = page == "小组件" ? Visibility.Visible : Visibility.Collapsed;
+        PersonalizationPage.Visibility = page == "个性化" ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var (button, active) in new[]
+        {
+            (PanelsNav, page == "分区"), (OrganizeNav, page == "智能整理"),
+            (SettingsNav, page == "设置"), (WidgetsNav, page == "小组件"), (PersonalizationNav, page == "个性化")
+        })
         {
             button.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
             button.Foreground = active ? Brushes.White : (Brush)FindResource("Ink");
@@ -217,6 +229,8 @@ public partial class MainWindow : Window
         if (page == "分区") RefreshPanels();
         if (page == "智能整理") RefreshOrganizeChrome();
         if (page == "设置") RefreshSettings();
+        if (page == "小组件") RefreshWidgetStrip();
+        if (page == "个性化") AppearanceEditor.LoadAppearance(_pendingAppearance ?? _desktopPanels.Appearance);
         Animate(PageOf(page));
     }
 
@@ -224,6 +238,8 @@ public partial class MainWindow : Window
     {
         "智能整理" => OrganizePage,
         "设置" => SettingsPage,
+        "小组件" => WidgetsPage,
+        "个性化" => PersonalizationPage,
         _ => PanelsPage
     };
 
@@ -260,6 +276,8 @@ public partial class MainWindow : Window
     private void PanelsNav_Click(object sender, RoutedEventArgs e) => ShowPanels();
     private void OrganizeNav_Click(object sender, RoutedEventArgs e) => ShowOrganize();
     private void SettingsNav_Click(object sender, RoutedEventArgs e) => ShowPage("设置");
+    private void WidgetsNav_Click(object sender, RoutedEventArgs e) => ShowPage("小组件");
+    private void PersonalizationNav_Click(object sender, RoutedEventArgs e) => ShowPage("个性化");
 
     internal void ShowPanels()
     {
@@ -283,6 +301,7 @@ public partial class MainWindow : Window
     private void RefreshSettings()
     {
         RefreshAutoStart();
+        RefreshBoardOnTop();
         IncludeSharedDesktopBox.IsChecked = _desktopPanels.IncludeSharedDesktop;
         IncludeSharedDesktopBox.IsEnabled = _desktopPanels.SupportsSharedDesktop;
         SharedDesktopHint.Text = _desktopPanels.SupportsSharedDesktop
@@ -291,6 +310,27 @@ public partial class MainWindow : Window
         AiStateText.Text = _mock is not null
             ? "演示模式使用合成响应，不发起网络请求，也不需要授权。"
             : ModelState();
+    }
+
+    private void RefreshBoardOnTop()
+    {
+        _updatingBoardOnTop = true;
+        KeepBoardOnTopBox.IsChecked = _desktopPanels.KeepBoardOnTop;
+        KeepBoardOnTopBox.IsEnabled = !_desktopPanels.StoreInvalid;
+        _updatingBoardOnTop = false;
+    }
+
+    private void KeepBoardOnTop_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_updatingBoardOnTop) ChangeBoardOnTop(KeepBoardOnTopBox.IsChecked == true);
+    }
+
+    internal string? ChangeBoardOnTop(bool enabled)
+    {
+        var error = _desktopPanels.SetKeepBoardOnTop(enabled);
+        RefreshBoardOnTop();
+        Status(error ?? (enabled ? "桌面分区已置顶。" : "桌面分区置顶已关闭。"));
+        return error;
     }
 
     private void RefreshAutoStart()
@@ -413,28 +453,31 @@ public partial class MainWindow : Window
     private void RefreshPanels()
     {
         if (PanelList is null) return;
+        if (Page == "小组件") RefreshWidgetStrip();
         var rows = _desktopPanels.Panels
             .Select(panel => new PanelRow(panel.Id, panel.Name, panel.Paths.Length == 0 ? "空分区" : $"{panel.Paths.Length} 项"))
             .ToArray();
         PanelList.ItemsSource = rows;
+        ExistingPanelsHeading.Text = $"现有分区（{rows.Length}）";
         PanelsEmpty.Visibility = rows.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         PanelsSummary.Text = _desktopPanels.StoreInvalid
             ? "分区设置无法读取。请检查用户数据目录中的 desktop-panels.json。"
             : rows.Length == 0
                 ? "当前没有分区。"
                 : $"共 {rows.Length} 个分区，按保存顺序排列；卡片在桌面右侧同序显示。";
+        PanelsSummary.Visibility = _desktopPanels.StoreInvalid ? Visibility.Visible : Visibility.Collapsed;
 
         var archived = _desktopPanels.ArchiveItems
             .Select(item => new ArchiveRow(Path.GetFileName(item.OriginalPath), item.OriginalPath, item))
             .ToArray();
         var firstArchive = ArchiveList.Items.Count == 0 && archived.Length > 0;
         ArchiveList.ItemsSource = archived;
+        ArchiveHeading.Text = $"已收纳项目（{archived.Length}）";
         RefreshAutoStart();
         if (firstArchive && !_sentStartupReminder && (!IsVisible || WindowState == WindowState.Minimized) &&
             StartupReminder.Visibility == Visibility.Visible)
             _sentStartupReminder = _desktopPanels.NotifyStartupReminder();
         ArchiveEmpty.Visibility = archived.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        ArchiveHeading.Visibility = archived.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         ArchiveHint.Visibility = archived.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         RestoreAllButton.IsEnabled = archived.Length != 0;
         RetrySharedRecoveryButton.Visibility = _desktopPanels.SharedRecovery ? Visibility.Visible : Visibility.Collapsed;
@@ -682,7 +725,7 @@ public partial class MainWindow : Window
 
     private void RevealBoardButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_desktopPanels.Board is null) { Status("请先新建分区。"); return; }
+        if (_desktopPanels.Board is null) { Status("请先新建分区或添加小组件。"); return; }
         WindowState = WindowState.Minimized;
     }
 
@@ -892,10 +935,16 @@ public partial class MainWindow : Window
     {
         if (e.Key == Key.F1) { ShowGuide(); e.Handled = true; return; }
         if (e.Key == Key.Escape && GuideOpen) { CloseGuide(); e.Handled = true; return; }
-        if (e.Key == Key.Escape && ConfirmOpen) { EndConfirm(); e.Handled = true; return; }
+        if (e.Key == Key.Escape && Page == "小组件" && _widgetEditor is not null)
+        { EndWidgetEdit(); e.Handled = true; return; }
+        if (e.Key == Key.Escape && Page == "分区" && ConfirmOpen) { EndConfirm(); e.Handled = true; return; }
         if (Keyboard.Modifiers == ModifierKeys.Alt)
         {
-            var page = e.SystemKey switch { Key.D1 => "分区", Key.D2 => "智能整理", Key.D3 => "设置", _ => null };
+            var page = e.SystemKey switch
+            {
+                Key.D1 => "分区", Key.D2 => "智能整理", Key.D3 => "设置",
+                Key.D4 => "小组件", Key.D5 => "个性化", _ => null
+            };
             if (page is not null) { ShowPage(page); e.Handled = true; }
             return;
         }

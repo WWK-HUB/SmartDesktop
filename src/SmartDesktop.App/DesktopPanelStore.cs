@@ -14,7 +14,8 @@ internal sealed record ArchivedDesktopItem(string OriginalPath, string StoredPat
 internal sealed record DesktopArchiveTransaction(bool Returning, ArchivedDesktopItem[] Items);
 internal sealed record DesktopPanelState(int Version, DesktopPanel[] Panels,
     ArchivedDesktopItem[]? Archive = null, DesktopArchiveTransaction? Pending = null, bool IncludeSharedDesktop = false,
-    bool KeepBoardOpen = true);
+    bool KeepBoardOpen = true, DesktopWidget[]? Widgets = null, Guid[]? BoardOrder = null, bool KeepBoardOnTop = false,
+    PartitionAppearance? Appearance = null);
 
 internal sealed class DesktopPanelStore(string? root)
 {
@@ -45,7 +46,12 @@ internal sealed class DesktopPanelStore(string? root)
                 if (pending.Items is not { Length: > 0 }) throw new InvalidDataException();
                 ValidateArchive(pending.Items);
             }
-            return document;
+            var ids = document.Panels.Select(panel => panel.Id).ToHashSet();
+            var widgets = (document.Widgets ?? []).Where(widget => widget is { IsValid: true } && !ids.Contains(widget.Id))
+                .DistinctBy(widget => widget.Id).DistinctBy(widget => widget.Kind).ToArray();
+            var order = DesktopBoardOrder.Normalize(document.BoardOrder, document.Panels, widgets);
+            var panels = document.Panels.ToDictionary(panel => panel.Id);
+            return document with { Widgets = widgets, BoardOrder = order, Panels = [.. order.Where(panels.ContainsKey).Select(id => panels[id])] };
         }
         catch (FileNotFoundException) { return new(1, []); }
         catch (DirectoryNotFoundException) { return new(1, []); }
@@ -62,6 +68,9 @@ internal sealed class DesktopPanelStore(string? root)
     internal void Save(DesktopPanel[] panels) => SaveState(new(1, panels));
 
     internal void SaveState(DesktopPanelState document)
+        => SaveLocalJson("desktop-panels.json", document);
+
+    internal void SaveLocalJson<T>(string name, T document)
     {
         if (root is null) return;
         var bytes = JsonSerializer.SerializeToUtf8Bytes(document);
@@ -75,7 +84,7 @@ internal sealed class DesktopPanelStore(string? root)
                 file.Write(bytes);
                 file.Flush(flushToDisk: true);
             }
-            var path = Path.Combine(root, "desktop-panels.json");
+            var path = Path.Combine(root, name);
             for (var attempt = 0; ; attempt++)
             {
                 try

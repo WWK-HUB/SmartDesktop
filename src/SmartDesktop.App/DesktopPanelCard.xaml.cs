@@ -9,7 +9,7 @@ using System.Windows.Threading;
 
 namespace SmartDesktop.App;
 
-internal partial class DesktopPanelCard : UserControl
+internal partial class DesktopPanelCard : UserControl, IDesktopBoardCard
 {
     private sealed class Item(string path) : INotifyPropertyChanged
     {
@@ -41,7 +41,6 @@ internal partial class DesktopPanelCard : UserControl
     private readonly DesktopPanels _owner;
     private readonly DesktopPanelBoard _board;
     private Point _press;
-    private Point? _titlePress;
     private Point _resizeStart;
     private double _resizeHeight;
     private double? _height;
@@ -55,6 +54,13 @@ internal partial class DesktopPanelCard : UserControl
     internal bool IsInViewport => _inViewport;
     internal bool HasOpenMenu => PanelMenu.ContextMenu.IsOpen || ItemsList.ContextMenu.IsOpen;
     internal TranslateTransform PositionMotion { get; } = new();
+    Guid IDesktopBoardCard.CardId => PanelId;
+    FrameworkElement IDesktopBoardCard.View => this;
+    bool IDesktopBoardCard.Wide => Wide;
+    bool IDesktopBoardCard.IsInViewport => IsInViewport;
+    bool IDesktopBoardCard.HasOpenMenu => HasOpenMenu;
+    TranslateTransform IDesktopBoardCard.PositionMotion => PositionMotion;
+    void IDesktopBoardCard.SetViewportVisibility(bool visible) => SetViewportVisibility(visible);
 
     internal DesktopPanelCard(DesktopPanels owner, DesktopPanelBoard board, DesktopPanel panel)
     {
@@ -63,6 +69,7 @@ internal partial class DesktopPanelCard : UserControl
         PanelId = panel.Id;
         InitializeComponent();
         RenderTransform = PositionMotion;
+        board.AttachTitleDrag(TitleGrip, this);
         Loaded += (_, _) => QueueVisibleIcons();
         UpdatePanel(panel);
     }
@@ -194,28 +201,6 @@ internal partial class DesktopPanelCard : UserControl
         _owner.Drag(this, item.Path);
     }
 
-    private void StartTitleGesture(object sender, MouseButtonEventArgs e)
-    {
-        if (Mouse.Capture((IInputElement)sender)) _titlePress = e.GetPosition(this);
-    }
-
-    private void EndTitleGesture(object sender, MouseEventArgs e)
-    {
-        _titlePress = null;
-        if (ReferenceEquals(Mouse.Captured, sender)) Mouse.Capture(null);
-    }
-
-    private void DragTitle(object sender, MouseEventArgs e)
-    {
-        if (e.LeftButton != MouseButtonState.Pressed) { _titlePress = null; return; }
-        if (_titlePress is not { } press) return;
-        var delta = e.GetPosition(this) - press;
-        if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
-            Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance) return;
-        EndTitleGesture(sender, e);
-        _board.DragCard(this);
-    }
-
     private void ResizeStarted(object sender, DragStartedEventArgs e)
     {
         _resizeStart = PointerOnScreen();
@@ -256,13 +241,14 @@ internal partial class DesktopPanelCard : UserControl
     private void OnDragOver(object sender, DragEventArgs e)
     {
         e.Effects = _owner.DropEffect(e.Data, e.AllowedEffects);
-        PanelFrame.BorderBrush = (System.Windows.Media.Brush)FindResource(e.Effects == DragDropEffects.None ? "FrameIdle" : "FrameDrop");
+        PanelFrame.SetResourceReference(Border.BorderBrushProperty,
+            e.Effects == DragDropEffects.None ? "PartitionOutline" : "PartitionEmphasis");
         e.Handled = true;
     }
 
     private void OnDragLeave(object sender, DragEventArgs e) => ResetDropFrame();
 
-    private void ResetDropFrame() => PanelFrame.BorderBrush = (System.Windows.Media.Brush)FindResource("FrameIdle");
+    private void ResetDropFrame() => PanelFrame.SetResourceReference(Border.BorderBrushProperty, "PartitionOutline");
 
     private void OnDrop(object sender, DragEventArgs e)
     {

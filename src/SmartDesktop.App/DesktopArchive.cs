@@ -15,6 +15,11 @@ internal sealed class DesktopArchive(DesktopPanelStore store, string? desktop, s
     internal IReadOnlyList<ArchivedDesktopItem> Items => _state.Archive ?? [];
     internal bool IncludeSharedDesktop => _state.IncludeSharedDesktop;
     internal bool KeepBoardOpen => _state.KeepBoardOpen;
+    internal bool KeepBoardOnTop => _state.KeepBoardOnTop;
+    internal PartitionAppearance Appearance => _state.Appearance?.Normalize() ?? PartitionAppearance.Default;
+    internal DesktopWidget[] Widgets => _state.Widgets ?? [];
+    internal Guid[] BoardOrder => DesktopBoardOrder.Normalize(_state.BoardOrder, _state.Panels, Widgets);
+    internal string? DataRoot => store.DataRoot;
     internal bool HasSharedRecovery => _state.Pending?.Items.Any(item => IsOnSharedDesktop(item.OriginalPath)) == true;
 
     internal bool IsOnDesktop(string path) => IsDirectChild(path, desktop);
@@ -99,6 +104,18 @@ internal sealed class DesktopArchive(DesktopPanelStore store, string? desktop, s
         SaveState(_state with { KeepBoardOpen = open });
     }
 
+    internal void SetKeepBoardOnTop(bool enabled)
+    {
+        EnsureReady();
+        SaveState(_state with { KeepBoardOnTop = enabled });
+    }
+
+    internal void SetAppearance(PartitionAppearance appearance)
+    {
+        EnsureReady();
+        SaveState(_state with { Appearance = appearance.Normalize() });
+    }
+
     /// <summary>收纳记录按原始路径索引，供候选收集与「已在分区」筛选使用。</summary>
     internal AiCandidateArchive[] Candidates() =>
         [.. Items.Select(item => new AiCandidateArchive(item.OriginalPath, item.StoredPath))];
@@ -106,7 +123,17 @@ internal sealed class DesktopArchive(DesktopPanelStore store, string? desktop, s
     internal void Save(DesktopPanel[] panels)
     {
         EnsureReady();
-        SaveState(_state with { Panels = panels });
+        SaveState(_state with { Panels = panels, BoardOrder = DesktopBoardOrder.WithPanels(_state, panels) });
+    }
+
+    internal DesktopPanel[] SaveBoard(DesktopWidget[] widgets, Guid[] requestedOrder)
+    {
+        EnsureReady();
+        var order = DesktopBoardOrder.Normalize(requestedOrder, _state.Panels, widgets);
+        var byId = _state.Panels.ToDictionary(panel => panel.Id);
+        var panels = order.Where(byId.ContainsKey).Select(id => byId[id]).ToArray();
+        SaveState(_state with { Widgets = widgets, BoardOrder = order, Panels = panels });
+        return panels;
     }
 
     internal void Apply(DesktopPanel[] panels, ArchivedDesktopItem[] archived)
@@ -159,7 +186,7 @@ internal sealed class DesktopArchive(DesktopPanelStore store, string? desktop, s
                 Move(from, to, shared, allowElevation: true);
                 moved++;
             }
-            SaveState(old with { Panels = panels, Archive = archive });
+            SaveState(old with { Panels = panels, Archive = archive, BoardOrder = DesktopBoardOrder.WithPanels(old, panels) });
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or Win32Exception)
         {

@@ -381,18 +381,26 @@ public partial class MainWindow
                 await Task.Delay(280);
                 Check(!board.IsExpanded && !store.Read().KeepBoardOpen && board.ActualWidth <= 35 && board.Cards.Count == 34,
                     "the edge button collapses the board to its handle while preserving all cards");
+                Check(!board.Topmost && !store.Read().KeepBoardOnTop &&
+                    panels.SetKeepBoardOnTop(true) is null && board.Topmost && store.Read().KeepBoardOnTop,
+                    "old data defaults to the normal desktop layer and changing topmost saves immediately");
             }
             using (var reopened = new DesktopPanels(this, panelRoot, nativeDesktop: false))
             {
                 reopened.Start();
                 var board = reopened.Board!;
+                Check(board.Topmost && reopened.KeepBoardOnTop, "reopened side handle starts in the saved topmost layer");
                 Check(!board.IsExpanded && board.Cards[2].PanelId == firstPanel.Id &&
                     board.Cards[1].Wide && board.Cards[1].ItemsList.MinHeight == 245,
                     "reloading restores edge state, partition order and per-card dimensions");
                 await Click(board.EdgeHandle);
                 Check(board.IsExpanded && store.Read().KeepBoardOpen && board.Cards.Count == 34,
                     "clicking the collapsed handle pins all cards open and saves the preference");
+                Check(reopened.SetKeepBoardOnTop(false) is null && !board.Topmost && !store.Read().KeepBoardOnTop,
+                    "turning topmost off returns the whole board to normal and saves the preference");
             }
+
+            await VerifyDesktopWidgetsAsync(folder, Check, Click);
 
             // ---------- 单窗口：分区页与同页命名 ----------
             Check(Page == "分区" && PanelsPage.Visibility == Visibility.Visible &&
@@ -400,6 +408,16 @@ public partial class MainWindow
                 "the management window opens on the partition page with the other pages hidden");
             Check(PanelsEmpty.Visibility == Visibility.Visible && PanelsSummary.Text.Contains("当前没有分区"),
                 "an empty partition page explains the current state");
+            Check(!ExistingPanelsMenu.IsExpanded && !ArchivedItemsMenu.IsExpanded && !PanelList.IsVisible &&
+                !ArchiveList.IsVisible && ExistingPanelsHeading.Text == "现有分区（0）" && ArchiveHeading.Text == "已收纳项目（0）",
+                "both management menus start collapsed and display their counts");
+            var archiveMenu = (System.Windows.Automation.Provider.IExpandCollapseProvider)
+                new System.Windows.Automation.Peers.ExpanderAutomationPeer(ArchivedItemsMenu)
+                    .GetPattern(System.Windows.Automation.Peers.PatternInterface.ExpandCollapse)!;
+            archiveMenu.Expand();
+            await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+            Check(ArchiveEmpty.IsVisible, "the archive menu exposes its empty state on expand");
+            archiveMenu.Collapse();
             Check(ResetSummaryText.Text.Contains("没有分区") && !RestoreAllButton.IsEnabled,
                 "reset summary and archive restore stay disabled while nothing exists");
             Check(Equals(NewPanelButton.Content, "新建分区") && NewPanelButton.IsEnabled,
@@ -429,9 +447,14 @@ public partial class MainWindow
                 "list order follows the save order");
             Check(PanelsSummary.Text.Contains("共 3 个分区") && PanelList.Items.Count == 3,
                 "the page summarises how many partitions exist and how they are ordered");
+            Check(ExistingPanelsHeading.Text == "现有分区（3）" && !PanelList.IsVisible,
+                "new partitions update the collapsed header without opening the menu");
             Check(ResetSummaryText.Text.Contains("将移除 3 个分区"),
                 "reset summary counts the partitions that a one-click reset would remove");
             await Capture($"{folder}/02-panels-created.png");
+            ExistingPanelsMenu.IsExpanded = true;
+            await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+            Check(PanelList.IsVisible, "expanding the partitions menu makes the management list available");
 
             // 改名、顺序与删除都在同一页完成。
             BeginRename(课程.Id);
@@ -462,6 +485,8 @@ public partial class MainWindow
             Check(!ConfirmOpen, "the in-page confirmation bar closes after the action runs");
             await Capture($"{folder}/03-panels-managed.png");
 
+            await VerifyPartitionAppearanceAsync(folder, Check, Click);
+
             // ---------- 页面切换、设置与教程 ----------
             await Click(OrganizeNav);
             Check(Page == "智能整理" && OrganizePage.Visibility == Visibility.Visible &&
@@ -473,10 +498,18 @@ public partial class MainWindow
             Check(Page == "设置" && SettingsPage.Visibility == Visibility.Visible &&
                 StorageText.Text.Contains("演示模式") && AiStateText.Text.Contains("演示模式"),
                 "the settings page reports where data lives and why no model is needed in demo mode");
+            var topmostToggle = (System.Windows.Automation.Provider.IToggleProvider)
+                new System.Windows.Automation.Peers.CheckBoxAutomationPeer(KeepBoardOnTopBox)
+                    .GetPattern(System.Windows.Automation.Peers.PatternInterface.Toggle)!;
+            topmostToggle.Toggle();
+            Check(_desktopPanels.Board is { Topmost: true }, "the topmost setting is actionable through the checkbox");
+            topmostToggle.Toggle();
+            Check(_desktopPanels.Board is { Topmost: false }, "the checkbox can turn topmost off again");
             await Capture($"{folder}/05-settings.png");
             await Click(PanelsNav);
             Check(Page == "分区" && PanelsPage.Visibility == Visibility.Visible,
                 "the navigation returns to the partition page");
+            ExistingPanelsMenu.IsExpanded = false;
 
             GuideButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);

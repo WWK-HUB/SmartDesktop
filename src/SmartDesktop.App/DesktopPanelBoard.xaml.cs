@@ -16,7 +16,7 @@ internal partial class DesktopPanelBoard : Window
     private const string CardDragFormat = "SmartDesktop.DesktopPanel.Card";
     private const int MouseWheelMessage = 0x020A;
     private readonly DesktopPanels _owner;
-    private readonly Dictionary<Guid, DesktopPanelCard> _cards = [];
+    private readonly Dictionary<Guid, IDesktopBoardCard> _cards = [];
     private readonly Dictionary<ScrollViewer, double> _wheelTargets = [];
     private Guid[] _order = [];
     private int _columns;
@@ -28,13 +28,17 @@ internal partial class DesktopPanelBoard : Window
     private readonly DispatcherTimer _hoverTimer = new() { Interval = TimeSpan.FromMilliseconds(180) };
     private readonly DispatcherTimer _collapseTimer = new() { Interval = TimeSpan.FromMilliseconds(440) };
     private readonly DispatcherTimer _dragScroll = new() { Interval = TimeSpan.FromMilliseconds(32) };
-    private DesktopPanelCard? _draggedCard;
+    private readonly DispatcherTimer _widgetClock = new() { Interval = TimeSpan.FromSeconds(1) };
+    private IDesktopBoardCard? _draggedCard;
     private string? _dragToken;
     private bool _visibleRefreshQueued;
     private bool _allowClose;
+    private PartitionAppearance? _appearance;
 
     internal nint Handle => new WindowInteropHelper(this).Handle;
-    internal IReadOnlyList<DesktopPanelCard> Cards => _order.Select(id => _cards[id]).ToArray();
+    internal IReadOnlyList<DesktopPanelCard> Cards => _order.Select(id => _cards[id]).OfType<DesktopPanelCard>().ToArray();
+    internal IReadOnlyList<DesktopWidgetCard> WidgetCards => _order.Select(id => _cards[id]).OfType<DesktopWidgetCard>().ToArray();
+    internal IReadOnlyList<Guid> CardOrder => _order;
     internal int Columns => _columns;
     internal bool IsResizing { get; set; }
     internal bool IsEditingLayout => _draggedCard is not null || IsResizing;
@@ -44,6 +48,8 @@ internal partial class DesktopPanelBoard : Window
     {
         _owner = owner;
         InitializeComponent();
+        SetAppearance(owner.Appearance);
+        Topmost = owner.KeepBoardOnTop;
         _expanded = _pinned = owner.KeepBoardOpen;
         BoardSurface.Visibility = _expanded ? Visibility.Visible : Visibility.Collapsed;
         RefreshEdge();
@@ -62,6 +68,12 @@ internal partial class DesktopPanelBoard : Window
             }
         };
         _dragScroll.Tick += (_, _) => ScrollCardDrag();
+        _widgetClock.Tick += (_, _) =>
+        {
+            var now = DateTimeOffset.UtcNow;
+            foreach (var card in _cards.Values.OfType<DesktopWidgetCard>())
+                if (card.IsInViewport) card.Tick(now);
+        };
         SourceInitialized += (_, _) =>
         {
             DesktopPanelHost.MarkToolWindow(Handle);
@@ -69,6 +81,13 @@ internal partial class DesktopPanelBoard : Window
         };
         Loaded += (_, _) => QueueVisibleCards();
         Place(workArea);
+    }
+
+    internal void SetAppearance(PartitionAppearance appearance)
+    {
+        if (_appearance == appearance) return;
+        _appearance = appearance;
+        appearance.ApplyTo(Resources);
     }
 
     internal void Place(Rect area)
@@ -86,30 +105,33 @@ internal partial class DesktopPanelBoard : Window
         Left = area.Right - Width - margin;
         Top = area.Top + margin;
         if (MaxHeight != previousMaxHeight)
-            foreach (var card in _cards.Values) card.UpdateHeightLimit();
+            foreach (var card in _cards.Values.OfType<DesktopPanelCard>()) card.UpdateHeightLimit();
         if (_columns == columns) return;
         _columns = columns;
         LayoutCards();
     }
 
-    internal void Sync(DesktopPanel[] panels)
+    internal void Sync(DesktopPanel[] panels, DesktopWidget[]? widgets = null, Guid[]? requestedOrder = null)
     {
-        var order = panels.Select(panel => panel.Id).ToArray();
+        widgets ??= [];
+        var order = DesktopBoardOrder.Normalize(requestedOrder, panels, widgets);
         var layoutChanged = !_order.SequenceEqual(order) ||
-            panels.Any(panel => _cards.TryGetValue(panel.Id, out var card) && card.Wide != panel.Wide);
+            panels.Any(panel => _cards.TryGetValue(panel.Id, out var card) && card.Wide != panel.Wide) ||
+            widgets.Any(widget => _cards.TryGetValue(widget.Id, out var card) && card.Wide != widget.Wide);
         var positions = layoutChanged && SystemParameters.ClientAreaAnimation && _expanded
-            ? _cards.Values.Where(card => card.IsInViewport).ToDictionary(card => card.PanelId,
-                card => card.TranslatePoint(new Point(), CardsGrid))
+            ? _cards.Values.Where(card => card.IsInViewport).ToDictionary(card => card.CardId,
+                card => card.View.TranslatePoint(new Point(), CardsGrid))
             : null;
         var live = order.ToHashSet();
         foreach (var id in _cards.Keys.Where(id => !live.Contains(id)).ToArray())
         {
-            CardsGrid.Children.Remove(_cards[id]);
+            _cards[id].SetViewportVisibility(false);
+            CardsGrid.Children.Remove(_cards[id].View);
             _cards.Remove(id);
         }
         foreach (var panel in panels)
         {
-            if (_cards.TryGetValue(panel.Id, out var card))
+            if (_cards.GetValueOrDefault(panel.Id) is DesktopPanelCard card)
                 card.UpdatePanel(panel);
             else
             {
@@ -118,6 +140,18 @@ internal partial class DesktopPanelBoard : Window
                 CardsGrid.Children.Add(card);
             }
         }
+        foreach (var widget in widgets)
+        {
+            if (_cards.GetValueOrDefault(widget.Id) is DesktopWidgetCard card)
+                card.UpdateWidget(widget);
+            else
+            {
+                card = new DesktopWidgetCard(widget, _owner, this);
+                _cards.Add(widget.Id, card);
+                CardsGrid.Children.Add(card);
+            }
+        }
+        RefreshWidgetClock();
         if (layoutChanged)
         {
             _order = order;
@@ -133,7 +167,7 @@ internal partial class DesktopPanelBoard : Window
         ScheduleCollapse();
         _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
-            if (_cards.TryGetValue(id, out var card)) card.BringIntoView();
+            if (_cards.TryGetValue(id, out var card)) card.View.BringIntoView();
         });
     }
 
@@ -155,11 +189,12 @@ internal partial class DesktopPanelBoard : Window
             var span = _columns == 2 && card.Wide ? 2 : 1;
             if (column + span > _columns) { row++; column = 0; }
             if (column == 0) CardsGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            Grid.SetColumn(card, column * 2);
-            Grid.SetColumnSpan(card, span * 2 - 1);
-            Grid.SetRow(card, row);
-            card.VerticalAlignment = VerticalAlignment.Top;
-            card.Margin = new Thickness(0, 0, 0, Gap);
+            Grid.SetColumn(card.View, column * 2);
+            Grid.SetColumnSpan(card.View, span * 2 - 1);
+            Grid.SetRow(card.View, row);
+            card.View.VerticalAlignment = VerticalAlignment.Top;
+            card.View.Margin = new Thickness(0, 0, 0, Gap);
+            if (card is DesktopWidgetCard widget) widget.ShowWideLayout(span == 2);
             column += span;
             if (column == _columns) { row++; column = 0; }
         }
@@ -176,7 +211,7 @@ internal partial class DesktopPanelBoard : Window
         foreach (var (id, before) in positions)
         {
             if (!_cards.TryGetValue(id, out var card)) continue;
-            var delta = before - card.TranslatePoint(new Point(), CardsGrid);
+            var delta = before - card.View.TranslatePoint(new Point(), CardsGrid);
             if (delta.Length <= 1 || Math.Abs(delta.Y) > BoardScroll.ViewportHeight) continue;
             card.PositionMotion.BeginAnimation(TranslateTransform.XProperty, Motion(delta.X, 0, 180));
             card.PositionMotion.BeginAnimation(TranslateTransform.YProperty, Motion(delta.Y, 0, 180));
@@ -195,6 +230,7 @@ internal partial class DesktopPanelBoard : Window
         if (expanded == _expanded) return;
         if (!expanded) _collapsedOffset = BoardScroll.VerticalOffset;
         _expanded = expanded;
+        RefreshWidgetClock();
         RefreshEdge();
         var transition = ++_transition;
         var wasVisible = BoardSurface.Visibility == Visibility.Visible;
@@ -271,19 +307,51 @@ internal partial class DesktopPanelBoard : Window
         e.Handled = true;
     }
 
-    internal void DragCard(DesktopPanelCard card)
+    private void RefreshWidgetClock()
+    {
+        if (_expanded && _cards.Values.Any(card => card is DesktopWidgetCard)) _widgetClock.Start();
+        else _widgetClock.Stop();
+    }
+
+    internal void AttachTitleDrag(UIElement title, IDesktopBoardCard card)
+    {
+        Point? start = null;
+        void End()
+        {
+            start = null;
+            if (ReferenceEquals(Mouse.Captured, title)) Mouse.Capture(null);
+        }
+        title.PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            if (Mouse.Capture(title)) start = e.GetPosition(card.View);
+        };
+        title.PreviewMouseLeftButtonUp += (_, _) => End();
+        title.LostMouseCapture += (_, _) => start = null;
+        title.PreviewMouseMove += (_, e) =>
+        {
+            if (e.LeftButton != MouseButtonState.Pressed) { End(); return; }
+            if (start is not { } point) return;
+            var delta = e.GetPosition(card.View) - point;
+            if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
+                Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+            End();
+            DragCard(card);
+        };
+    }
+
+    private void DragCard(IDesktopBoardCard card)
     {
         if (_order.Length < 2 || IsEditingLayout) return;
         _draggedCard = card;
         _dragToken = Guid.NewGuid().ToString("N");
-        card.Opacity = 0.56;
+        card.View.Opacity = 0.56;
         _dragScroll.Start();
-        try { DragDrop.DoDragDrop(card, new DataObject(CardDragFormat, _dragToken), DragDropEffects.Move); }
+        try { DragDrop.DoDragDrop(card.View, new DataObject(CardDragFormat, _dragToken), DragDropEffects.Move); }
         finally
         {
             _dragScroll.Stop();
             InsertionLine.Visibility = Visibility.Collapsed;
-            card.Opacity = 1;
+            card.View.Opacity = 1;
             _draggedCard = null;
             _dragToken = null;
             ScheduleCollapse();
@@ -329,13 +397,13 @@ internal partial class DesktopPanelBoard : Window
     {
         InsertionLine.Visibility = Visibility.Collapsed;
         if (!IsInScrollArea(point)) return null;
-        DesktopPanelCard? best = null;
+        IDesktopBoardCard? best = null;
         Rect bestBounds = default;
         var bestDistance = double.MaxValue;
         foreach (var card in _cards.Values)
         {
             if (!card.IsInViewport) continue;
-            var bounds = new Rect(card.TranslatePoint(new Point(), BoardScroll), card.RenderSize);
+            var bounds = new Rect(card.View.TranslatePoint(new Point(), BoardScroll), card.View.RenderSize);
             if (bounds.Bottom < 0 || bounds.Top > BoardScroll.ActualHeight) continue;
             var dx = Math.Max(0, Math.Max(bounds.Left - point.X, point.X - bounds.Right));
             var dy = Math.Max(0, Math.Max(bounds.Top - point.Y, point.Y - bounds.Bottom));
@@ -351,7 +419,7 @@ internal partial class DesktopPanelBoard : Window
         Canvas.SetLeft(InsertionLine, bestBounds.Left + 6);
         Canvas.SetTop(InsertionLine, Math.Clamp(after ? bestBounds.Bottom - 3 : bestBounds.Top, 0, Math.Max(0, BoardScroll.ActualHeight - 3)));
         InsertionLine.Visibility = Visibility.Visible;
-        return (best.PanelId, after);
+        return (best.CardId, after);
     }
 
     protected override void OnPreviewMouseWheel(MouseWheelEventArgs e)
@@ -428,8 +496,8 @@ internal partial class DesktopPanelBoard : Window
             foreach (var card in _cards.Values)
             {
                 if (!_expanded) { card.SetViewportVisibility(false); continue; }
-                var y = card.TranslatePoint(new Point(), BoardScroll).Y;
-                card.SetViewportVisibility(y < BoardScroll.ViewportHeight && y + card.ActualHeight > 0);
+                var y = card.View.TranslatePoint(new Point(), BoardScroll).Y;
+                card.SetViewportVisibility(y < BoardScroll.ViewportHeight && y + card.View.ActualHeight > 0);
             }
         });
     }
@@ -439,6 +507,8 @@ internal partial class DesktopPanelBoard : Window
         _hoverTimer.Stop();
         _collapseTimer.Stop();
         _dragScroll.Stop();
+        _widgetClock.Stop();
+        foreach (var card in _cards.Values) card.SetViewportVisibility(false);
         _allowClose = true;
         Close();
     }

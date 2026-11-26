@@ -11,7 +11,7 @@ using Forms = System.Windows.Forms;
 
 namespace SmartDesktop.App;
 
-internal sealed class DesktopPanels : IDisposable
+internal sealed partial class DesktopPanels : IDisposable
 {
     private sealed record DraggedItem(Guid Source, string Path, string Token);
     private const string ItemFormat = "SmartDesktop.DesktopPanel.Item";
@@ -47,6 +47,7 @@ internal sealed class DesktopPanels : IDisposable
         _manager = manager;
         _native = nativeDesktop;
         _archive = archive;
+        Weather = new DesktopWeather(archive.DataRoot, mock: !nativeDesktop);
         _timer.Tick += (_, _) => Restack();
     }
 
@@ -54,6 +55,8 @@ internal sealed class DesktopPanels : IDisposable
     internal bool IsTrayResident => _tray?.Visible == true;
     internal bool IsDraggingItem => _draggedItem is not null;
     internal bool KeepBoardOpen => _archive.KeepBoardOpen;
+    internal bool KeepBoardOnTop => _archive.KeepBoardOnTop;
+    internal PartitionAppearance Appearance => _archive.Appearance;
     internal bool UseShellIcons => _native;
     internal bool StoreInvalid => _invalidStore;
     internal long Revision { get; private set; }
@@ -133,6 +136,21 @@ internal sealed class DesktopPanels : IDisposable
 
     internal void Reveal(Guid id) => _board?.Reveal(id);
 
+    internal void PreviewAppearance(PartitionAppearance appearance) => _board?.SetAppearance(appearance);
+
+    internal string? SaveAppearance(PartitionAppearance appearance)
+    {
+        if (_invalidStore) return "分区数据暂不可用，无法保存外观。";
+        if (Appearance == appearance) return null;
+        try { _archive.SetAppearance(appearance); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or Win32Exception)
+        {
+            return "无法保存分区外观，请检查本机数据目录。";
+        }
+        _board?.SetAppearance(appearance);
+        return null;
+    }
+
     internal bool SetKeepBoardOpen(bool open)
     {
         try { _archive.SetKeepBoardOpen(open); }
@@ -142,6 +160,23 @@ internal sealed class DesktopPanels : IDisposable
             return false;
         }
         return true;
+    }
+
+    internal string? SetKeepBoardOnTop(bool enabled)
+    {
+        if (_invalidStore) return "无法读取分区设置。";
+        if (enabled == KeepBoardOnTop) return null;
+        try { _archive.SetKeepBoardOnTop(enabled); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or Win32Exception)
+        {
+            return "无法保存桌面分区置顶设置，请检查数据目录。";
+        }
+        if (_board is { } board)
+        {
+            board.Topmost = enabled;
+            if (!enabled && _native) Restack();
+        }
+        return null;
     }
 
     internal void OpenAddItem(Guid panelId)
@@ -218,7 +253,7 @@ internal sealed class DesktopPanels : IDisposable
 
     private void RefreshBoard()
     {
-        if (_panels.Length == 0)
+        if (_panels.Length == 0 && Widgets.Length == 0)
         {
             _timer.Stop();
             _board?.CloseBoard();
@@ -228,12 +263,12 @@ internal sealed class DesktopPanels : IDisposable
         }
         if (_board is { } board)
         {
-            board.Sync(_panels);
+            board.Sync(_panels, Widgets, _archive.BoardOrder);
             return;
         }
         _workArea = SystemParameters.WorkArea;
         _board = new DesktopPanelBoard(this, _workArea);
-        _board.Sync(_panels);
+        _board.Sync(_panels, Widgets, _archive.BoardOrder);
         _board.Show();
         if (!_native) return;
         EnsureTray();
@@ -324,7 +359,7 @@ internal sealed class DesktopPanels : IDisposable
             board.Place(area);
             _workArea = area;
         }
-        if (board.IsVisible && board.WindowState == WindowState.Normal && board.Handle != 0)
+        if (!board.Topmost && board.IsVisible && board.WindowState == WindowState.Normal && board.Handle != 0)
             DesktopPanelHost.Restack([board.Handle]);
     }
 
@@ -334,6 +369,18 @@ internal sealed class DesktopPanels : IDisposable
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add("打开 SmartDesktop", null, (_, _) => OpenManager());
         menu.Items.Add("新建桌面分区", null, (_, _) => { OpenManager(); Create(); });
+        var topmostItem = new Forms.ToolStripMenuItem("桌面分区置顶");
+        topmostItem.Click += (_, _) =>
+        {
+            var error = _manager.ChangeBoardOnTop(!KeepBoardOnTop);
+            if (error is not null) OpenManager();
+        };
+        menu.Opening += (_, _) =>
+        {
+            topmostItem.Checked = KeepBoardOnTop;
+            topmostItem.Enabled = !_invalidStore;
+        };
+        menu.Items.Add(topmostItem);
         menu.Items.Add("退出 SmartDesktop", null, (_, _) => _manager.ExitDesktopPanels());
         var icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ??
             (System.Drawing.Icon)System.Drawing.SystemIcons.Application.Clone();
@@ -379,27 +426,6 @@ internal sealed class DesktopPanels : IDisposable
     {
         OpenManager();
         _manager.DeletePanel(window.PanelId);
-    }
-
-    internal void MoveCard(DesktopPanelCard card, int offset)
-    {
-        var from = Array.FindIndex(_panels, panel => panel.Id == card.PanelId);
-        var to = from + offset;
-        if (from < 0 || to < 0 || to >= _panels.Length) return;
-        var updated = (DesktopPanel[])_panels.Clone();
-        (updated[from], updated[to]) = (updated[to], updated[from]);
-        if (Commit(updated, card)) _board?.Reveal(card.PanelId);
-    }
-
-    internal bool InsertCard(DesktopPanelCard source, Guid target, bool after)
-    {
-        var panel = _panels.FirstOrDefault(panel => panel.Id == source.PanelId);
-        if (panel is null || target == source.PanelId) return false;
-        var reordered = _panels.Where(item => item.Id != source.PanelId).ToList();
-        var index = reordered.FindIndex(item => item.Id == target);
-        if (index < 0) return false;
-        reordered.Insert(after ? index + 1 : index, panel);
-        return _panels.SequenceEqual(reordered) || Commit([.. reordered], source);
     }
 
     internal void ResizeCard(DesktopPanelCard card, bool wide, double? height)
@@ -607,5 +633,6 @@ internal sealed class DesktopPanels : IDisposable
         ReleaseTray();
         _board?.CloseBoard();
         _board = null;
+        Weather.Dispose();
     }
 }

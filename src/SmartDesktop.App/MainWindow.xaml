@@ -1,11 +1,22 @@
 <Window x:Class="SmartDesktop.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:SmartDesktop.App"
         Title="SmartDesktop · 分区管理"
         Width="1000" Height="680" MinWidth="760" MinHeight="540"
         Background="{StaticResource CanvasBrush}" FontFamily="Microsoft YaHei UI" FontSize="14"
         Foreground="{StaticResource Ink}" UseLayoutRounding="True"
         PreviewKeyDown="Window_PreviewKeyDown">
+    <Window.Resources>
+        <Style x:Key="PartitionMenu" TargetType="Expander">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="12,9"/>
+            <Setter Property="Margin" Value="0,10,0,0"/>
+        </Style>
+    </Window.Resources>
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -38,6 +49,10 @@
                         AutomationProperties.Name="智能整理"/>
                 <Button x:Name="SettingsNav" Content="设置" Click="SettingsNav_Click" Margin="0,0,6,0"
                         AutomationProperties.Name="设置"/>
+                <Button x:Name="WidgetsNav" Content="小组件" Click="WidgetsNav_Click" Margin="0,0,6,0"
+                        AutomationProperties.Name="小组件" ToolTip="Alt+4"/>
+                <Button x:Name="PersonalizationNav" Content="个性化" Click="PersonalizationNav_Click" Margin="0,0,6,0"
+                        AutomationProperties.Name="个性化" ToolTip="Alt+5"/>
             </WrapPanel>
         </Border>
 
@@ -98,59 +113,71 @@
                         </DockPanel>
                     </Border>
 
-                    <TextBlock x:Name="PanelsSummary" Style="{StaticResource Body}" Margin="0,12,0,0"
+                    <TextBlock x:Name="PanelsSummary" Style="{StaticResource Body}" Visibility="Collapsed" Margin="0,12,0,0"
                                AutomationProperties.LiveSetting="Polite"/>
 
-                    <ItemsControl x:Name="PanelList" Margin="0,6,0,0">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Border Background="White" BorderBrush="{StaticResource Line}" BorderThickness="1"
-                                        CornerRadius="8" Padding="12,8" Margin="0,0,0,8">
-                                    <DockPanel>
-                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Button Content="上移" Click="PanelUp_Click" Margin="4,0,0,0" Padding="10,4"/>
-                                            <Button Content="下移" Click="PanelDown_Click" Margin="4,0,0,0" Padding="10,4"/>
-                                            <Button Content="定位" Click="PanelReveal_Click" Margin="4,0,0,0" Padding="10,4"/>
-                                            <Button Content="改名" Click="PanelRename_Click" Margin="4,0,0,0" Padding="10,4"/>
-                                            <Button Content="删除" Click="PanelDelete_Click" Margin="4,0,0,0" Padding="10,4"/>
-                                        </StackPanel>
-                                        <StackPanel VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="15"/>
-                                            <TextBlock Text="{Binding Summary}" Style="{StaticResource Body}"/>
-                                        </StackPanel>
-                                    </DockPanel>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <TextBlock x:Name="PanelsEmpty" Style="{StaticResource Body}" Visibility="Collapsed"
-                               Text="还没有分区。点「新建分区」开始，或到「智能整理」让模型按你的要求分组。"/>
+                    <Expander x:Name="ExistingPanelsMenu" Style="{StaticResource PartitionMenu}" IsExpanded="False">
+                        <Expander.Header>
+                            <TextBlock x:Name="ExistingPanelsHeading" Text="现有分区" FontSize="16" FontWeight="SemiBold"/>
+                        </Expander.Header>
+                        <StackPanel Margin="0,8,0,0">
+                            <ItemsControl x:Name="PanelList">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="White" BorderBrush="{StaticResource Line}" BorderThickness="1"
+                                                CornerRadius="8" Padding="12,8" Margin="0,0,0,8">
+                                            <DockPanel>
+                                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Button Content="上移" Click="PanelUp_Click" Margin="4,0,0,0" Padding="10,4"/>
+                                                    <Button Content="下移" Click="PanelDown_Click" Margin="4,0,0,0" Padding="10,4"/>
+                                                    <Button Content="定位" Click="PanelReveal_Click" Margin="4,0,0,0" Padding="10,4"/>
+                                                    <Button Content="改名" Click="PanelRename_Click" Margin="4,0,0,0" Padding="10,4"/>
+                                                    <Button Content="删除" Click="PanelDelete_Click" Margin="4,0,0,0" Padding="10,4"/>
+                                                </StackPanel>
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="15"/>
+                                                    <TextBlock Text="{Binding Summary}" Style="{StaticResource Body}"/>
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock x:Name="PanelsEmpty" Style="{StaticResource Body}" Visibility="Collapsed"
+                                       Text="还没有分区。点「新建分区」开始，或到「智能整理」让模型按你的要求分组。"/>
+                        </StackPanel>
+                    </Expander>
 
-                    <TextBlock x:Name="ArchiveHeading" Text="已收纳的项目" Style="{StaticResource Section}"/>
-                    <TextBlock x:Name="ArchiveHint" Style="{StaticResource Body}"
-                               Text="恢复时从分区移除对应图标，并收起空的智能分区。恢复后的桌面位置由 Windows 安排。"/>
-                    <WrapPanel Margin="0,6,0,0">
-                        <Button x:Name="RestoreAllButton" Content="全部恢复到桌面" Click="RestoreAll_Click" Margin="0,0,6,0"/>
-                    </WrapPanel>
-                    <ItemsControl x:Name="ArchiveList" Margin="0,6,0,0">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Border Background="White" BorderBrush="{StaticResource Line}" BorderThickness="1"
-                                        CornerRadius="8" Padding="12,8" Margin="0,0,0,8">
-                                    <DockPanel>
-                                        <Button DockPanel.Dock="Right" Content="恢复到桌面" Click="RestoreOne_Click"
-                                                Margin="6,0,0,0" Padding="10,4"/>
-                                        <StackPanel VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
-                                            <TextBlock Text="{Binding OriginalPath}" Style="{StaticResource Body}"/>
-                                        </StackPanel>
-                                    </DockPanel>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <TextBlock x:Name="ArchiveEmpty" Style="{StaticResource Body}" Visibility="Collapsed"
-                               Text="没有已收纳的项目。"/>
+                    <Expander x:Name="ArchivedItemsMenu" Style="{StaticResource PartitionMenu}" IsExpanded="False">
+                        <Expander.Header>
+                            <TextBlock x:Name="ArchiveHeading" Text="已收纳项目" FontSize="16" FontWeight="SemiBold"/>
+                        </Expander.Header>
+                        <StackPanel Margin="0,8,0,0">
+                            <TextBlock x:Name="ArchiveHint" Style="{StaticResource Body}"
+                                       Text="恢复时从分区移除对应图标，并收起空的智能分区。恢复后的桌面位置由 Windows 安排。"/>
+                            <Button x:Name="RestoreAllButton" Content="全部恢复到桌面" Click="RestoreAll_Click"
+                                    HorizontalAlignment="Left" Margin="0,6,0,0"/>
+                            <ItemsControl x:Name="ArchiveList" Margin="0,6,0,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="White" BorderBrush="{StaticResource Line}" BorderThickness="1"
+                                                CornerRadius="8" Padding="12,8" Margin="0,0,0,8">
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right" Content="恢复到桌面" Click="RestoreOne_Click"
+                                                        Margin="6,0,0,0" Padding="10,4"/>
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                                                    <TextBlock Text="{Binding OriginalPath}" Style="{StaticResource Body}"/>
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock x:Name="ArchiveEmpty" Style="{StaticResource Body}" Visibility="Collapsed"
+                                       Text="没有已收纳的项目。"/>
+                        </StackPanel>
+                    </Expander>
                     <TextBlock x:Name="ResetSummaryText" Style="{StaticResource Body}" Margin="0,12,0,0"
                                AutomationProperties.LiveSetting="Polite"/>
                 </StackPanel>
@@ -182,6 +209,11 @@
                     <CheckBox x:Name="AutoStartBox" Checked="AutoStart_Changed" Unchecked="AutoStart_Changed"
                               Content="登录 Windows 后自动启动" Margin="0,0,0,6"/>
                     <TextBlock x:Name="AutoStartHint" Style="{StaticResource Body}"/>
+                    <TextBlock Text="桌面显示" Style="{StaticResource Section}"/>
+                    <CheckBox x:Name="KeepBoardOnTopBox" Checked="KeepBoardOnTop_Changed" Unchecked="KeepBoardOnTop_Changed"
+                              Content="桌面分区置顶" Margin="0,0,0,6"/>
+                    <TextBlock Style="{StaticResource Body}"
+                               Text="开启后，桌面侧栏及其中的小组件会浮在普通窗口上方。也可以从系统托盘菜单关闭置顶。"/>
                     <TextBlock Text="运行环境" Style="{StaticResource Section}"/>
                     <TextBlock x:Name="AdapterText" Style="{StaticResource Body}"/>
                     <TextBlock x:Name="AvailabilityText" Style="{StaticResource Body}"/>
@@ -204,6 +236,34 @@
                     <TextBlock Style="{StaticResource Body}"
                                Text="有分区或随 Windows 启动时，关闭管理窗口会保留托盘图标。通过托盘菜单可重新打开或退出。"/>
                 </StackPanel>
+            </ScrollViewer>
+
+            <!-- 页面四：小组件 -->
+            <ScrollViewer x:Name="WidgetsPage" VerticalScrollBarVisibility="Auto" Padding="18,14" Visibility="Collapsed">
+                <StackPanel>
+                    <TextBlock Text="小组件" FontSize="24" FontWeight="SemiBold"/>
+                    <TextBlock Style="{StaticResource Body}" Margin="0,4,0,0"
+                               Text="选择组件添加到桌面右侧。拖动桌面卡片的标题，可与文件分区一起重新排序。"/>
+                    <WrapPanel x:Name="WidgetsStrip" Margin="0,14,0,0" TextElement.FontSize="13"
+                               SizeChanged="WidgetStrip_SizeChanged"/>
+                    <Border x:Name="WidgetEditorHost" Visibility="Collapsed" Margin="0,8,0,0" Padding="12"
+                            Background="#EDF2E8" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="8">
+                        <StackPanel>
+                            <TextBlock x:Name="WidgetEditorTitle" FontWeight="SemiBold" FontSize="16" Margin="0,0,0,6"/>
+                            <StackPanel x:Name="WidgetFields"/>
+                            <CheckBox x:Name="WidgetWideBox" Content="宽屏时横跨两列" Margin="0,8,0,0"/>
+                            <TextBlock x:Name="WidgetEditorStatus" Style="{StaticResource Body}" AutomationProperties.LiveSetting="Polite" Margin="0,4,0,0"/>
+                            <WrapPanel Margin="0,6,0,0">
+                                <Button x:Name="SaveWidgetButton" Content="保存" Style="{StaticResource Primary}" Click="SaveWidget_Click" Margin="0,0,6,0"/>
+                                <Button Content="取消" Click="CloseWidgetEditor_Click" Margin="0"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <ScrollViewer x:Name="PersonalizationPage" VerticalScrollBarVisibility="Auto" Padding="18,14" Visibility="Collapsed">
+                <local:PersonalizationView x:Name="AppearanceEditor"/>
             </ScrollViewer>
 
             <!-- 新手教程：同页覆盖层，F1 打开 -->

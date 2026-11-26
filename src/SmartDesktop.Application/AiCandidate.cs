@@ -8,7 +8,7 @@ public enum AiCandidateSource
     Archive
 }
 
-/// <summary>预览里每一类动作必须分开显示：搬移文件、重新分组、只改引用、保持原状。</summary>
+/// <summary>区分受保护的快捷方式收纳、重新分组、只改引用和保持原状。</summary>
 public enum AiCandidateAction
 {
     Keep,
@@ -133,14 +133,12 @@ public static class AiCandidates
     }
 
     /// <summary>
-    /// 只有仍在桌面的文件才需要搬进收纳；已收纳项只换引用，桌面外的引用永不移动原文件。
-    /// 不可选的项目（文件已找不到）一律保持原状，避免把失败当成搬移。
-    /// 优先使用调用方核实的个人桌面归属。没有路径核实时，按候选来源推断。
+    /// 只有调用方核验为可安全收纳的快捷方式才能搬移。已收纳项目只调整分组。
     /// </summary>
-    public static AiCandidateAction Decide(AiCandidate candidate, bool selected, bool? canArchive = null) =>
+    public static AiCandidateAction Decide(AiCandidate candidate, bool selected, bool canArchive = false) =>
         !selected || !candidate.Selectable ? AiCandidateAction.Keep
         : candidate.Archived ? AiCandidateAction.Regroup
-        : (canArchive ?? candidate.Source == AiCandidateSource.Desktop) ? AiCandidateAction.Archive : AiCandidateAction.Reference;
+        : canArchive ? AiCandidateAction.Archive : AiCandidateAction.Reference;
 }
 
 /// <summary>「取消所有分区并恢复桌面」的一次性摘要，用于同页确认。</summary>

@@ -85,7 +85,8 @@ public partial class MainWindow
             reopened.Start();
             check(reopened.Widgets.Single() is { Wide: true, TimeZoneId: "UTC", TwelveHour: true } &&
                 reopened.BoardOrder[1] == reopened.Widgets.Single().Id, "restart restores widget settings and mixed order");
-            check(reopened.ResetAll() is null && reopened.Panels.Length == 0 && reopened.Board?.WidgetCards.Count == 1 &&
+            check(reopened.RestoreAllAvailable(cancelPanels: true).Issues.Length == 0 && reopened.Panels.Length == 0 &&
+                reopened.Board?.WidgetCards.Count == 1 &&
                 store.Load().Length == 0, "restoring desktop leaves the widget board available");
             check(reopened.RemoveWidget(reopened.Widgets.Single().Id) is null && reopened.Board is null,
                 "removing the last widget closes the empty board");

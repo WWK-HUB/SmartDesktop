@@ -49,7 +49,8 @@ public partial class OrganizeView : UserControl
     /// <summary>应用成功后的回调：管理窗口用它退回分区页并刷新。</summary>
     internal Action<AiDesktopPanelPlan>? Applied { get; set; }
     internal Action? RefreshCandidates { get; set; }
-    internal Func<string, bool>? CanArchiveShared { get; init; }
+    internal Func<string, bool>? CanArchiveShortcut { get; init; }
+    internal Func<string, bool>? IsSharedShortcut { get; init; }
 
     internal OrganizeView(DesktopSnapshot source, IEnumerable<string> lockedPersistentKeys,
         IAiDesktopMetadata? metadata, AiSettingsFile file, bool mock, AiCandidateSet? candidates = null,
@@ -653,13 +654,12 @@ public partial class OrganizeView : UserControl
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var candidates = _suggestions.Where(row => row.Eligible && row.Adopt && row.Group is not null && _draftPaths.ContainsKey(row.Icon.Ref))
             .ToLookup(row => row.Group!, StringComparer.Ordinal);
-        var desktop = _mock ? null : DesktopArchive.UserDesktop;
-        // 每条按来源决定动作：桌面文件搬入收纳、已收纳项只重新分组、分区外的引用只改引用、未选中保持原状。
+        // 只有本机服务核验过的快捷方式可移出桌面，真实文件始终用原路径。
         var groups = _groups.Select(group => new AiPanelGroup(group.Label.Trim(), candidates[group.Key]
             .Select(row =>
             {
                 var path = _draftPaths[row.Icon.Ref];
-                var archiveDesktopItem = DesktopArchive.IsDirectChild(path, desktop) || CanArchiveShared?.Invoke(path) == true;
+                var archiveDesktopItem = CanArchiveShortcut?.Invoke(path) == true;
                 var action = row.Icon.Candidate is { } candidate ? AiCandidates.Decide(candidate, selected: true, canArchive: archiveDesktopItem) :
                     archiveDesktopItem ? AiCandidateAction.Archive : AiCandidateAction.Reference;
                 return new AiPanelItem(row.Icon.Item?.ItemId ?? row.Icon.Ref, row.Name, path, action, row.Icon.Candidate?.PanelName);
@@ -686,12 +686,13 @@ public partial class OrganizeView : UserControl
         int Count(AiCandidateAction action) => counts.GetValueOrDefault(action);
         var archive = Count(AiCandidateAction.Archive);
         PreviewCounts.Text =
-            $"桌面搬入收纳 {archive} 项 · 已收纳项目重新分组 {Count(AiCandidateAction.Regroup)} 项 · " +
-            $"仅移动分区引用 {Count(AiCandidateAction.Reference)} 项 · 保持原状 {plan.Omitted} 项。";
+            $"移出桌面的快捷方式 {archive} 项 · 已收纳项目重新分组 {Count(AiCandidateAction.Regroup)} 项 · " +
+            $"添加或调整引用 {Count(AiCandidateAction.Reference)} 项 · 保持原状 {plan.Omitted} 项。";
         var notices = new List<string>();
         if (_retry is { Length: > 0 }) notices.Add($"本次仅应用已完成的建议。{_retry.Length} 个未完成批次中的项目保持原状。");
-        if (archive > 0) notices.Add("已收纳项目可从「分区」页恢复到桌面。同步桌面的变更可能同步到其他设备。");
-        var sharedMoves = plan.Moves.Count(item => CanArchiveShared?.Invoke(item.Path) == true);
+        if (Count(AiCandidateAction.Reference) > 0) notices.Add("仅添加或调整引用的项目保留在原路径，桌面上的原图标会继续显示。");
+        if (archive > 0) notices.Add("应用会先验证快捷方式的独立备份，然后才将快捷方式移出桌面。同步桌面的变更可能同步到其他设备。");
+        var sharedMoves = plan.Moves.Count(item => IsSharedShortcut?.Invoke(item.Path) == true);
         if (sharedMoves > 0) notices.Add($"将收纳 {sharedMoves} 个公用桌面快捷方式。所有账户的桌面都会少掉这些图标，Windows 可能要求管理员确认。");
         PreviewWarning.Text = string.Join("\n", notices);
         PreviewWarning.Visibility = notices.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -702,7 +703,7 @@ public partial class OrganizeView : UserControl
             foreach (var item in group.Items)
                 items.Children.Add(new TextBlock
                 {
-                    Text = item.Archive && CanArchiveShared?.Invoke(item.Path) == true ? $"{item.Name} · 收纳公用桌面快捷方式" :
+                    Text = item.Archive && IsSharedShortcut?.Invoke(item.Path) == true ? $"{item.Name} · 收纳公用桌面快捷方式" :
                         item.PreviousPanel is { } from ? $"{item.Name} · 从「{from}」{item.Verb}" : $"{item.Name} · {item.Verb}", ToolTip = item.Path,
                     Style = (Style)FindResource("Body"), Margin = new Thickness(12, 2, 0, 2)
                 });

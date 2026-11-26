@@ -61,7 +61,7 @@ public partial class MainWindow : Window
             "点「新建分区」命名后就能拖入文件。也可以到「智能整理」让模型按你的要求分组，候选来自桌面、已有分区和已收纳项目。",
             "智能整理需要先在「模型连接」里填写服务地址、模型并同意数据授权；不授权也能手动建分区。"),
         ("预览与确认",
-            "智能整理分三步：选择图标与需求 → 编辑方案 → 确认应用。确认前会列出桌面搬入收纳、已收纳重新分组、仅移动引用、保持原状各多少项。",
+            "智能整理分三步：选择图标与需求 → 编辑方案 → 确认应用。预览会区分备份后移出桌面的快捷方式、已有收纳的重新分组，以及保留原文件的引用。",
             "应用后分区会出现在桌面右侧，原有分区顺序保留。"),
         ("恢复与退出",
             "「分区」页可以一键取消所有分区并恢复桌面，已收纳的项目会回到原桌面，图标位置由 Windows 安排。",
@@ -82,7 +82,8 @@ public partial class MainWindow : Window
         }
         InitializeComponent();
         // 卡片菜单、托盘与分区页都调用这个窗口的公开入口，输入与确认只在页面里发生。
-        _desktopPanels = new DesktopPanels(this, (session as NativeSession)?.Store.RootPath, _mock is null);
+        var recoveryParent = session is NativeSession { UsesDefaultSettings: true } ? DesktopRecoveryLibrary.DefaultParent : null;
+        _desktopPanels = new DesktopPanels(this, (session as NativeSession)?.Store.RootPath, _mock is null, recoveryParent);
         _desktopPanels.Changed += RefreshPanels;
         AppearanceEditor.AppearanceChanged += QueueAppearanceSave;
         _appearanceTimer.Tick += (_, _) => FlushAppearance();
@@ -100,7 +101,7 @@ public partial class MainWindow : Window
         AvailabilityText.Text = _session.AvailabilityNote;
         AdapterBadge.Text = _mock is null ? "Native" : "Mock";
         StorageText.Text = _session is NativeSession storageSource
-            ? $"分区、收纳记录与模型设置保存在 {storageSource.Store.RootPath}。删除分区不会删除文件本身。"
+            ? $"模型与应用设置位于 {storageSource.Store.RootPath}。启用恢复目录后，分区与收纳记录会保存在恢复备份内。"
             : "演示模式使用内存中的合成数据，不读写真实桌面或个人文件。";
         Loaded += OnLoaded;
         ShowPage("分区");
@@ -302,11 +303,12 @@ public partial class MainWindow : Window
     {
         RefreshAutoStart();
         RefreshBoardOnTop();
+        RefreshRecoverySettings();
         IncludeSharedDesktopBox.IsChecked = _desktopPanels.IncludeSharedDesktop;
         IncludeSharedDesktopBox.IsEnabled = _desktopPanels.SupportsSharedDesktop;
         SharedDesktopHint.Text = _desktopPanels.SupportsSharedDesktop
-            ? "收纳后，同机所有账户的桌面都会少掉这些图标。恢复会放回公用桌面。Windows 可能要求管理员确认。智能整理按模型授权发送所选快捷方式的元数据。"
-            : "此模式下公用桌面整理不可用。正式模式需要公用桌面与本机数据目录位于同一磁盘。";
+            ? "关闭时添加公用桌面项目会保留原位置。开启后，确认收纳的快捷方式会从同机所有账户的桌面移除。Windows 可能要求管理员确认。"
+            : "可以添加公用桌面项目的引用。要移出公用桌面上的快捷方式，请使用位于同一磁盘的恢复位置。";
         AiStateText.Text = _mock is not null
             ? "演示模式使用合成响应，不发起网络请求，也不需要授权。"
             : ModelState();
@@ -453,6 +455,7 @@ public partial class MainWindow : Window
         public string OriginalPath => Item.OriginalPath;
         public string StoredPath => Item.StoredPath;
         public bool Available => Availability.Available;
+        public bool CanMigrate => Available && Item.BackupHash is null;
         public string? Problem => Availability.Message;
     }
 
@@ -477,9 +480,14 @@ public partial class MainWindow : Window
             .Select(item => new ArchiveRow(item, DesktopItemAvailability.Read(item.StoredPath)))
             .ToArray();
         var unavailable = archived.Count(row => !row.Available);
-        ArchiveHealthNotice.Visibility = unavailable > 0 ? Visibility.Visible : Visibility.Collapsed;
-        ArchiveHealthText.Text = unavailable == 0 ? "" :
-            $"{unavailable} 个收纳项目找不到或暂时无法访问。应用已保留原位置和收纳路径。恢复备份到对应的收纳路径后，可点击「重新检查」。";
+        ArchiveHealthNotice.Visibility = unavailable > 0 || _desktopPanels.StoreInvalid || _desktopPanels.PendingRecovery
+            ? Visibility.Visible : Visibility.Collapsed;
+        ArchiveHealthHeading.Text = _desktopPanels.StoreInvalid || _desktopPanels.PendingRecovery
+            ? "请重新连接分区恢复目录" : "部分收纳项目不可用";
+        ArchiveHealthText.Text = _desktopPanels.StoreInvalid || _desktopPanels.PendingRecovery
+            ? "请检查收纳与恢复目录是否可用。重新连接可读取清单并处理未完成的操作。"
+            : unavailable == 0 ? "" :
+                $"{unavailable} 个收纳项目找不到或暂时无法访问。原位置和收纳路径已保留。放回原件或备份后，可点击「重新检查」。";
         var firstArchive = ArchiveList.Items.Count == 0 && archived.Length > 0;
         ArchiveList.ItemsSource = archived;
         ArchiveHeading.Text = $"已收纳项目（{archived.Length}）";
@@ -489,8 +497,11 @@ public partial class MainWindow : Window
             _sentStartupReminder = _desktopPanels.NotifyStartupReminder();
         ArchiveEmpty.Visibility = archived.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         ArchiveHint.Visibility = archived.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        RestoreAllButton.IsEnabled = archived.Length != 0 && unavailable == 0;
-        RetrySharedRecoveryButton.Visibility = _desktopPanels.SharedRecovery ? Visibility.Visible : Visibility.Collapsed;
+        RestoreAllButton.IsEnabled = archived.Any(row => row.Available) && !_desktopPanels.StoreInvalid;
+        RetryRecoveryButton.Visibility = _desktopPanels.PendingRecovery || _desktopPanels.StoreInvalid
+            ? Visibility.Visible : Visibility.Collapsed;
+        MigrateLegacyButton.Visibility = _desktopPanels.LegacyItems.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        MigrateLegacyButton.IsEnabled = archived.Any(row => row.CanMigrate) && !_desktopPanels.StoreInvalid;
         RefreshResetSummary();
     }
 
@@ -616,15 +627,16 @@ public partial class MainWindow : Window
 
     internal bool ConfirmOpen => ConfirmPanel.Visibility == Visibility.Visible;
 
-    internal void AskSharedIntake(Guid panel, string[] paths, bool archiveDesktopShortcuts)
+    internal void AskShortcutIntake(Guid panel, string[] paths, string[] shortcuts)
     {
         if (_closing) return;
-        var shared = paths.Where(_desktopPanels.IsOnSharedDesktop).ToArray();
-        var names = string.Join("、", shared.Take(8).Select(Path.GetFileName));
-        if (shared.Length > 8) names += $" 等 {shared.Length} 项";
+        var shared = shortcuts.Count(_desktopPanels.IsOnSharedDesktop);
+        var names = string.Join("、", shortcuts.Take(8).Select(Path.GetFileName));
+        if (shortcuts.Length > 8) names += $" 等 {shortcuts.Length} 项";
+        var notice = shared == 0 ? "" : $"\n其中 {shared} 个位于公用桌面。收纳会影响所有账户，Windows 可能要求管理员确认。";
         _desktopPanels.OpenManager();
-        Ask($"收纳公用桌面快捷方式「{names}」？\n这些图标会从所有账户的桌面移除。Windows 可能要求管理员确认。",
-            () => Apply(_desktopPanels.AddPaths(panel, paths, archiveDesktopShortcuts, sharedConfirmed: true), "已添加并收纳项目。"));
+        Ask($"收纳快捷方式「{names}」？\n应用会先验证独立备份，再将这些快捷方式移出桌面。其余项目保留原路径。{notice}",
+            () => Apply(_desktopPanels.AddPaths(panel, paths, shortcuts), "已添加项目并收纳确认的快捷方式。"));
     }
 
     internal void AskSharedRestore(ArchivedDesktopItem item)
@@ -634,9 +646,14 @@ public partial class MainWindow : Window
             () => Apply(_desktopPanels.RestoreArchive([item]), "已放回公用桌面，分区引用已移除。"));
     }
 
-    private void RetrySharedRecovery_Click(object sender, RoutedEventArgs e) => Ask(
-        "恢复上次中断的公用桌面操作？Windows 可能要求管理员确认。",
-        () => Apply(_desktopPanels.RetrySharedRecovery(), "已恢复上次中断的操作。"));
+    private void RetryRecovery_Click(object sender, RoutedEventArgs e)
+    {
+        if (_desktopPanels.SharedRecovery)
+            Ask("恢复上次中断的公用桌面操作？Windows 可能要求管理员确认。",
+                () => Apply(_desktopPanels.RetryRecovery(allowElevation: true), "已重新连接恢复目录。"));
+        else
+            Apply(_desktopPanels.RetryRecovery(allowElevation: false), "已重新连接分区恢复目录。");
+    }
 
     // ---------- 分区行操作 ----------
 
@@ -699,8 +716,8 @@ public partial class MainWindow : Window
         }
         var summary = _desktopPanels.ResetSummary();
         if (summary.Total == 0) { Status(summary.Describe()); return true; }
-        Ask($"{summary.Describe()}\n\n已收纳的项目会回到原桌面，图标位置由 Windows 安排。{SharedRestoreNotice(_desktopPanels.ArchiveItems)}",
-            () => Apply(_desktopPanels.ResetAll(), "已取消全部分区并恢复桌面。"));
+        Ask($"{summary.Describe()}\n\n先恢复可用项目。遇到失联或同名冲突时，应用会保留尚待处理的项目和分区。{SharedRestoreNotice(_desktopPanels.ArchiveItems)}",
+            () => RestoreAvailable(cancelPanels: true));
         return true;
     }
 
@@ -715,8 +732,8 @@ public partial class MainWindow : Window
     {
         var items = _desktopPanels.ArchiveItems;
         if (items.Length == 0) return;
-        Ask($"将全部 {items.Length} 个已收纳项目移回原桌面，并移除分区里的已恢复图标及空的智能分区？{SharedRestoreNotice(items)}",
-            () => Apply(_desktopPanels.RestoreArchive(items), $"已恢复 {items.Length} 个项目到桌面，分区引用已移除。"));
+        Ask($"恢复 {items.Length} 个收纳记录中当前可用的项目？失联或同名冲突的项目会保留在清单里。{SharedRestoreNotice(items)}",
+            () => RestoreAvailable(cancelPanels: false));
     }
 
     private string SharedRestoreNotice(ArchivedDesktopItem[] items)
@@ -749,8 +766,9 @@ public partial class MainWindow : Window
 
     private void CheckArchiveHealth_Click(object sender, RoutedEventArgs e)
     {
+        var repaired = _desktopPanels.RepairArchiveShortcuts();
         RefreshPanels();
-        _desktopPanels.Board?.CheckVisibleIcons(force: true);
+        Status(repaired == 0 ? "已重新检查收纳项目。" : $"已从备份修复 {repaired} 个快捷方式。");
     }
 
     private async Task ScanAsync()
@@ -759,7 +777,7 @@ public partial class MainWindow : Window
         _organize?.InvalidateObservation();
         Status(Workspace.ScanSummary ?? "已重新扫描桌面。");
         ShowPanels();
-        _desktopPanels.Board?.CheckVisibleIcons(force: true);
+        _ = _desktopPanels.RepairArchiveShortcuts();
     }
 
     // ---------- 智能整理 ----------
@@ -815,23 +833,12 @@ public partial class MainWindow : Window
         var candidates = AiCandidates.Collect(
             [.. paths.Values.Distinct(StringComparer.OrdinalIgnoreCase)],
             _desktopPanels.CandidatePanels(), _desktopPanels.CandidateArchive(),
-            _mock is null ? Path.Exists : null);
-        candidates = candidates with
-        {
-            Items = [.. candidates.Items.Select(item =>
-            {
-                if (_desktopPanels.IsOnSharedDesktop(item.Path) && !_desktopPanels.CanArchiveShared(item.Path))
-                    return item with { Selectable = false, Unavailable = _desktopPanels.SharedExclusion(item.Path) };
-                if (_mock is null && DesktopArchive.IsDirectChild(item.Path, DesktopArchive.UserDesktop) &&
-                    DesktopArchive.IsRunningAppPath(item.Path))
-                    return item with { Selectable = false, Unavailable = DesktopArchive.RunningAppNotice };
-                return item;
-            })]
-        };
+            _mock is null ? path => DesktopItemAvailability.Read(path).Available : null);
         var view = new OrganizeView(source, Workspace.CaptureLockedPersistentKeys(),
             _session.Shell as IAiDesktopMetadata, _aiSettings, _mock is not null, candidates, paths)
         {
-            CanArchiveShared = _desktopPanels.CanArchiveShared,
+            CanArchiveShortcut = _desktopPanels.CanArchiveShortcut,
+            IsSharedShortcut = _desktopPanels.IsOnSharedDesktop,
             ApplyPlan = plan => _observationInvalidationQueued || _closing || revision != _desktopPanels.Revision
                 ? "桌面或分区已更新，请刷新候选后重新生成方案。"
                 : _mock is null && plan.Groups.SelectMany(group => group.Items).Any(item => !Path.Exists(item.Path))

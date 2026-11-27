@@ -13,7 +13,7 @@ internal sealed record AiPanelItem(string Id, string Name, string Path,
 
     internal string Verb => Action switch
     {
-        AiCandidateAction.Archive => "搬移",
+        AiCandidateAction.Archive => "备份后移出桌面",
         AiCandidateAction.Regroup => "重新分组",
         AiCandidateAction.Reference => "引用",
         _ => "保持原状"

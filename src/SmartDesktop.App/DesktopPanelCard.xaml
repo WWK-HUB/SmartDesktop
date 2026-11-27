@@ -4,6 +4,61 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Foreground="{DynamicResource PartitionInk}" FontFamily="Microsoft YaHei UI" FontSize="13"
         UseLayoutRounding="True" AllowDrop="True" DragOver="OnDragOver" DragLeave="OnDragLeave" Drop="OnDrop">
+    <UserControl.Resources>
+        <ItemsPanelTemplate x:Key="IconGrid"><WrapPanel ItemWidth="68" ItemHeight="78" KeyboardNavigation.DirectionalNavigation="Contained"/></ItemsPanelTemplate>
+        <ItemsPanelTemplate x:Key="CompactRows"><StackPanel KeyboardNavigation.DirectionalNavigation="Contained"/></ItemsPanelTemplate>
+        <DataTemplate x:Key="FileIcon">
+            <Grid>
+                <Viewbox Stretch="Uniform" Margin="3">
+                    <TextBlock FontFamily="Segoe MDL2 Assets" Effect="{DynamicResource PartitionTextEffect}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Setter Property="Text" Value="{Binding FallbackGlyph}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource PartitionMuted}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Icon}" Value="{x:Null}"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                                    <DataTrigger Binding="{Binding Unavailable}" Value="True">
+                                        <Setter Property="Text" Value="&#xE7BA;"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource PartitionWarm}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Viewbox>
+                <Image Source="{Binding Icon}" Stretch="Uniform"/>
+                <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE840;" FontSize="11"
+                           Foreground="{DynamicResource PartitionEmphasis}" Effect="{DynamicResource PartitionTextEffect}"
+                           HorizontalAlignment="Right" VerticalAlignment="Top">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Pinned}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </Grid>
+        </DataTemplate>
+        <DataTemplate x:Key="GridItem">
+            <StackPanel ToolTip="{Binding Tooltip}">
+                <ContentControl Focusable="False" Width="32" Height="32" Margin="0,0,0,4" Content="{Binding}" ContentTemplate="{StaticResource FileIcon}"/>
+                <TextBlock x:Name="ItemLabel" Text="{Binding Name}" TextAlignment="Center" FontSize="11.5" LineHeight="14" LineStackingStrategy="BlockLineHeight"
+                           Effect="{DynamicResource PartitionTextEffect}" HorizontalAlignment="Center"
+                           TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="28"/>
+            </StackPanel>
+        </DataTemplate>
+        <DataTemplate x:Key="ListItem">
+            <DockPanel ToolTip="{Binding Tooltip}" MinHeight="22">
+                <ContentControl Focusable="False" DockPanel.Dock="Left" Width="22" Height="22" Margin="2,0,8,0"
+                                Content="{Binding}" ContentTemplate="{StaticResource FileIcon}"/>
+                <TextBlock x:Name="ItemLabel" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                           Effect="{DynamicResource PartitionTextEffect}"/>
+            </DockPanel>
+        </DataTemplate>
+    </UserControl.Resources>
     <Border x:Name="PanelFrame" Background="{DynamicResource PartitionBackground}" BorderBrush="{DynamicResource PartitionOutline}"
             BorderThickness="1" CornerRadius="{DynamicResource PartitionRadius}" Padding="7,3,7,0">
         <Grid>
@@ -18,6 +73,16 @@
                     <Button.ContextMenu>
                         <ContextMenu>
                             <MenuItem Header="按路径添加项目…" Click="AddItem"/>
+                            <MenuItem Header="视图">
+                                <MenuItem x:Name="GridViewMenu" Header="图标网格" Click="ChooseView" Tag="Grid" IsCheckable="True"/>
+                                <MenuItem x:Name="ListViewMenu" Header="紧凑列表" Click="ChooseView" Tag="List" IsCheckable="True"/>
+                            </MenuItem>
+                            <MenuItem Header="排序">
+                                <MenuItem x:Name="ManualSortMenu" Header="手动排序" Click="ChooseSort" Tag="Manual" IsCheckable="True"/>
+                                <MenuItem x:Name="NameSortMenu" Header="名称" Click="ChooseSort" Tag="Name" IsCheckable="True"/>
+                                <MenuItem x:Name="RecentSortMenu" Header="最近打开" Click="ChooseSort" Tag="Recent" IsCheckable="True"/>
+                                <MenuItem x:Name="TypeSortMenu" Header="类型" Click="ChooseSort" Tag="Type" IsCheckable="True"/>
+                            </MenuItem>
                             <Separator/>
                             <MenuItem Header="重命名…" Click="Rename"/>
                             <MenuItem Header="上移一位" Click="MoveUp"/>
@@ -43,6 +108,7 @@
                 </Border>
             </DockPanel>
             <ListBox x:Name="ItemsList" Grid.Row="1" MinHeight="78" MaxHeight="166" VerticalAlignment="Top" Background="Transparent" BorderThickness="0" Margin="2,2"
+                     ItemsPanel="{StaticResource IconGrid}" ItemTemplate="{StaticResource GridItem}"
                      Foreground="{DynamicResource PartitionInk}" AutomationProperties.Name="分区项目" ScrollViewer.ScrollChanged="OnTilesScrolled"
                      PreviewMouseLeftButtonDown="StartItemGesture" PreviewMouseLeftButtonUp="ClickItem"
                      PreviewMouseRightButtonDown="SelectContextItem" PreviewMouseMove="DragItem" KeyDown="ItemKeyDown">
@@ -53,12 +119,9 @@
                         </ScrollViewer>
                     </ControlTemplate>
                 </ListBox.Template>
-                <ListBox.ItemsPanel>
-                    <ItemsPanelTemplate><WrapPanel ItemWidth="68" ItemHeight="78" KeyboardNavigation.DirectionalNavigation="Contained"/></ItemsPanelTemplate>
-                </ListBox.ItemsPanel>
                 <ListBox.ItemContainerStyle>
                     <Style TargetType="ListBoxItem">
-                        <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
+                        <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}"/>
                         <Setter Property="Cursor" Value="Hand"/>
                         <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}"/>
                         <Setter Property="Template">
@@ -81,28 +144,11 @@
                         </Setter>
                     </Style>
                 </ListBox.ItemContainerStyle>
-                <ListBox.ItemTemplate>
-                    <DataTemplate>
-                        <StackPanel ToolTip="{Binding Path}">
-                            <Grid Width="32" Height="32" Margin="0,0,0,4">
-                                <TextBlock Text="&#xE7C3;" FontFamily="Segoe MDL2 Assets" FontSize="24" Foreground="{DynamicResource PartitionMuted}"
-                                           Effect="{DynamicResource PartitionTextEffect}"
-                                           HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/>
-                                        <Style.Triggers><DataTrigger Binding="{Binding Icon}" Value="{x:Null}"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
-                                    </Style></TextBlock.Style>
-                                </TextBlock>
-                                <Image Source="{Binding Icon}" Stretch="Uniform"/>
-                            </Grid>
-                            <TextBlock x:Name="ItemLabel" Text="{Binding Name}" TextAlignment="Center" FontSize="11.5" LineHeight="14" LineStackingStrategy="BlockLineHeight"
-                                       Effect="{DynamicResource PartitionTextEffect}" HorizontalAlignment="Center"
-                                       TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="28"/>
-                        </StackPanel>
-                    </DataTemplate>
-                </ListBox.ItemTemplate>
                 <ListBox.ContextMenu>
-                    <ContextMenu>
+                    <ContextMenu Opened="ItemMenuOpened">
                         <MenuItem Header="打开选中项目" Click="OpenSelected"/>
+                        <MenuItem x:Name="PinItemMenu" Header="固定到分区顶部" Click="TogglePin"/>
+                        <MenuItem Header="重新关联…" Click="RelinkSelected"/>
                         <MenuItem Header="从分区移除引用" Click="RemoveSelected"/>
                     </ContextMenu>
                 </ListBox.ContextMenu>

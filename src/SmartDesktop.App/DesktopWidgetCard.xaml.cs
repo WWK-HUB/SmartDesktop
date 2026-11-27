@@ -50,6 +50,7 @@ internal partial class DesktopWidgetCard : UserControl, IDesktopBoardCard
             case WidgetKind.Calendar: CalendarBody.Visibility = Visibility.Visible; break;
             case WidgetKind.Countdown: CountdownBody.Visibility = Visibility.Visible; break;
             case WidgetKind.Focus: FocusBody.Visibility = Visibility.Visible; break;
+            case WidgetKind.Todo: TodoBody.Visibility = Visibility.Visible; break;
         }
         if (board is not null) board.AttachTitleDrag(TitleGrip, this);
         if (owner is null)
@@ -58,6 +59,7 @@ internal partial class DesktopWidgetCard : UserControl, IDesktopBoardCard
             Focusable = false;
             KeyboardNavigation.SetTabNavigation(this, KeyboardNavigationMode.None);
             MoreButton.Visibility = DragGlyph.Visibility = Visibility.Collapsed;
+            TodoEdit.Visibility = Visibility.Collapsed;
             if (widget.City is { } sample) _forecast = DesktopWeather.Sample(sample, DateTimeOffset.UtcNow);
         }
         else if (widget.City is { } city) LoadCity(city);
@@ -99,6 +101,7 @@ internal partial class DesktopWidgetCard : UserControl, IDesktopBoardCard
             case WidgetKind.Calendar: RenderCalendar(DateOnly.FromDateTime(now.LocalDateTime)); break;
             case WidgetKind.Countdown: RenderCountdown(DateOnly.FromDateTime(now.LocalDateTime)); break;
             case WidgetKind.Focus: RenderFocus(now); break;
+            case WidgetKind.Todo: RenderTodo(DateOnly.FromDateTime(now.LocalDateTime)); break;
             case WidgetKind.Weather:
                 if (_forecast is null && _weatherFailure is null) RenderWeather();
                 if (IsInViewport && _owner is not null && _weatherRequest is null && now >= _nextWeatherTry)

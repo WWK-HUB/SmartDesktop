@@ -90,7 +90,7 @@ public sealed class AiCandidateTests
     }
 
     [Theory]
-    [InlineData(true, false, AiCandidateSource.Desktop, AiCandidateAction.Archive)]
+    [InlineData(true, false, AiCandidateSource.Desktop, AiCandidateAction.Reference)]
     [InlineData(true, true, AiCandidateSource.Desktop, AiCandidateAction.Regroup)]
     [InlineData(true, false, AiCandidateSource.Panel, AiCandidateAction.Reference)]
     [InlineData(false, false, AiCandidateSource.Desktop, AiCandidateAction.Keep)]
@@ -148,7 +148,7 @@ public sealed class AiCandidateTests
     }
 
     [Fact]
-    public void SecondPassOnAMixedSampleOnlyArchivesNewDesktopFiles()
+    public void SecondPassOnAMixedSampleOnlyArchivesVerifiedShortcuts()
     {
         // 第一次已把「工具」收纳；第二次同时选桌面剩余与已收纳项目换分组。
         var stored = Stored("a1", "工具.lnk");
@@ -156,13 +156,13 @@ public sealed class AiCandidateTests
             [Desktop("合同.docx"), Desktop("游戏.lnk")], SamplePanels(stored), Archive);
 
         var selected = set.Items.ToArray();
-        var actions = selected.Select(item => AiCandidates.Decide(item, selected: true)).ToArray();
+        var actions = selected.Select(item => AiCandidates.Decide(item, selected: true,
+            canArchive: item.Path == Desktop("游戏.lnk"))).ToArray();
 
         // 已收纳的项目只换引用，不再搬第二次。
         Assert.Equal(AiCandidateAction.Regroup, actions[Array.FindIndex(selected, i => i.Archived)]);
-        Assert.Equal(2, actions.Count(action => action == AiCandidateAction.Archive));
-        // 三件都在桌面或已收纳，没有「仅移动引用」这一类。
-        Assert.DoesNotContain(actions, action => action == AiCandidateAction.Reference);
+        Assert.Single(actions, action => action == AiCandidateAction.Archive);
+        Assert.Equal(AiCandidateAction.Reference, actions[Array.FindIndex(selected, item => item.Path == Desktop("合同.docx"))]);
 
         // 取消所有分区时，已收纳的仍然会被恢复到桌面：搬过的文件不会留在收纳目录。
         var summary = AiReset.Summarize(SamplePanels(stored), Archive);

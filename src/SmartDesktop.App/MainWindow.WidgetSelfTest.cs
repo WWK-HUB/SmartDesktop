@@ -17,8 +17,8 @@ public partial class MainWindow
         check(Page == "小组件" && WidgetsPage.Visibility == Visibility.Visible && PanelsPage.Visibility == Visibility.Collapsed,
             "widget navigation opens a dedicated management page");
         await Capture($"{folder}/11-widgets.png");
-        check(_widgetButtons.Count == 5 && _desktopPanels.Widgets.Length == 0 && _desktopPanels.Board is null,
-            "five preview cards are available in a fresh profile without populating the desktop");
+        check(_widgetButtons.Count == 6 && _desktopPanels.Widgets.Length == 0 && _desktopPanels.Board is null,
+            "six preview cards are available in a fresh profile without populating the desktop");
         await click(_widgetButtons[WidgetKind.Clock].Primary);
         await click(_widgetButtons[WidgetKind.Calendar].Primary);
         await click(_widgetButtons[WidgetKind.Focus].Primary);
@@ -45,6 +45,7 @@ public partial class MainWindow
         weatherCard.SetViewportVisibility(true);
         check(weatherCard.Temperature.Text.EndsWith("°F") && weatherCard.CityText.Text.Contains("上海"),
             "visible weather card displays the configured city and unit");
+        await VerifyTodoAsync(folder, check, click, board);
         var widgetRoot = Path.GetFullPath(Path.Combine(folder, $"widgets-{Guid.NewGuid():N}"));
         var store = new DesktopPanelStore(widgetRoot);
         var alpha = new DesktopPanel(Guid.NewGuid(), "课程资料", []);
@@ -85,7 +86,8 @@ public partial class MainWindow
             reopened.Start();
             check(reopened.Widgets.Single() is { Wide: true, TimeZoneId: "UTC", TwelveHour: true } &&
                 reopened.BoardOrder[1] == reopened.Widgets.Single().Id, "restart restores widget settings and mixed order");
-            check(reopened.ResetAll() is null && reopened.Panels.Length == 0 && reopened.Board?.WidgetCards.Count == 1 &&
+            check(reopened.RestoreAllAvailable(cancelPanels: true).Issues.Length == 0 && reopened.Panels.Length == 0 &&
+                reopened.Board?.WidgetCards.Count == 1 &&
                 store.Load().Length == 0, "restoring desktop leaves the widget board available");
             check(reopened.RemoveWidget(reopened.Widgets.Single().Id) is null && reopened.Board is null,
                 "removing the last widget closes the empty board");

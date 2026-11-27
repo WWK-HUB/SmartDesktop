@@ -57,6 +57,7 @@ public sealed class NativeSession : IAppSession
     public DesktopWorkspace Workspace { get; }
     public ZonesAvailability ZonesAvailability { get; }
     public JsonStore Store => _store;
+    internal bool UsesDefaultSettings { get; }
     public WorkspacePreferences Preferences { get; }
     internal long DispatchedWriteBatches => _shell.DispatchedWriteBatches;
     internal event EventHandler ObservationInvalidated
@@ -71,6 +72,7 @@ public sealed class NativeSession : IAppSession
 
     public NativeSession(string? settingsRoot = null)
     {
+        UsesDefaultSettings = settingsRoot is null;
         var options = new JsonStoreOptions { RootPath = settingsRoot ?? JsonStoreOptions.ProductionRoot };
         VerifyReadableStorageRoot(options.RootPath);
         _store = new JsonStore(options);

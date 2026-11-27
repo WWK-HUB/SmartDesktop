@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace SmartDesktop.App;
 
-internal enum WidgetKind { Weather, Clock, Calendar, Countdown, Focus }
+internal enum WidgetKind { Weather, Clock, Calendar, Countdown, Focus, Todo }
 internal enum FocusPhase { Work, Break }
 internal enum FocusAction { Toggle, Reset }
 
@@ -18,6 +18,14 @@ internal sealed record WeatherCity(long Id, string Name, string Area, double Lat
 
 internal sealed record FocusTimer(FocusPhase Phase = FocusPhase.Work, DateTimeOffset? EndsUtc = null, int? PausedSeconds = null);
 
+internal sealed record DesktopTodo(Guid Id, string Title, DateOnly? Due, string? Attachment, bool Completed = false)
+{
+    internal const int Limit = 40;
+    internal bool IsValid => Id != Guid.Empty && Title is { Length: > 0 and <= 80 } &&
+        !string.IsNullOrWhiteSpace(Title) && !Title.Any(char.IsControl) &&
+        (Attachment is null || string.Equals(Attachment, DesktopPanelStore.LocalPath(Attachment), StringComparison.OrdinalIgnoreCase));
+}
+
 internal sealed record DesktopWidget(Guid Id, WidgetKind Kind, bool Wide = false)
 {
     public WeatherCity? City { get; init; }
@@ -29,6 +37,7 @@ internal sealed record DesktopWidget(Guid Id, WidgetKind Kind, bool Wide = false
     public int FocusMinutes { get; init; } = 25;
     public int BreakMinutes { get; init; } = 5;
     public FocusTimer? Timer { get; init; }
+    public DesktopTodo[]? Tasks { get; init; }
 
     internal FocusTimer CurrentTimer => Timer ?? new();
     internal bool IsValid => Id != Guid.Empty && (Kind switch
@@ -40,6 +49,8 @@ internal sealed record DesktopWidget(Guid Id, WidgetKind Kind, bool Wide = false
         WidgetKind.Focus => FocusMinutes is >= 1 and <= 180 && BreakMinutes is >= 1 and <= 60 &&
             Enum.IsDefined(CurrentTimer.Phase) && CurrentTimer.PausedSeconds is null or >= 1 and <= 10800 &&
             (CurrentTimer.EndsUtc is null || CurrentTimer.PausedSeconds is null),
+        WidgetKind.Todo => Tasks is null || Tasks.Length <= DesktopTodo.Limit &&
+            Tasks.All(item => item is { IsValid: true }) && Tasks.DistinctBy(item => item.Id).Count() == Tasks.Length,
         _ => false
     });
 }
@@ -53,6 +64,7 @@ internal static class WidgetDisplay
         WidgetKind.Calendar => "月历",
         WidgetKind.Countdown => "倒数日",
         WidgetKind.Focus => "专注计时",
+        WidgetKind.Todo => "待办",
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
 

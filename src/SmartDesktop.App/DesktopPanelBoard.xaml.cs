@@ -29,6 +29,7 @@ internal partial class DesktopPanelBoard : Window
     private readonly DispatcherTimer _collapseTimer = new() { Interval = TimeSpan.FromMilliseconds(440) };
     private readonly DispatcherTimer _dragScroll = new() { Interval = TimeSpan.FromMilliseconds(32) };
     private readonly DispatcherTimer _widgetClock = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly DispatcherTimer _iconTimer = new() { Interval = TimeSpan.FromSeconds(10) };
     private IDesktopBoardCard? _draggedCard;
     private string? _dragToken;
     private bool _visibleRefreshQueued;
@@ -68,6 +69,7 @@ internal partial class DesktopPanelBoard : Window
             }
         };
         _dragScroll.Tick += (_, _) => ScrollCardDrag();
+        _iconTimer.Tick += (_, _) => CheckVisibleIcons();
         _widgetClock.Tick += (_, _) =>
         {
             var now = DateTimeOffset.UtcNow;
@@ -151,7 +153,7 @@ internal partial class DesktopPanelBoard : Window
                 CardsGrid.Children.Add(card);
             }
         }
-        RefreshWidgetClock();
+        RefreshCardTimers();
         if (layoutChanged)
         {
             _order = order;
@@ -230,7 +232,7 @@ internal partial class DesktopPanelBoard : Window
         if (expanded == _expanded) return;
         if (!expanded) _collapsedOffset = BoardScroll.VerticalOffset;
         _expanded = expanded;
-        RefreshWidgetClock();
+        RefreshCardTimers();
         RefreshEdge();
         var transition = ++_transition;
         var wasVisible = BoardSurface.Visibility == Visibility.Visible;
@@ -307,10 +309,18 @@ internal partial class DesktopPanelBoard : Window
         e.Handled = true;
     }
 
-    private void RefreshWidgetClock()
+    private void RefreshCardTimers()
     {
         if (_expanded && _cards.Values.Any(card => card is DesktopWidgetCard)) _widgetClock.Start();
         else _widgetClock.Stop();
+        if (_expanded && _owner.UseShellIcons && _cards.Values.Any(card => card is DesktopPanelCard)) _iconTimer.Start();
+        else _iconTimer.Stop();
+    }
+
+    internal void CheckVisibleIcons(bool force = false)
+    {
+        foreach (var card in _cards.Values.OfType<DesktopPanelCard>())
+            if (card.IsInViewport) card.RefreshVisibleIcons(force);
     }
 
     internal void AttachTitleDrag(UIElement title, IDesktopBoardCard card)
@@ -508,6 +518,7 @@ internal partial class DesktopPanelBoard : Window
         _collapseTimer.Stop();
         _dragScroll.Stop();
         _widgetClock.Stop();
+        _iconTimer.Stop();
         foreach (var card in _cards.Values) card.SetViewportVisibility(false);
         _allowClose = true;
         Close();

@@ -43,235 +43,16 @@ public partial class MainWindow
         }
         try
         {
-            var moveRoot = Path.GetFullPath(Path.Combine(folder, $"archive-{Guid.NewGuid():N}"));
-            var desktop = Directory.CreateDirectory(Path.Combine(moveRoot, "Desktop fixture")).FullName;
-            var data = Path.Combine(moveRoot, "Settings");
-            var archivePath = DesktopArchive.StorageDirectory(data, desktop)!;
-            var archiveStore = new DesktopPanelStore(data);
-            var archive = new DesktopArchive(archiveStore, desktop, archivePath);
-            var document = Path.Combine(desktop, "用例.txt");
-            var shortcut = Path.Combine(desktop, "启动快捷方式.lnk");
-            var directory = Directory.CreateDirectory(Path.Combine(desktop, "用例文件夹")).FullName;
-            File.WriteAllText(document, "document payload");
-            File.WriteAllText(shortcut, "synthetic shortcut bytes");
-            File.WriteAllText(Path.Combine(directory, "child.txt"), "nested payload");
-            var original = new[] { document, shortcut, directory };
-            var manual = new DesktopPanel(Guid.NewGuid(), "手动收藏", [document]);
-            archiveStore.Save([manual]);
-            var archivedPlan = new AiDesktopPanelPlan([new("已收纳资料",
-                original.Select((path, index) => new AiPanelItem($"p{index}", Path.GetFileName(path), path, AiCandidateAction.Archive)).ToArray())], 0);
-            using (var archivedPanels = new DesktopPanels(this, false, archive))
-            {
-                archivedPanels.Start();
-                Check(archivedPanels.Apply(archivedPlan) is null, "approved archive plan applies to the synthetic desktop");
-                var state = archiveStore.Read();
-                var entries = state.Archive!;
-                var destinations = entries.Select(entry => entry.StoredPath).ToArray();
-                Check(!File.Exists(document) && !File.Exists(shortcut) && !Directory.Exists(directory) &&
-                    File.ReadAllText(destinations[0]) == "document payload" &&
-                    File.ReadAllText(destinations[1]) == "synthetic shortcut bytes" &&
-                    File.ReadAllText(Path.Combine(destinations[2], "child.txt")) == "nested payload",
-                    "original file, shortcut and directory are moved without changing their contents");
-                // 被智能整理接管的项目会从旧分区移走引用（「仅移动分区引用」），
-                // 保留旧引用会让同一项目在两张卡片里重复出现。
-                Check(state.Panels.Single(panel => panel.AiManaged).Paths.SequenceEqual(destinations) &&
-                    state.Panels.Single(panel => panel.Id == manual.Id).Paths.Length == 0 &&
-                    state.Pending is null,
-                    "existing and new components open the new paths after an atomic commit");
-                File.WriteAllText(document, "new unrelated document");
-                Check(archivedPanels.RestoreArchive(entries)?.Contains("已有") == true &&
-                    File.ReadAllText(document) == "new unrelated document" && File.Exists(destinations[0]) &&
-                    archivedPanels.Panels.Single(panel => panel.AiManaged).Paths.SequenceEqual(destinations),
-                    "restore conflicts leave the unrelated file and existing board references intact");
-                File.Delete(document);
-                Check(archivedPanels.RestoreArchive(entries) is null &&
-                    File.ReadAllText(document) == "document payload" && File.Exists(shortcut) && Directory.Exists(directory) &&
-                    archiveStore.Read().Archive!.Length == 0 &&
-                    archiveStore.Load().Single().Id == manual.Id && archiveStore.Load().Single().Paths.Length == 0 &&
-                    archivedPanels.Board!.Cards.Single().PanelId == manual.Id,
-                    "restoring all files removes their aliases and the emptied smart card, while keeping the manual card");
-
-                Check(archivedPanels.Apply(archivedPlan) is null, "archive fixture for second pass is ready");
-                var archivedShortcut = archiveStore.Read().Archive!.Single(item => item.OriginalPath == shortcut);
-                var regain = new AiDesktopPanelPlan([new(manual.Name,
-                    [new("regroup", "启动快捷方式", archivedShortcut.StoredPath, AiCandidateAction.Regroup)])], 2);
-                Check(archivedPanels.Apply(regain) is null && archivedPanels.Panels.Length == 2 &&
-                    archivedPanels.Panels[0].Id == manual.Id && archivedPanels.Panels[0].Paths.SequenceEqual([archivedShortcut.StoredPath]) &&
-                    archiveStore.Read().Archive!.Length == 3 && File.Exists(archivedShortcut.StoredPath),
-                    "regrouping reuses a matching manual card and keeps the stored shortcut at the same path");
-                foreach (var panel in archivedPanels.Panels) archivedPanels.Delete(panel.Id);
-                Check(archivedPanels.ResetSummary() == new AiResetSummary(0, 3, 0),
-                    "reset summarizes every stored project even with no surviving card");
-                File.WriteAllText(shortcut, "new shortcut at the destination");
-                Check(archivedPanels.ResetAll()?.Contains("已有") == true && archiveStore.Read().Archive!.Length == 3 &&
-                    File.Exists(archivedShortcut.StoredPath) && File.ReadAllText(shortcut) == "new shortcut at the destination",
-                    "reset shows the conflict inline and preserves the archived and replacement files");
-                File.Delete(shortcut);
-                Check(archivedPanels.ResetAll() is null && archiveStore.Read().Archive!.Length == 0 &&
-                    File.ReadAllText(document) == "document payload" && File.Exists(shortcut) && Directory.Exists(directory),
-                    "reset returns all orphaned originals without requiring any partition");
-            }
-            var pendingMoves = archive.Prepare(archivedPlan.Groups.SelectMany(group => group.Items));
-            archiveStore.SaveState(archiveStore.Read() with { Pending = new(false, pendingMoves) });
-            Directory.CreateDirectory(Path.GetDirectoryName(pendingMoves[0].StoredPath)!);
-            File.Move(document, pendingMoves[0].StoredPath);
-            var recoveredArchive = new DesktopArchive(archiveStore, desktop, archivePath);
-            recoveredArchive.Load();
-            Check(File.Exists(document) && !File.Exists(pendingMoves[0].StoredPath) && archiveStore.Read().Pending is null,
-                "startup rolls back a simulated interrupted move before exposing the old components");
-            var collisionMoves = recoveredArchive.Prepare(archivedPlan.Groups.SelectMany(group => group.Items));
-            var destination = collisionMoves[1].StoredPath;
-            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-            File.WriteAllText(destination, "unrelated");
-            var conflictFailed = false;
-            try { recoveredArchive.Apply([], collisionMoves); }
-            catch (IOException) { conflictFailed = true; }
-            Check(conflictFailed && File.Exists(document) && File.ReadAllText(destination) == "unrelated" && archiveStore.Read().Pending is null,
-                "a colliding destination prevents the batch and preserves both files");
-            var blockedMoves = recoveredArchive.Prepare(archivedPlan.Groups.SelectMany(group => group.Items));
-            var blockedFailed = false;
-            using (File.Open(shortcut, FileMode.Open, FileAccess.Read, FileShare.Read))
-            {
-                try { recoveredArchive.Apply([], blockedMoves); }
-                catch (IOException) { blockedFailed = true; }
-            }
-            Check(blockedFailed && File.Exists(document) && File.Exists(shortcut) &&
-                !File.Exists(blockedMoves[0].StoredPath) && archiveStore.Read().Pending is null,
-                "a locked source rolls back the earlier rename and clears the transaction");
-
-            var other = new DesktopPanel(Guid.NewGuid(), "另一个分区", []);
-            archiveStore.Save([manual with { Paths = [shortcut] }, other with { Paths = [shortcut] }]);
-            using (var shortcuts = new DesktopPanels(this, false, new DesktopArchive(archiveStore, desktop, archivePath)))
-            {
-                shortcuts.Start();
-                var first = shortcuts.Board!.Cards[0];
-                var second = shortcuts.Board.Cards[1];
-                var intake = new DataObject(DataFormats.FileDrop, new[] { shortcut });
-                Check(shortcuts.Drop(first, intake, null), "dropping a legacy desktop reference archives the actual shortcut");
-                var archived = archiveStore.Read().Archive!.Single();
-                Check(!File.Exists(shortcut) && File.ReadAllText(archived.StoredPath) == "synthetic shortcut bytes" &&
-                    archiveStore.Load().All(panel => panel.Paths.SequenceEqual([archived.StoredPath])),
-                    "desktop drop preserves shortcut contents and retargets other references");
-                File.WriteAllText(shortcut, "unrelated replacement");
-                Check(!shortcuts.ReturnShortcutToDesktop(first, archived.StoredPath) &&
-                    File.ReadAllText(shortcut) == "unrelated replacement" && File.Exists(archived.StoredPath) &&
-                    archiveStore.Load()[0].Paths.SequenceEqual([archived.StoredPath]),
-                    "a conflicting desktop drop preserves the file, reference and archive record");
-                File.Delete(shortcut);
-                Check(shortcuts.ReturnShortcutToDesktop(first, archived.StoredPath) &&
-                    File.ReadAllText(shortcut) == "synthetic shortcut bytes" && !File.Exists(archived.StoredPath) &&
-                    archiveStore.Read().Archive!.Length == 0 && archiveStore.Read().Pending is null &&
-                    archiveStore.Load().All(panel => panel.Paths.Length == 0),
-                    "dragging a stored shortcut home clears all references and restores the original only once");
-                Check(shortcuts.AddReference(first.PanelId, shortcut) is null && shortcuts.AddReference(second.PanelId, shortcut) is null &&
-                    shortcuts.ReturnShortcutToDesktop(second, shortcut) && File.Exists(shortcut) &&
-                    archiveStore.Load().All(panel => panel.Paths.Length == 0),
-                    "dragging out a legacy reference keeps the desktop shortcut and clears both references");
-            }
-
-            var sharedDesktop = Directory.CreateDirectory(Path.Combine(moveRoot, "Shared desktop fixture")).FullName;
-            var sharedShortcut = Path.Combine(sharedDesktop, "多人可用.lnk");
-            File.WriteAllText(sharedShortcut, "shared shortcut bytes");
-            var externalFile = Path.Combine(moveRoot, "外部文件.txt");
-            File.WriteAllText(externalFile, "external fixture");
-            var oldSmart = new DesktopPanel(Guid.NewGuid(), "旧智能分区", [sharedShortcut, document]) { AiManaged = true };
-            var oldEmpty = new DesktopPanel(Guid.NewGuid(), "旧空分区", []) { AiManaged = true };
-            var mixed = new DesktopPanel(Guid.NewGuid(), "混合智能分区", [externalFile, sharedShortcut]) { AiManaged = true };
-            archiveStore.Save([manual with { Paths = [] }, oldSmart, oldEmpty, mixed]);
-            using (var cleanup = new DesktopPanels(this, false, new DesktopArchive(archiveStore, desktop, archivePath, sharedDesktop)))
-            {
-                cleanup.Start();
-                Check(cleanup.Panels.Select(panel => panel.Id).SequenceEqual([manual.Id, mixed.Id]) &&
-                    archiveStore.Load().Last().Paths.SequenceEqual([externalFile]) && File.Exists(document) &&
-                    File.ReadAllText(sharedShortcut) == "shared shortcut bytes",
-                    "upgrading legacy data cleans public and stale personal aliases and prunes empty smart cards without touching originals");
-                var sharedPlan = new AiDesktopPanelPlan([new("共享", [new("shared", "共享", sharedShortcut)])], 0);
-                var card = cleanup.Board!.Cards[0];
-                Check(cleanup.Apply(sharedPlan) == DesktopPanels.SharedDesktopNotice &&
-                    cleanup.AddReference(card.PanelId, sharedShortcut) == DesktopPanels.SharedDesktopNotice &&
-                    !cleanup.Drop(card, new DataObject(DataFormats.FileDrop, new[] { sharedShortcut }), null) &&
-                    archiveStore.Load().All(panel => !panel.Paths.Contains(sharedShortcut)),
-                    "a shared desktop icon cannot recreate duplicates through AI, path entry, or drag-and-drop");
-                Check(cleanup.Apply(new AiDesktopPanelPlan([new("新归属", [new("external", "外部", externalFile)])], 0)) is null &&
-                    archiveStore.Load().Select(panel => panel.Name).SequenceEqual([manual.Name, "新归属"]) &&
-                    File.ReadAllText(externalFile) == "external fixture",
-                    "reorganizing prunes an emptied smart group while preserving empty manual groups and unrelated originals");
-                var sharedDocument = Path.Combine(sharedDesktop, "普通共享文件.txt");
-                File.WriteAllText(sharedDocument, "keep shared document");
-                Check(cleanup.SetIncludeSharedDesktop(true) is null && archiveStore.Read().IncludeSharedDesktop &&
-                    cleanup.CanArchiveShared(sharedShortcut) && !cleanup.CanArchiveShared(sharedDocument) &&
-                    cleanup.AddPaths(manual.Id, [sharedShortcut], archiveDesktopShortcuts: false, sharedConfirmed: false) is not null &&
-                    File.Exists(sharedShortcut), "shared opt-in persists and still requires a confirmed shortcut move");
-                var publicPlan = new AiDesktopPanelPlan([new("已收纳公用快捷方式",
-                    [new("shared", "多人可用", sharedShortcut, AiCandidateAction.Archive)])], 0);
-                Check(cleanup.Apply(publicPlan) is null && !File.Exists(sharedShortcut),
-                    "an approved AI plan archives a public desktop shortcut without leaving a second icon");
-                var entry = cleanup.ArchiveItems.Single();
-                Check(File.ReadAllText(entry.StoredPath) == "shared shortcut bytes" && entry.OriginalPath == sharedShortcut &&
-                    cleanup.Panels.Count(panel => panel.Paths.Contains(entry.StoredPath)) == 1 && File.Exists(sharedDocument),
-                    "public shortcut archive keeps the original public location and one working panel reference");
-                File.WriteAllText(sharedShortcut, "unrelated replacement shortcut");
-                Check(cleanup.RestoreArchive([entry])?.Contains("已有") == true &&
-                    File.ReadAllText(sharedShortcut) == "unrelated replacement shortcut" && File.Exists(entry.StoredPath),
-                    "public restore rejects a name conflict and keeps both files");
-                File.Delete(sharedShortcut);
-                Check(cleanup.SetIncludeSharedDesktop(false) is null && cleanup.RestoreArchive([entry]) is null &&
-                    File.ReadAllText(sharedShortcut) == "shared shortcut bytes" && !File.Exists(entry.StoredPath) &&
-                    cleanup.Panels.All(panel => !panel.Paths.Contains(entry.StoredPath) && !panel.Paths.Contains(sharedShortcut)),
-                    "disabling future intake still permits restore to Public Desktop and removes the panel alias");
-                Check(cleanup.SetIncludeSharedDesktop(true) is null &&
-                    cleanup.AddPaths(manual.Id, [sharedShortcut], archiveDesktopShortcuts: false, sharedConfirmed: true) is null &&
-                    !File.Exists(sharedShortcut) && File.Exists(cleanup.ArchiveItems.Single().StoredPath),
-                    "confirmed manual intake also archives the original shared shortcut");
-            }
-            using (var reopened = new DesktopPanels(this, false, new DesktopArchive(archiveStore, desktop, archivePath, sharedDesktop)))
-            {
-                reopened.Start();
-                Check(reopened.IncludeSharedDesktop && reopened.ArchiveItems.Single().OriginalPath == sharedShortcut &&
-                    reopened.ResetAll() is null && File.Exists(sharedShortcut) && reopened.Panels.Length == 0,
-                    "restart preserves shared settings and one-click reset restores the public shortcut");
-                var candidates = AiCandidates.Collect([sharedShortcut], [], [], Path.Exists);
-                AiDesktopPanelPlan? confirmed = null;
-                var editor = new OrganizeView(EmptySnapshot(), [], null, new AiSettingsFile(null), true, candidates)
-                {
-                    CanArchiveShared = reopened.CanArchiveShared,
-                    ApplyPlan = plan => { confirmed = plan; return null; }
-                };
-                try
-                {
-                    editor.Intent.Text = "把公用桌面的合成快捷方式加入工具分区";
-                    editor.AnalyzeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
-                    editor.PreviewButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    Check(editor.PreviewWarning.Text.Contains("所有账户") && editor.PreviewWarning.Text.Contains("1 个公用桌面") &&
-                        confirmed is null && File.Exists(sharedShortcut), "AI preview describes the shared impact before any move");
-                    editor.ConfirmButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    Check(confirmed?.Moves.Single().Path == sharedShortcut,
-                        "confirmed AI preview classifies a selected public shortcut as a real archive operation");
-                }
-                finally { editor.Dispose(); }
-            }
-            var interruptedShared = new DesktopArchive(archiveStore, desktop, archivePath, sharedDesktop);
-            interruptedShared.Load();
-            var pendingShared = interruptedShared.Prepare([sharedShortcut]);
-            archiveStore.SaveState(archiveStore.Read() with { Pending = new(false, pendingShared) });
-            Directory.CreateDirectory(Path.GetDirectoryName(pendingShared[0].StoredPath)!);
-            File.Move(sharedShortcut, pendingShared[0].StoredPath);
-            interruptedShared.Load();
-            Check(File.Exists(sharedShortcut) && !File.Exists(pendingShared[0].StoredPath) && archiveStore.Read().Pending is null,
-                "startup rolls back a recorded shared move that can be restored with current permissions");
-            var shellLink = Path.Combine(moveRoot, "测试 Windows 搬移.url");
-            var shellMoved = Path.Combine(sharedDesktop, Path.GetFileName(shellLink));
-            File.WriteAllText(shellLink, "[InternetShortcut]\r\nURL=https://example.invalid/\r\n");
-            SharedShortcutMove.Move(0, shellLink, shellMoved);
-            Check(!File.Exists(shellLink) && File.ReadAllText(shellMoved).Contains("example.invalid"),
-                "Windows Shell moves the synthetic shortcut file itself via the file operation callback");
-            File.WriteAllText(shellLink, "separate file");
-            var shellConflict = false;
-            try { SharedShortcutMove.Move(0, shellLink, shellMoved); }
-            catch (IOException) { shellConflict = true; }
-            Check(shellConflict && File.ReadAllText(shellLink) == "separate file" && File.ReadAllText(shellMoved).Contains("example.invalid"),
-                "Windows Shell wrapper protects a conflicting destination");
+            VerifyWindowChrome(Check);
+            await VerifyDesktopDataSafetyAsync(folder, Check);
+            VerifyRelink(folder, Check);
+            VerifyBoardHistory(folder, Check);
+            VerifyPanelPresentation(folder, Check);
+            VerifyUninstallRestoration(folder, Check);
+            var document = Path.GetFullPath(Path.Combine(folder, "候选文档.txt"));
+            var shortcut = Path.GetFullPath(Path.Combine(folder, "候选快捷方式.lnk"));
+            File.WriteAllText(document, "synthetic document");
+            File.WriteAllText(shortcut, "synthetic shortcut");
             var panelRoot = Path.Combine(folder, $"desktop-panels-{Guid.NewGuid():N}");
             var firstPanel = new DesktopPanel(Guid.NewGuid(), "课程", []);
             var secondPanel = new DesktopPanel(Guid.NewGuid(), "工具", []);
@@ -298,7 +79,7 @@ public partial class MainWindow
                 File.WriteAllText(sampleFile, "synthetic");
                 var fileIcon = await DesktopFileIcons.GetAsync(sampleFile);
                 var folderIcon = await DesktopFileIcons.GetAsync(Path.GetDirectoryName(sampleFile)!);
-                Check(fileIcon is { IsFrozen: true, PixelWidth: > 0 } && folderIcon is { IsFrozen: true, PixelWidth: > 0 },
+                Check(fileIcon.Image is { IsFrozen: true, PixelWidth: > 0 } && folderIcon.Image is { IsFrozen: true, PixelWidth: > 0 },
                     "Windows Shell returns shareable icons for a local file and folder");
                 var external = new DataObject(DataFormats.FileDrop, new[] { sampleFile });
                 Check(panels.DropEffect(external, DragDropEffects.Move) == DragDropEffects.None &&
@@ -540,6 +321,8 @@ public partial class MainWindow
             Height = MinHeight;
             await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
             await Click(NewPanelButton);
+            Check(NavStrip.Orientation == Orientation.Horizontal && NavColumn.Width.Value == 0,
+                "the compact manager places navigation above the content");
             var nameBounds = NameConfirmButton.TransformToAncestor(this).TransformBounds(new Rect(NameConfirmButton.RenderSize));
             Check(nameBounds.Bottom <= ActualHeight && nameBounds.Right <= ActualWidth,
                 "the naming bar stays inside the minimum window size");
@@ -550,6 +333,8 @@ public partial class MainWindow
             Width = 1000;
             Height = 680;
             await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+            Check(NavStrip.Orientation == Orientation.Vertical && NavColumn.Width.Value == 168,
+                "the wide manager returns navigation to the left rail");
             await Capture($"{folder}/08-normal-size.png");
 
             // ---------- 一键取消全部分区 ----------
@@ -714,7 +499,7 @@ public partial class MainWindow
                     Check(moved.Read() == (true, false), "a moved executable detects its stale registration");
                     CloseGuide();
                     var archivedSource = ArchiveList.ItemsSource;
-                    ArchiveList.ItemsSource = new[] { new ArchiveRow("测试", document, new(document, shortcut)) };
+                    ArchiveList.ItemsSource = new[] { new ArchiveRow(new(document, shortcut), DesktopItemAvailability.Read(shortcut)) };
                     AutoStartRegistration = moved;
                     RefreshAutoStart();
                     Check(StartupReminder.IsVisible && Equals(ReminderAutoStartButton.Content, "更新自启动路径") &&
@@ -736,7 +521,7 @@ public partial class MainWindow
                 !DesktopArchive.IsRunningAppPath(runningFolder + "-other"),
                 "the current app folder stays out of desktop moves without excluding similarly named folders");
             var appFolderBlocked = false;
-            try { archive.Prepare([runningFolder]); }
+            try { new DesktopArchive(new DesktopPanelStore(null), null, null).Prepare([runningFolder]); }
             catch (IOException error) when (error.Message == DesktopArchive.RunningAppNotice) { appFolderBlocked = true; }
             Check(appFolderBlocked, "the archive refuses to prepare a move that would move the running app folder");
             var leaseName = $"Local\\SmartDesktop.SelfTest.{Guid.NewGuid():N}";

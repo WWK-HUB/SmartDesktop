@@ -61,7 +61,7 @@ public partial class MainWindow : Window
             "点「新建分区」命名后就能拖入文件。也可以到「智能整理」让模型按你的要求分组，候选来自桌面、已有分区和已收纳项目。",
             "智能整理需要先在「模型连接」里填写服务地址、模型并同意数据授权；不授权也能手动建分区。"),
         ("预览与确认",
-            "智能整理分三步：选择图标与需求 → 编辑方案 → 确认应用。确认前会列出桌面搬入收纳、已收纳重新分组、仅移动引用、保持原状各多少项。",
+            "智能整理分三步：选择图标与需求 → 编辑方案 → 确认应用。预览会区分备份后移出桌面的快捷方式、已有收纳的重新分组，以及保留原文件的引用。",
             "应用后分区会出现在桌面右侧，原有分区顺序保留。"),
         ("恢复与退出",
             "「分区」页可以一键取消所有分区并恢复桌面，已收纳的项目会回到原桌面，图标位置由 Windows 安排。",
@@ -82,7 +82,8 @@ public partial class MainWindow : Window
         }
         InitializeComponent();
         // 卡片菜单、托盘与分区页都调用这个窗口的公开入口，输入与确认只在页面里发生。
-        _desktopPanels = new DesktopPanels(this, (session as NativeSession)?.Store.RootPath, _mock is null);
+        var recoveryParent = session is NativeSession { UsesDefaultSettings: true } ? DesktopRecoveryLibrary.DefaultParent : null;
+        _desktopPanels = new DesktopPanels(this, (session as NativeSession)?.Store.RootPath, _mock is null, recoveryParent);
         _desktopPanels.Changed += RefreshPanels;
         AppearanceEditor.AppearanceChanged += QueueAppearanceSave;
         _appearanceTimer.Tick += (_, _) => FlushAppearance();
@@ -98,9 +99,9 @@ public partial class MainWindow : Window
         }
         AdapterText.Text = $"适配器：{_session.AdapterSummary}";
         AvailabilityText.Text = _session.AvailabilityNote;
-        AdapterBadge.Text = _mock is null ? "Native" : "Mock";
+        AdapterBadge.Text = _mock is null ? "" : "演示模式";
         StorageText.Text = _session is NativeSession storageSource
-            ? $"分区、收纳记录与模型设置保存在 {storageSource.Store.RootPath}。删除分区不会删除文件本身。"
+            ? $"模型与应用设置位于 {storageSource.Store.RootPath}。启用恢复目录后，分区与收纳记录会保存在恢复备份内。"
             : "演示模式使用内存中的合成数据，不读写真实桌面或个人文件。";
         Loaded += OnLoaded;
         ShowPage("分区");
@@ -210,6 +211,7 @@ public partial class MainWindow : Window
     private void ShowPage(string page)
     {
         if (_page == "个性化" && page != _page) FlushAppearance();
+        if (_page == "设置" && page != _page) CloseUninstall();
         _page = page;
         PanelsPage.Visibility = page == "分区" ? Visibility.Visible : Visibility.Collapsed;
         OrganizePage.Visibility = page == "智能整理" ? Visibility.Visible : Visibility.Collapsed;
@@ -223,8 +225,10 @@ public partial class MainWindow : Window
         })
         {
             button.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
-            button.Foreground = active ? Brushes.White : (Brush)FindResource("Ink");
-            button.Background = active ? (Brush)FindResource("Accent") : Brushes.Transparent;
+            button.Foreground = (Brush)FindResource(active ? "RailText" : "RailMuted");
+            button.Background = active ? (Brush)FindResource("NavSelection") : Brushes.Transparent;
+            button.BorderBrush = active ? (Brush)FindResource("NavSelectionEdge") : Brushes.Transparent;
+            System.Windows.Automation.AutomationProperties.SetItemStatus(button, active ? "当前页面" : "");
         }
         if (page == "分区") RefreshPanels();
         if (page == "智能整理") RefreshOrganizeChrome();
@@ -244,7 +248,7 @@ public partial class MainWindow : Window
     };
 
     /// <summary>
-    /// 轻微上移 + 淡入，150 ms。只在页面切换时跑一次，列表滚动和卡片拖动不参与动画。
+    /// 页面与教程的短过渡，遵循 Windows 动画设置。
     /// 系统关闭动画效果时直接跳过，不做折中时长。
     /// </summary>
     private static void Animate(FrameworkElement element)
@@ -265,12 +269,12 @@ public partial class MainWindow : Window
             return;
         }
 
-        var duration = TimeSpan.FromMilliseconds(150);
+        var duration = TimeSpan.FromMilliseconds(160);
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        element.Opacity = 0;
-        translate.Y = 8;
-        element.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, duration) { EasingFunction = ease });
-        translate.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(8, 0, duration) { EasingFunction = ease });
+        element.Opacity = 1;
+        translate.Y = 0;
+        element.BeginAnimation(OpacityProperty, new DoubleAnimation(.15, 1, duration) { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
+        translate.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(7, 0, duration) { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
     }
 
     private void PanelsNav_Click(object sender, RoutedEventArgs e) => ShowPanels();
@@ -300,13 +304,15 @@ public partial class MainWindow : Window
 
     private void RefreshSettings()
     {
+        RefreshUninstall();
         RefreshAutoStart();
         RefreshBoardOnTop();
+        RefreshRecoverySettings();
         IncludeSharedDesktopBox.IsChecked = _desktopPanels.IncludeSharedDesktop;
         IncludeSharedDesktopBox.IsEnabled = _desktopPanels.SupportsSharedDesktop;
         SharedDesktopHint.Text = _desktopPanels.SupportsSharedDesktop
-            ? "收纳后，同机所有账户的桌面都会少掉这些图标。恢复会放回公用桌面。Windows 可能要求管理员确认。智能整理按模型授权发送所选快捷方式的元数据。"
-            : "此模式下公用桌面整理不可用。正式模式需要公用桌面与本机数据目录位于同一磁盘。";
+            ? "关闭时添加公用桌面项目会保留原位置。开启后，确认收纳的快捷方式会从同机所有账户的桌面移除。Windows 可能要求管理员确认。"
+            : "可以添加公用桌面项目的引用。要移出公用桌面上的快捷方式，请使用位于同一磁盘的恢复位置。";
         AiStateText.Text = _mock is not null
             ? "演示模式使用合成响应，不发起网络请求，也不需要授权。"
             : ModelState();
@@ -447,8 +453,16 @@ public partial class MainWindow : Window
     /// <summary>分区页的一行：名称、项数、Id。</summary>
     internal sealed record PanelRow(Guid Id, string Name, string Summary);
 
-    /// <summary>收纳页的一行：显示名、原路径与原始记录。</summary>
-    internal sealed record ArchiveRow(string Name, string OriginalPath, ArchivedDesktopItem Item);
+    internal sealed record ArchiveRow(ArchivedDesktopItem Item, DesktopItemAvailability Availability)
+    {
+        public string Name => Path.GetFileName(Item.OriginalPath);
+        public string OriginalPath => Item.OriginalPath;
+        public string StoredPath => Item.StoredPath;
+        public bool Available => Availability.Available;
+        public bool CanMigrate => Available && Item.BackupHash is null;
+        public bool NeedsRelink => !Available && (Item.ReplacementPath is not { } replacement || !Path.Exists(replacement));
+        public string? Problem => Available ? null : NeedsRelink ? Availability.Message : $"已重新关联 · {Item.ReplacementPath}";
+    }
 
     private void RefreshPanels()
     {
@@ -468,8 +482,17 @@ public partial class MainWindow : Window
         PanelsSummary.Visibility = _desktopPanels.StoreInvalid ? Visibility.Visible : Visibility.Collapsed;
 
         var archived = _desktopPanels.ArchiveItems
-            .Select(item => new ArchiveRow(Path.GetFileName(item.OriginalPath), item.OriginalPath, item))
+            .Select(item => new ArchiveRow(item, DesktopItemAvailability.Read(item.StoredPath)))
             .ToArray();
+        var unavailable = archived.Count(row => row.NeedsRelink);
+        ArchiveHealthNotice.Visibility = unavailable > 0 || _desktopPanels.StoreInvalid || _desktopPanels.PendingRecovery
+            ? Visibility.Visible : Visibility.Collapsed;
+        ArchiveHealthHeading.Text = _desktopPanels.StoreInvalid || _desktopPanels.PendingRecovery
+            ? "请重新连接分区恢复目录" : "部分收纳项目不可用";
+        ArchiveHealthText.Text = _desktopPanels.StoreInvalid || _desktopPanels.PendingRecovery
+            ? "请检查收纳与恢复目录是否可用。重新连接可读取清单并处理未完成的操作。"
+            : unavailable == 0 ? "" :
+                $"{unavailable} 个收纳项目找不到或暂时无法访问。可在收纳清单选择「重新关联」，或放回备份后点击「重新检查」。";
         var firstArchive = ArchiveList.Items.Count == 0 && archived.Length > 0;
         ArchiveList.ItemsSource = archived;
         ArchiveHeading.Text = $"已收纳项目（{archived.Length}）";
@@ -479,9 +502,24 @@ public partial class MainWindow : Window
             _sentStartupReminder = _desktopPanels.NotifyStartupReminder();
         ArchiveEmpty.Visibility = archived.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         ArchiveHint.Visibility = archived.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        RestoreAllButton.IsEnabled = archived.Length != 0;
-        RetrySharedRecoveryButton.Visibility = _desktopPanels.SharedRecovery ? Visibility.Visible : Visibility.Collapsed;
+        RestoreAllButton.IsEnabled = archived.Any(row => row.Available) && !_desktopPanels.StoreInvalid;
+        RetryRecoveryButton.Visibility = _desktopPanels.PendingRecovery || _desktopPanels.StoreInvalid
+            ? Visibility.Visible : Visibility.Collapsed;
+        MigrateLegacyButton.Visibility = _desktopPanels.LegacyItems.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        MigrateLegacyButton.IsEnabled = archived.Any(row => row.CanMigrate) && !_desktopPanels.StoreInvalid;
+        var history = _desktopPanels.History;
+        HistoryHeading.Text = $"整理历史（{history.Length}）";
+        HistoryList.ItemsSource = history;
+        HistoryEmpty.Visibility = history.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         RefreshResetSummary();
+    }
+
+    private void UndoGrouping_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is not DesktopHistoryEntry entry || !entry.CanUndo) return;
+        var restores = entry.Archived.Length == 0 ? "" : $"\n将 {entry.Archived.Length} 个收纳快捷方式放回原桌面。{SharedRestoreNotice(entry.Archived)}";
+        Ask($"撤销 {entry.TimeText} 的「{entry.Title}」？\n{entry.Detail}{restores}",
+            () => Apply(_desktopPanels.UndoGrouping(entry.Id), "已撤销此次整理。"));
     }
 
     internal void RefreshResetSummary()
@@ -606,15 +644,16 @@ public partial class MainWindow : Window
 
     internal bool ConfirmOpen => ConfirmPanel.Visibility == Visibility.Visible;
 
-    internal void AskSharedIntake(Guid panel, string[] paths, bool archiveDesktopShortcuts)
+    internal void AskShortcutIntake(Guid panel, string[] paths, string[] shortcuts)
     {
         if (_closing) return;
-        var shared = paths.Where(_desktopPanels.IsOnSharedDesktop).ToArray();
-        var names = string.Join("、", shared.Take(8).Select(Path.GetFileName));
-        if (shared.Length > 8) names += $" 等 {shared.Length} 项";
+        var shared = shortcuts.Count(_desktopPanels.IsOnSharedDesktop);
+        var names = string.Join("、", shortcuts.Take(8).Select(Path.GetFileName));
+        if (shortcuts.Length > 8) names += $" 等 {shortcuts.Length} 项";
+        var notice = shared == 0 ? "" : $"\n其中 {shared} 个位于公用桌面。收纳会影响所有账户，Windows 可能要求管理员确认。";
         _desktopPanels.OpenManager();
-        Ask($"收纳公用桌面快捷方式「{names}」？\n这些图标会从所有账户的桌面移除。Windows 可能要求管理员确认。",
-            () => Apply(_desktopPanels.AddPaths(panel, paths, archiveDesktopShortcuts, sharedConfirmed: true), "已添加并收纳项目。"));
+        Ask($"收纳快捷方式「{names}」？\n应用会先验证独立备份，再将这些快捷方式移出桌面。其余项目保留原路径。{notice}",
+            () => Apply(_desktopPanels.AddPaths(panel, paths, shortcuts), "已添加项目并收纳确认的快捷方式。"));
     }
 
     internal void AskSharedRestore(ArchivedDesktopItem item)
@@ -624,9 +663,14 @@ public partial class MainWindow : Window
             () => Apply(_desktopPanels.RestoreArchive([item]), "已放回公用桌面，分区引用已移除。"));
     }
 
-    private void RetrySharedRecovery_Click(object sender, RoutedEventArgs e) => Ask(
-        "恢复上次中断的公用桌面操作？Windows 可能要求管理员确认。",
-        () => Apply(_desktopPanels.RetrySharedRecovery(), "已恢复上次中断的操作。"));
+    private void RetryRecovery_Click(object sender, RoutedEventArgs e)
+    {
+        if (_desktopPanels.SharedRecovery)
+            Ask("恢复上次中断的公用桌面操作？Windows 可能要求管理员确认。",
+                () => Apply(_desktopPanels.RetryRecovery(allowElevation: true), "已重新连接恢复目录。"));
+        else
+            Apply(_desktopPanels.RetryRecovery(allowElevation: false), "已重新连接分区恢复目录。");
+    }
 
     // ---------- 分区行操作 ----------
 
@@ -689,8 +733,8 @@ public partial class MainWindow : Window
         }
         var summary = _desktopPanels.ResetSummary();
         if (summary.Total == 0) { Status(summary.Describe()); return true; }
-        Ask($"{summary.Describe()}\n\n已收纳的项目会回到原桌面，图标位置由 Windows 安排。{SharedRestoreNotice(_desktopPanels.ArchiveItems)}",
-            () => Apply(_desktopPanels.ResetAll(), "已取消全部分区并恢复桌面。"));
+        Ask($"{summary.Describe()}\n\n先恢复可用项目。遇到失联或同名冲突时，应用会保留尚待处理的项目和分区。{SharedRestoreNotice(_desktopPanels.ArchiveItems)}",
+            () => RestoreAvailable(cancelPanels: true));
         return true;
     }
 
@@ -705,8 +749,8 @@ public partial class MainWindow : Window
     {
         var items = _desktopPanels.ArchiveItems;
         if (items.Length == 0) return;
-        Ask($"将全部 {items.Length} 个已收纳项目移回原桌面，并移除分区里的已恢复图标及空的智能分区？{SharedRestoreNotice(items)}",
-            () => Apply(_desktopPanels.RestoreArchive(items), $"已恢复 {items.Length} 个项目到桌面，分区引用已移除。"));
+        Ask($"恢复 {items.Length} 个收纳记录中当前可用的项目？失联或同名冲突的项目会保留在清单里。{SharedRestoreNotice(items)}",
+            () => RestoreAvailable(cancelPanels: false));
     }
 
     private string SharedRestoreNotice(ArchivedDesktopItem[] items)
@@ -731,12 +775,26 @@ public partial class MainWindow : Window
 
     private void ScanPanelButton_Click(object sender, RoutedEventArgs e) => Start(ScanAsync);
 
+    private void ArchiveHealthDetails_Click(object sender, RoutedEventArgs e)
+    {
+        ArchivedItemsMenu.IsExpanded = true;
+        ArchivedItemsMenu.BringIntoView();
+    }
+
+    private void CheckArchiveHealth_Click(object sender, RoutedEventArgs e)
+    {
+        var repaired = _desktopPanels.RepairArchiveShortcuts();
+        RefreshPanels();
+        Status(repaired == 0 ? "已重新检查收纳项目。" : $"已从备份修复 {repaired} 个快捷方式。");
+    }
+
     private async Task ScanAsync()
     {
         await Workspace.ScanAsync();
         _organize?.InvalidateObservation();
         Status(Workspace.ScanSummary ?? "已重新扫描桌面。");
         ShowPanels();
+        _ = _desktopPanels.RepairArchiveShortcuts();
     }
 
     // ---------- 智能整理 ----------
@@ -792,23 +850,12 @@ public partial class MainWindow : Window
         var candidates = AiCandidates.Collect(
             [.. paths.Values.Distinct(StringComparer.OrdinalIgnoreCase)],
             _desktopPanels.CandidatePanels(), _desktopPanels.CandidateArchive(),
-            _mock is null ? Path.Exists : null);
-        candidates = candidates with
-        {
-            Items = [.. candidates.Items.Select(item =>
-            {
-                if (_desktopPanels.IsOnSharedDesktop(item.Path) && !_desktopPanels.CanArchiveShared(item.Path))
-                    return item with { Selectable = false, Unavailable = _desktopPanels.SharedExclusion(item.Path) };
-                if (_mock is null && DesktopArchive.IsDirectChild(item.Path, DesktopArchive.UserDesktop) &&
-                    DesktopArchive.IsRunningAppPath(item.Path))
-                    return item with { Selectable = false, Unavailable = DesktopArchive.RunningAppNotice };
-                return item;
-            })]
-        };
+            _mock is null ? path => DesktopItemAvailability.Read(path).Available : null);
         var view = new OrganizeView(source, Workspace.CaptureLockedPersistentKeys(),
             _session.Shell as IAiDesktopMetadata, _aiSettings, _mock is not null, candidates, paths)
         {
-            CanArchiveShared = _desktopPanels.CanArchiveShared,
+            CanArchiveShortcut = _desktopPanels.CanArchiveShortcut,
+            IsSharedShortcut = _desktopPanels.IsOnSharedDesktop,
             ApplyPlan = plan => _observationInvalidationQueued || _closing || revision != _desktopPanels.Revision
                 ? "桌面或分区已更新，请刷新候选后重新生成方案。"
                 : _mock is null && plan.Groups.SelectMany(group => group.Items).Any(item => !Path.Exists(item.Path))
@@ -867,9 +914,14 @@ public partial class MainWindow : Window
         _guideStep = 0;
         GuidePanel.Visibility = Visibility.Visible;
         RenderGuide();
+        GuideNextButton.Focus();
     }
 
-    internal void CloseGuide() => GuidePanel.Visibility = Visibility.Collapsed;
+    internal void CloseGuide()
+    {
+        GuidePanel.Visibility = Visibility.Collapsed;
+        GuideButton.Focus();
+    }
 
     internal bool GuideOpen => GuidePanel.Visibility == Visibility.Visible;
 
@@ -877,12 +929,14 @@ public partial class MainWindow : Window
     {
         var step = GuideSteps[_guideStep];
         GuideStepCounter.Text = $"第 {_guideStep + 1} 步，共 {GuideSteps.Length} 步";
+        GuideProgress.Maximum = GuideSteps.Length;
+        GuideProgress.Value = _guideStep + 1;
         GuideTitle.Text = step.Title;
         GuideBody.Text = step.Body;
         GuideHint.Text = step.Hint;
         GuideBackButton.IsEnabled = _guideStep > 0;
         RefreshAutoStart();
-        GuideTitle.Focus();
+        Animate(GuideContent);
         if (System.Windows.Automation.Peers.AutomationPeer.ListenerExists(
                 System.Windows.Automation.Peers.AutomationEvents.LiveRegionChanged))
             UIElementAutomationPeer.CreatePeerForElement(GuideTitle)
@@ -938,6 +992,9 @@ public partial class MainWindow : Window
         if (e.Key == Key.Escape && Page == "小组件" && _widgetEditor is not null)
         { EndWidgetEdit(); e.Handled = true; return; }
         if (e.Key == Key.Escape && Page == "分区" && ConfirmOpen) { EndConfirm(); e.Handled = true; return; }
+        if (e.Key == Key.Escape && Page == "分区" && RelinkEditor.IsVisible) { CloseRelink(); e.Handled = true; return; }
+        if (e.Key == Key.Escape && Page == "设置" && UninstallConfirm.IsVisible && !_uninstallBusy)
+        { CloseUninstall(); e.Handled = true; return; }
         if (Keyboard.Modifiers == ModifierKeys.Alt)
         {
             var page = e.SystemKey switch
@@ -971,13 +1028,12 @@ public partial class MainWindow : Window
     internal async Task Capture(string path)
     {
         await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
-        // 页面切换有 150 ms 的淡入上移动画；截图若在这一步之前取，会拍到 Opacity≈0 的空白页。
-        // 取图前把当前页的动画直接落到终态，再把动画帧也推一次，保证拍到的是稳定画面。
-        var page = PageOf(_page);
-        page.BeginAnimation(OpacityProperty, null);
-        page.Opacity = 1;
-        if (page.RenderTransform is TranslateTransform translate)
+        // Wait for the page and tutorial content to be drawn at their settled positions.
+        foreach (var element in new[] { PageOf(_page), GuideContent })
         {
+            element.BeginAnimation(OpacityProperty, null);
+            element.Opacity = 1;
+            if (element.RenderTransform is not TranslateTransform translate) continue;
             translate.BeginAnimation(TranslateTransform.YProperty, null);
             translate.Y = 0;
         }

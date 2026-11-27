@@ -31,4 +31,11 @@ internal sealed class WindowsAutoStart(RegistryKey hive, string keyPath, string 
             key?.DeleteValue(ValueName, throwOnMissingValue: false);
         }
     }
+
+    internal void RemoveCurrent()
+    {
+        using var key = hive.OpenSubKey(keyPath, writable: true);
+        if (key is not null && string.Equals(key.GetValue(ValueName) as string, Command, StringComparison.OrdinalIgnoreCase))
+            key.DeleteValue(ValueName, throwOnMissingValue: false);
+    }
 }

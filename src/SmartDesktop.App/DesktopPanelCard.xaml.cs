@@ -14,27 +14,44 @@ internal partial class DesktopPanelCard : UserControl, IDesktopBoardCard
     private sealed class Item(string path) : INotifyPropertyChanged
     {
         public string Path { get; } = path;
-        public string Name
+        public string Name => PanelPresentation.Name(Path);
+        public bool Pinned { get; private set; }
+        private DesktopFileIcons.Result? _result;
+        public BitmapSource? Icon => _result?.Image;
+        public bool Unavailable => _result is { Availability.Available: false };
+        public string FallbackGlyph => (_result?.Availability.Kind ?? DesktopItemAvailability.KindFromPath(Path)) switch
         {
-            get
-            {
-                var file = System.IO.Path.GetFileName(Path);
-                if (file.Length == 0) return Path;
-                var extension = System.IO.Path.GetExtension(file);
-                return extension.Equals(".lnk", StringComparison.OrdinalIgnoreCase) ||
-                    extension.Equals(".url", StringComparison.OrdinalIgnoreCase) ? file[..^extension.Length] : file;
-            }
-        }
-        public BitmapSource? Icon { get; private set; }
+            DesktopItemKind.Folder => "\uE8B7",
+            DesktopItemKind.Shortcut => "\uE71B",
+            _ => "\uE7C3"
+        };
+        public string Tooltip => Unavailable ? $"{_result!.Value.Availability.Message}\n{Path}" : Path;
+        public string AccessibleName => Name + (Pinned ? "，已固定" : "") +
+            (Unavailable ? $"，{_result!.Value.Availability.Message}" : "");
         public event PropertyChangedEventHandler? PropertyChanged;
-        private bool _requested;
+        private bool _loading;
+        private long _nextCheck;
 
-        internal async void RequestIcon()
+        internal void SetPinned(bool pinned)
         {
-            if (_requested) return;
-            _requested = true;
-            Icon = await DesktopFileIcons.GetAsync(Path);
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Icon)));
+            if (Pinned == pinned) return;
+            Pinned = pinned;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
+        }
+
+        internal async void RequestIcon(bool force = false)
+        {
+            if (_loading || !force && Environment.TickCount64 < _nextCheck) return;
+            _loading = true;
+            try
+            {
+                var result = await DesktopFileIcons.GetAsync(Path);
+                _nextCheck = Environment.TickCount64 + 10_000;
+                if (_result == result) return;
+                _result = result;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
+            }
+            finally { _loading = false; }
         }
     }
 
@@ -48,6 +65,8 @@ internal partial class DesktopPanelCard : UserControl, IDesktopBoardCard
     private Item? _pressedItem;
     private bool _inViewport;
     private bool _iconRefreshQueued;
+    private PanelView _view;
+    private PanelSort _sort;
     internal Guid PanelId { get; }
     internal string PanelName => PanelTitle.Text;
     internal bool Wide { get; private set; }
@@ -81,17 +100,28 @@ internal partial class DesktopPanelCard : UserControl, IDesktopBoardCard
         Wide = panel.Wide;
         _height = panel.ContentHeight;
         _count = panel.Paths.Length;
+        _sort = panel.Sort;
+        if (_view != panel.View)
+        {
+            _view = panel.View;
+            ItemsList.ItemsPanel = (ItemsPanelTemplate)Resources[_view == PanelView.List ? "CompactRows" : "IconGrid"];
+            ItemsList.ItemTemplate = (DataTemplate)Resources[_view == PanelView.List ? "ListItem" : "GridItem"];
+            QueueVisibleIcons();
+        }
         SetContentHeight(_height);
+        var ordered = PanelPresentation.Ordered(panel);
         if (ItemsList.ItemsSource is not IEnumerable<Item> previous ||
-            !previous.Select(item => item.Path).SequenceEqual(panel.Paths))
+            !previous.Select(item => item.Path).SequenceEqual(ordered))
         {
             var selected = (ItemsList.SelectedItem as Item)?.Path;
             var known = (ItemsList.ItemsSource as IEnumerable<Item>)?.ToDictionary(item => item.Path, StringComparer.OrdinalIgnoreCase);
-            var items = panel.Paths.Select(path => known?.GetValueOrDefault(path) ?? new Item(path)).ToArray();
+            var items = ordered.Select(path => known?.GetValueOrDefault(path) ?? new Item(path)).ToArray();
             ItemsList.ItemsSource = items;
             ItemsList.SelectedItem = items.FirstOrDefault(item => item.Path == selected);
             QueueVisibleIcons();
         }
+        var pins = (panel.Pinned ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in ItemsList.Items.Cast<Item>()) item.SetPinned(pins.Contains(item.Path));
         EmptyHint.Visibility = panel.Paths.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         Status.Text = $"{panel.Paths.Length} 项";
     }
@@ -120,19 +150,20 @@ internal partial class DesktopPanelCard : UserControl, IDesktopBoardCard
     {
         if (!_owner.UseShellIcons || !_inViewport || !IsLoaded || _iconRefreshQueued) return;
         _iconRefreshQueued = true;
-        _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, RefreshVisibleIcons);
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => RefreshVisibleIcons());
     }
 
-    private void RefreshVisibleIcons()
+    internal void RefreshVisibleIcons(bool force = false)
     {
         _iconRefreshQueued = false;
-        if (!_inViewport || !IsLoaded || ItemsList.Template?.FindName("TileScroll", ItemsList) is not ScrollViewer scroll) return;
+        if (!_owner.UseShellIcons || !_inViewport || !IsLoaded ||
+            ItemsList.Template?.FindName("TileScroll", ItemsList) is not ScrollViewer scroll) return;
         for (var i = 0; i < ItemsList.Items.Count; i++)
         {
             if (ItemsList.ItemContainerGenerator.ContainerFromIndex(i) is not ListBoxItem { DataContext: Item item } tile)
                 continue;
             var y = tile.TranslatePoint(new Point(), scroll).Y;
-            if (y < scroll.ViewportHeight && y + tile.ActualHeight > 0) item.RequestIcon();
+            if (y < scroll.ViewportHeight && y + tile.ActualHeight > 0) item.RequestIcon(force);
         }
     }
 
@@ -142,6 +173,12 @@ internal partial class DesktopPanelCard : UserControl, IDesktopBoardCard
     {
         ToggleWidthMenu.IsEnabled = _board.Columns > 1;
         ToggleWidthMenu.Header = Wide ? "恢复单列宽度" : "横跨两列";
+        GridViewMenu.IsChecked = _view == PanelView.Grid;
+        ListViewMenu.IsChecked = _view == PanelView.List;
+        ManualSortMenu.IsChecked = _sort == PanelSort.Manual;
+        NameSortMenu.IsChecked = _sort == PanelSort.Name;
+        RecentSortMenu.IsChecked = _sort == PanelSort.Recent;
+        TypeSortMenu.IsChecked = _sort == PanelSort.Type;
         PanelMenu.ContextMenu.PlacementTarget = PanelMenu;
         PanelMenu.ContextMenu.IsOpen = true;
     }
@@ -155,9 +192,37 @@ internal partial class DesktopPanelCard : UserControl, IDesktopBoardCard
     private void ResetSize(object sender, RoutedEventArgs e) => _owner.ResizeCard(this, false, null);
     private void DeletePanel(object sender, RoutedEventArgs e) => _owner.Delete(this);
     private void OpenManager(object sender, RoutedEventArgs e) => _owner.OpenManager();
+
+    private void ChooseView(object sender, RoutedEventArgs e)
+    {
+        if (sender is MenuItem { Tag: string tag } && Enum.TryParse<PanelView>(tag, out var view) &&
+            _owner.SetPresentation(PanelId, view: view) is { } error) SetStatus(error);
+    }
+
+    private void ChooseSort(object sender, RoutedEventArgs e)
+    {
+        if (sender is MenuItem { Tag: string tag } && Enum.TryParse<PanelSort>(tag, out var sort) &&
+            _owner.SetPresentation(PanelId, sort: sort) is { } error) SetStatus(error);
+    }
+
+    private void ItemMenuOpened(object sender, RoutedEventArgs e)
+    {
+        PinItemMenu.IsEnabled = ItemsList.SelectedItem is Item;
+        PinItemMenu.Header = ItemsList.SelectedItem is Item { Pinned: true } ? "取消固定" : "固定到分区顶部";
+    }
+
+    private void TogglePin(object sender, RoutedEventArgs e)
+    {
+        if (ItemsList.SelectedItem is Item item &&
+            _owner.SetPinned(PanelId, item.Path, !item.Pinned) is { } error) SetStatus(error);
+    }
     private void OpenSelected(object sender, RoutedEventArgs e)
     {
         if (ItemsList.SelectedItem is Item item) _owner.Open(this, item.Path);
+    }
+    private void RelinkSelected(object sender, RoutedEventArgs e)
+    {
+        if (ItemsList.SelectedItem is Item item) _owner.OpenRelink(item.Path);
     }
     private void RemoveSelected(object sender, RoutedEventArgs e)
     {

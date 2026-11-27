@@ -80,13 +80,15 @@ internal sealed class PortableUninstall
             ?? throw new IOException("找不到卸载程序。");
         using var reader = new StreamReader(resource);
         var script = reader.ReadToEnd();
-        var start = new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),
-            "WindowsPowerShell", "v1.0", "powershell.exe"))
+        var system = Environment.GetFolderPath(Environment.SpecialFolder.System);
+        var windowsPowerShell = Path.Combine(system, "WindowsPowerShell", "v1.0");
+        var start = new ProcessStartInfo(Path.Combine(windowsPowerShell, "powershell.exe"))
         {
             UseShellExecute = false,
             CreateNoWindow = true,
-            WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.System)
+            WorkingDirectory = system
         };
+        start.Environment["PSModulePath"] = Path.Combine(windowsPowerShell, "Modules");
         start.ArgumentList.Add("-NoProfile");
         start.ArgumentList.Add("-NonInteractive");
         start.ArgumentList.Add("-EncodedCommand");

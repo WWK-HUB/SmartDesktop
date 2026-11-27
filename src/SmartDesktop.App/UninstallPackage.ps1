@@ -14,10 +14,17 @@ function Assert-PlainDirectory([string]$Path) {
 function Assert-Hash([string]$Path, [string]$Hash) {
     Assert-PlainDirectory ([IO.Path]::GetDirectoryName($Path))
     $item = Get-Item -LiteralPath $Path -Force
-    if ($item.PSIsContainer -or ($item.Attributes -band ([IO.FileAttributes]::ReparsePoint -bor [IO.FileAttributes]::Offline -bor [IO.FileAttributes]::ReadOnly)) -or
-        (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash -ne $Hash) {
+    if ($item.PSIsContainer -or ($item.Attributes -band ([IO.FileAttributes]::ReparsePoint -bor [IO.FileAttributes]::Offline -bor [IO.FileAttributes]::ReadOnly))) {
         throw "Package file changed: $Path"
     }
+    $source = [IO.File]::OpenRead($Path)
+    try {
+        $sha = [Security.Cryptography.SHA256]::Create()
+        try {
+            $actualHash = [BitConverter]::ToString($sha.ComputeHash($source)).Replace('-', '')
+            if ($actualHash -ne $Hash) { throw "Package file changed: $Path" }
+        } finally { $sha.Dispose() }
+    } finally { $source.Dispose() }
 }
 
 function Save-Receipt([string]$Message) {

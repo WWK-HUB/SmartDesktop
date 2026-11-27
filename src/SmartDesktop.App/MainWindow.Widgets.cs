@@ -17,9 +17,9 @@ public partial class MainWindow
     private void WidgetStrip_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         var available = e.NewSize.Width;
-        if (available <= 8) return;
-        var columns = Math.Clamp((int)(available / 134), 1, 5);
-        var width = Math.Min(186, Math.Floor(available / columns) - 8);
+        if (available <= 10) return;
+        var columns = Math.Clamp((int)(available / 192), 1, 3);
+        var width = Math.Floor(available / columns) - 10;
         foreach (var card in WidgetsStrip.Children.OfType<Border>()) card.Width = width;
     }
 
@@ -44,20 +44,22 @@ public partial class MainWindow
         {
             City = kind == WidgetKind.Weather ? DesktopWeather.SampleCity : null,
             EventName = "课程提交",
-            EventDate = DateOnly.FromDateTime(DateTime.Today).AddDays(12)
+            EventDate = DateOnly.FromDateTime(DateTime.Today).AddDays(12),
+            Tasks = kind == WidgetKind.Todo ?
+                [new(Guid.NewGuid(), "整理课件", null, null), new(Guid.NewGuid(), "提交作业", DateOnly.FromDateTime(DateTime.Today), null)] : null
         };
         var preview = new DesktopWidgetCard(sample) { Width = 224 };
         var body = new StackPanel();
         body.Children.Add(new Viewbox
         {
-            Height = 104, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Center,
+            Height = 112, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Center,
             IsHitTestVisible = false, Child = preview
         });
         var actions = new WrapPanel { Margin = new Thickness(0, 7, 0, 0) };
-        var primary = new Button { Padding = new Thickness(5, 4, 5, 4), Margin = new Thickness(0, 0, 3, 0) };
+        var primary = new Button { Padding = new Thickness(10, 4, 10, 4), MinHeight = 32, Margin = new Thickness(0, 0, 5, 3) };
         primary.Style = (Style)FindResource("Primary");
         primary.Click += (_, _) => AddOrEditWidget(kind);
-        var locate = new Button { Content = "定位", Padding = new Thickness(5, 4, 5, 4), Margin = new Thickness(0, 0, 3, 0) };
+        var locate = new Button { Content = "定位", Padding = new Thickness(9, 4, 9, 4), MinHeight = 32, Margin = new Thickness(0, 0, 5, 3) };
         AutomationProperties.SetName(locate, "定位" + title);
         locate.Click += (_, _) =>
         {
@@ -65,7 +67,7 @@ public partial class MainWindow
             _desktopPanels.Reveal(widget.Id);
             WindowState = WindowState.Minimized;
         };
-        var remove = new Button { Content = "移除", Padding = new Thickness(5, 4, 5, 4), Margin = new Thickness(0) };
+        var remove = new Button { Content = "移除", Padding = new Thickness(9, 4, 9, 4), MinHeight = 32, Margin = new Thickness(0, 0, 0, 3) };
         AutomationProperties.SetName(remove, "移除" + title);
         remove.Click += (_, _) =>
         {
@@ -79,9 +81,9 @@ public partial class MainWindow
         body.Children.Add(actions);
         WidgetsStrip.Children.Add(new Border
         {
-            Width = 164, Padding = new Thickness(8), Margin = new Thickness(0, 0, 8, 8), CornerRadius = new(10),
+            Width = 200, Padding = new Thickness(10), Margin = new Thickness(0, 0, 10, 10), CornerRadius = new(12),
             BorderBrush = (Brush)FindResource("Line"), BorderThickness = new Thickness(1),
-            Background = Brushes.White, Child = body
+            Background = (Brush)FindResource("GlassPanel"), Child = body
         });
         _widgetButtons.Add(kind, new(primary, locate, remove));
     }
@@ -109,6 +111,7 @@ public partial class MainWindow
             WidgetKind.Clock => EditClock(widget),
             WidgetKind.Countdown => EditCountdown(widget),
             WidgetKind.Focus => EditFocus(widget),
+            WidgetKind.Todo => EditTodo(widget),
             _ => current => current
         };
         _widgetEditor = (kind, widget.Id, read);

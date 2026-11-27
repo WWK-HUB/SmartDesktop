@@ -63,6 +63,7 @@ internal sealed partial class DesktopPanels : IDisposable
     internal event Action? Changed;
     internal DesktopPanel[] Panels => _panels;
     internal ArchivedDesktopItem[] ArchiveItems => [.. _archive.Items];
+    internal DesktopHistoryEntry[] History => _archive.History;
     internal bool IsOnSharedDesktop(string path) => _archive.IsOnSharedDesktop(path);
     internal bool CanArchiveShortcut(string path) => !_invalidStore && _archive.CanArchiveShortcut(path);
     internal bool IncludeSharedDesktop => _archive.IncludeSharedDesktop;
@@ -301,14 +302,11 @@ internal sealed partial class DesktopPanels : IDisposable
             else
                 cleaned[cleaned.IndexOf(existing)] = existing with { Paths = [.. existing.Paths.Concat(items)] };
         }
-        return SavePanels([.. cleaned], panels => _archive.Apply(panels, archived));
+        return SavePanels([.. cleaned], panels => _archive.Apply(panels, archived, "智能整理"));
     }
 
     private static DesktopPanel[] Retarget(DesktopPanel[] panels, IReadOnlyDictionary<string, string> paths) => paths.Count == 0 ? panels :
-        [.. panels.Select(panel => panel with
-        {
-            Paths = [.. panel.Paths.Select(path => paths.GetValueOrDefault(path, path)).Distinct(Paths)]
-        })];
+        [.. panels.Select(panel => PanelPresentation.Retarget(panel, paths))];
 
     /// <summary>智能整理的候选来源之一：已保存的分区成员，含分区名。</summary>
     internal AiCandidatePanel[] CandidatePanels() =>
@@ -355,6 +353,13 @@ internal sealed partial class DesktopPanels : IDisposable
 
     internal string? RestoreArchive(ArchivedDesktopItem[] entries)
         => SavePanels(WithoutRestoredReferences(entries), panels => _archive.Restore(panels, entries));
+
+    internal (int Restored, int Created) RestoreForUninstall(IReadOnlySet<string> packageFiles)
+    {
+        if (StoreInvalid) throw new IOException("请先重新连接分区的恢复目录。");
+        try { return _archive.RestoreForUninstall(packageFiles); }
+        finally { PublishArchiveChanges(); }
+    }
 
     private DesktopPanel[] WithoutRestoredReferences(ArchivedDesktopItem[] entries) =>
         WithoutReferences(entries.SelectMany(item => new[] { item.OriginalPath, item.StoredPath }).ToHashSet(Paths));
@@ -467,13 +472,16 @@ internal sealed partial class DesktopPanels : IDisposable
             window.SetStatus(archived is not null
                 ? "收纳项目不可用。请在管理窗口查看原位置和收纳路径。"
                 : $"{unavailable.Message}。请检查原路径。");
+            if (unavailable.Access == DesktopItemAccess.Missing) OpenRelink(path);
             return;
         }
         try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true })?.Dispose(); }
         catch (Exception error) when (error is Win32Exception or IOException or InvalidOperationException or UnauthorizedAccessException)
         {
             window.SetStatus("无法打开。请检查原项目是否已移动，或是否有可用的打开方式。");
+            return;
         }
+        if (RecordOpened(window.PanelId, path, DateTimeOffset.UtcNow) is { } reason) window.SetStatus(reason);
     }
 
     internal void Remove(DesktopPanelCard window, string path) => Commit(WithoutReference(window.PanelId, path), window);
@@ -513,12 +521,13 @@ internal sealed partial class DesktopPanels : IDisposable
             return "此次拖入的项目超过分区剩余容量，请减少选择后重试。";
         var updated = _panels.Select(current => current.Id == panel.Id ?
             current with { Paths = [.. current.Paths, .. added] } : current).ToArray();
-        if (confirmedShortcuts.Length == 0) return SavePanels(updated);
+        if (confirmedShortcuts.Length == 0)
+            return SavePanels(updated, panels => _archive.Apply(panels, [], "添加分区项目"));
         try
         {
             var archived = _archive.Prepare(confirmedShortcuts);
             var locations = archived.ToDictionary(item => item.OriginalPath, item => item.StoredPath, Paths);
-            return SavePanels(Retarget(updated, locations), panels => _archive.Apply(panels, archived));
+            return SavePanels(Retarget(updated, locations), panels => _archive.Apply(panels, archived, "收纳桌面快捷方式"));
         }
         catch (IOException error) { return error.Message; }
         catch (UnauthorizedAccessException) { return "无法读取待收纳快捷方式，请检查路径权限。"; }
@@ -597,6 +606,11 @@ internal sealed partial class DesktopPanels : IDisposable
         var source = _panels.FirstOrDefault(panel => panel.Id == sourceId);
         if (target is null || source is null || !source.Paths.Contains(path, Paths)) return false;
         if (sourceId == target.Id && Paths.Equals(path, before)) return true;
+        if (sourceId == target.Id && target.Sort != PanelSort.Manual)
+        {
+            window.SetStatus("切换为手动排序后，即可拖动调整顺序。");
+            return false;
+        }
         var items = target.Paths.Where(item => !Paths.Equals(item, path)).ToList();
         if (items.Count == DesktopPanelStore.MaxItems)
         {
@@ -605,11 +619,32 @@ internal sealed partial class DesktopPanels : IDisposable
         }
         var insert = items.FindIndex(item => Paths.Equals(item, before));
         items.Insert(insert < 0 ? items.Count : insert, path);
+        var destination = target with { Paths = [.. items] };
+        if (sourceId != target.Id)
+        {
+            if (source.Pinned?.Contains(path, Paths) == true)
+                destination = destination with { Pinned = [.. target.Pinned ?? [], path] };
+            if (source.Recent?.FirstOrDefault(item => Paths.Equals(item.Path, path)) is { } recent)
+                destination = destination with { Recent = [.. target.Recent ?? [], recent] };
+        }
         var updated = _panels.Select(panel =>
-            panel.Id == target.Id ? panel with { Paths = [.. items] } :
+            panel.Id == target.Id ? destination :
             panel.Id == sourceId ? panel with { Paths = [.. panel.Paths.Where(item => !Paths.Equals(item, path))] } :
             panel).ToArray();
-        return Commit(updated, window);
+        return Commit(updated, window, panels => _archive.Apply(panels, [], sourceId == target.Id ? "拖动图标排序" : "跨分区拖动"));
+    }
+
+    internal string? UndoGrouping(Guid id)
+    {
+        if (StoreInvalid) return "分区记录暂不可用，请重新连接恢复目录。";
+        try { _archive.UndoGrouping(id); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or Win32Exception)
+        {
+            if (_archive.HasPending) Changed?.Invoke();
+            return error.Message;
+        }
+        PublishArchiveChanges();
+        return null;
     }
 
     private DesktopPanel? Get(DesktopPanelCard window) => _panels.FirstOrDefault(panel => panel.Id == window.PanelId);
@@ -621,10 +656,10 @@ internal sealed partial class DesktopPanels : IDisposable
         return false;
     }
 
-    private string? SavePanels(DesktopPanel[] panels, Action<DesktopPanel[]>? write = null)
+    private string? SavePanels(DesktopPanel[] panels, Action<DesktopPanel[]>? write = null, bool groupingChanged = true)
     {
         if (_invalidStore) return "分区存储暂不可用，请在分区页重新连接恢复目录。";
-        panels = RemoveEmptySmartPanels(panels);
+        panels = [.. RemoveEmptySmartPanels(panels).Select(PanelPresentation.Normalize)];
         try
         {
             if (panels.Length > DesktopPanelStore.MaxPanels || panels.Any(panel => panel.Paths.Length > DesktopPanelStore.MaxItems))
@@ -639,7 +674,7 @@ internal sealed partial class DesktopPanels : IDisposable
                 ? error.Message : "无法保存本机分区数据，请检查数据目录后重试。";
         }
         _panels = panels;
-        Revision++;
+        if (groupingChanged) Revision++;
         RefreshBoard();
         Changed?.Invoke();
         return null;

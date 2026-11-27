@@ -8,15 +8,20 @@ internal sealed record DesktopPanel(Guid Id, string Name, string[] Paths)
     public bool AiManaged { get; init; }
     public bool Wide { get; init; }
     public double? ContentHeight { get; init; }
+    public PanelView View { get; init; }
+    public PanelSort Sort { get; init; }
+    public string[]? Pinned { get; init; }
+    public PanelItemUse[]? Recent { get; init; }
 }
 
-internal sealed record ArchivedDesktopItem(string OriginalPath, string StoredPath, string? BackupHash = null);
+internal sealed record ArchivedDesktopItem(string OriginalPath, string StoredPath, string? BackupHash = null, string? ReplacementPath = null);
 internal sealed record DesktopArchiveTransaction(bool Returning, ArchivedDesktopItem[] Items, string?[]? SourceHashes = null);
 internal sealed record DesktopRecoveryLocation(Guid Id, string Parent);
 internal sealed record DesktopPanelState(int Version, DesktopPanel[] Panels,
     ArchivedDesktopItem[]? Archive = null, DesktopArchiveTransaction? Pending = null, bool IncludeSharedDesktop = false,
     bool KeepBoardOpen = true, DesktopWidget[]? Widgets = null, Guid[]? BoardOrder = null, bool KeepBoardOnTop = false,
-    PartitionAppearance? Appearance = null, Guid? LibraryId = null, DesktopRecoveryLocation? Recovery = null);
+    PartitionAppearance? Appearance = null, Guid? LibraryId = null, DesktopRecoveryLocation? Recovery = null,
+    DesktopHistoryEntry[]? History = null);
 
 internal sealed class DesktopPanelStore(string? root)
 {
@@ -38,10 +43,7 @@ internal sealed class DesktopPanelStore(string? root)
             var document = JsonSerializer.Deserialize<DesktopPanelState>(file);
             if (document is not { Panels.Length: <= MaxPanels } ||
                 document.Panels.DistinctBy(panel => panel?.Id).Count() != document.Panels.Length ||
-                document.Panels.Any(panel => panel is not { Name.Length: > 0 and <= 48, Paths.Length: <= MaxItems } ||
-                    panel.Id == Guid.Empty ||
-                    panel.Paths.Any(path => LocalPath(path) is null) ||
-                    panel.Paths.Distinct(StringComparer.OrdinalIgnoreCase).Count() != panel.Paths.Length))
+                document.Panels.Any(panel => !ValidPanel(panel)))
                 throw new InvalidDataException();
             if (document is { Version: 2, Panels.Length: 0, Archive: null, Pending: null, LibraryId: null,
                 Recovery: { } recovery } && recovery.Id != Guid.Empty && LocalPath(recovery.Parent) is { } parent)
@@ -61,18 +63,24 @@ internal sealed class DesktopPanelStore(string? root)
             var widgets = (document.Widgets ?? []).Where(widget => widget is { IsValid: true } && !ids.Contains(widget.Id))
                 .DistinctBy(widget => widget.Id).DistinctBy(widget => widget.Kind).ToArray();
             var order = DesktopBoardOrder.Normalize(document.BoardOrder, document.Panels, widgets);
-            var panels = document.Panels.ToDictionary(panel => panel.Id);
-            return document with { Widgets = widgets, BoardOrder = order, Panels = [.. order.Where(panels.ContainsKey).Select(id => panels[id])] };
+            var panels = document.Panels.Select(PanelPresentation.Normalize).ToDictionary(panel => panel.Id);
+            return document with { Widgets = widgets, BoardOrder = order, History = DesktopHistory.Read(document.History),
+                Panels = [.. order.Where(panels.ContainsKey).Select(id => panels[id])] };
         }
         catch (FileNotFoundException) { return null; }
         catch (DirectoryNotFoundException) { return null; }
     }
 
+    internal static bool ValidPanel(DesktopPanel? panel) => panel is { Name.Length: > 0 and <= 48, Paths.Length: <= MaxItems } &&
+        panel.Id != Guid.Empty && panel.Paths.All(path => LocalPath(path) is not null) &&
+        panel.Paths.Distinct(StringComparer.OrdinalIgnoreCase).Count() == panel.Paths.Length;
+
     private static void ValidateArchive(ArchivedDesktopItem[]? rows)
     {
         if (rows is null) return;
         if (rows.Any(row => row is null || LocalPath(row.OriginalPath) is null || LocalPath(row.StoredPath) is null ||
-                row.BackupHash is { } hash && !IsSha256(hash)) ||
+                row.BackupHash is { } hash && !IsSha256(hash) ||
+                row.ReplacementPath is { } replacement && !StringComparer.OrdinalIgnoreCase.Equals(LocalPath(replacement), replacement)) ||
             rows.Select(row => row.StoredPath).Distinct(StringComparer.OrdinalIgnoreCase).Count() != rows.Length)
             throw new InvalidDataException();
     }

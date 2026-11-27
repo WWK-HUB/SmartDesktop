@@ -65,6 +65,15 @@ try {
         Copy-Item -LiteralPath $trialGuide -Destination (Join-Path $app 'README-试用.txt')
     }
 
+    $packageFiles = @(Get-ChildItem -LiteralPath $app -Recurse -File | Sort-Object FullName | ForEach-Object {
+        [ordered]@{
+            path = [IO.Path]::GetRelativePath($app, $_.FullName).Replace('\', '/')
+            sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
+        }
+    })
+    [ordered]@{ product = 'SmartDesktop'; version = 1; files = $packageFiles } | ConvertTo-Json -Depth 4 |
+        Set-Content -LiteralPath (Join-Path $app 'smartdesktop-package.json') -Encoding utf8
+
     $archiveName = "$name.zip"
     $archive = Join-Path $output $archiveName
     Compress-Archive -Path (Join-Path $app '*') -DestinationPath $archive

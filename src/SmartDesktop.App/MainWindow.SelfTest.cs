@@ -43,7 +43,12 @@ public partial class MainWindow
         }
         try
         {
+            VerifyWindowChrome(Check);
             await VerifyDesktopDataSafetyAsync(folder, Check);
+            VerifyRelink(folder, Check);
+            VerifyBoardHistory(folder, Check);
+            VerifyPanelPresentation(folder, Check);
+            VerifyUninstallRestoration(folder, Check);
             var document = Path.GetFullPath(Path.Combine(folder, "候选文档.txt"));
             var shortcut = Path.GetFullPath(Path.Combine(folder, "候选快捷方式.lnk"));
             File.WriteAllText(document, "synthetic document");
@@ -316,6 +321,8 @@ public partial class MainWindow
             Height = MinHeight;
             await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
             await Click(NewPanelButton);
+            Check(NavStrip.Orientation == Orientation.Horizontal && NavColumn.Width.Value == 0,
+                "the compact manager places navigation above the content");
             var nameBounds = NameConfirmButton.TransformToAncestor(this).TransformBounds(new Rect(NameConfirmButton.RenderSize));
             Check(nameBounds.Bottom <= ActualHeight && nameBounds.Right <= ActualWidth,
                 "the naming bar stays inside the minimum window size");
@@ -326,6 +333,8 @@ public partial class MainWindow
             Width = 1000;
             Height = 680;
             await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+            Check(NavStrip.Orientation == Orientation.Vertical && NavColumn.Width.Value == 168,
+                "the wide manager returns navigation to the left rail");
             await Capture($"{folder}/08-normal-size.png");
 
             // ---------- 一键取消全部分区 ----------

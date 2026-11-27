@@ -131,6 +131,61 @@
                     <Button Content="重置" Click="FocusReset_Click" Style="{StaticResource CardAction}" Margin="6,0,0,0"/>
                 </WrapPanel>
             </StackPanel>
+            <StackPanel x:Name="TodoBody" Visibility="Collapsed">
+                <DockPanel Margin="0,1,0,5">
+                    <Button x:Name="TodoEdit" DockPanel.Dock="Right" Content="编辑" Style="{StaticResource CardAction}"
+                            Click="Edit_Click" AutomationProperties.Name="编辑待办清单"/>
+                    <TextBlock x:Name="TodoSummary" Style="{StaticResource Caption}" VerticalAlignment="Center"/>
+                </DockPanel>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MaxHeight="165"
+                              PanningMode="VerticalOnly" CanContentScroll="False">
+                    <ItemsControl x:Name="TodoTasks">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,2">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <CheckBox x:Name="CompleteTask" VerticalAlignment="Top" Margin="1,3,7,0" Foreground="{DynamicResource PartitionInk}"
+                                              IsChecked="{Binding Task.Completed, Mode=OneWay}" AutomationProperties.Name="{Binding Task.Title}" Click="TodoCompleted_Click"/>
+                                    <StackPanel Grid.Column="1" Margin="0,2,2,3">
+                                        <TextBlock Text="{Binding Task.Title}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Task.Title}">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Task.Completed}" Value="True">
+                                                            <Setter Property="TextDecorations" Value="Strikethrough"/>
+                                                            <Setter Property="Foreground" Value="{DynamicResource PartitionMuted}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <TextBlock Text="{Binding DateText}" FontSize="10">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding DateText}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                                        <DataTrigger Binding="{Binding Overdue}" Value="True"><Setter Property="Foreground" Value="{DynamicResource PartitionWarm}"/></DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </StackPanel>
+                                    <Button Grid.Column="2" Content="打开" Padding="4,0" Margin="3,0,1,0" VerticalAlignment="Top"
+                                            ToolTip="{Binding Task.Attachment}" AutomationProperties.Name="{Binding OpenLabel}" Click="TodoAttachment_Click">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource CardAction}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Task.Attachment}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </StackPanel>
             <TextBlock x:Name="ErrorText" Foreground="{DynamicResource PartitionWarm}" TextWrapping="Wrap" FontSize="11" Visibility="Collapsed"
                        AutomationProperties.LiveSetting="Polite"/>
         </StackPanel>

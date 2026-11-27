@@ -118,7 +118,7 @@ internal sealed partial class DesktopArchive
 
     private bool CanImport(DesktopPanelState snapshot)
     {
-        if (_state is { Panels.Length: 0, Pending: null } && Items.Count == 0 && Widgets.Length == 0 &&
+        if (_state is { Panels.Length: 0, Pending: null } && Items.Count == 0 && Widgets.Length == 0 && History.Length == 0 &&
             _state.Appearance is null && !_state.IncludeSharedDesktop && _state.KeepBoardOpen && !_state.KeepBoardOnTop)
             return true;
         // Enables retry after the external snapshot was written but registering its location did not complete.
@@ -229,12 +229,10 @@ internal sealed partial class DesktopArchive
                         return null;
                     });
                     var path = protectedItem?.StoredPath ?? finalPath;
+                    var destinations = new Dictionary<string, string>(Paths) { [item.StoredPath] = path };
                     SaveState(_state with
                     {
-                        Panels = [.. _state.Panels.Select(panel => panel with
-                        {
-                            Paths = [.. panel.Paths.Select(existing => Paths.Equals(existing, item.StoredPath) ? path : existing).Distinct(Paths)]
-                        })],
+                        Panels = [.. _state.Panels.Select(panel => PanelPresentation.Normalize(PanelPresentation.Retarget(panel, destinations)))],
                         Archive = [.. Items.Select(entry => entry == item ? protectedItem : entry).OfType<ArchivedDesktopItem>()]
                     });
                     completed++;

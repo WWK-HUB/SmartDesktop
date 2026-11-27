@@ -2,25 +2,59 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Application.Resources>
-        <SolidColorBrush x:Key="Accent" Color="#176450"/>
-        <SolidColorBrush x:Key="Ink" Color="#182F2A"/>
-        <SolidColorBrush x:Key="Muted" Color="#51665E"/>
-        <SolidColorBrush x:Key="CanvasBrush" Color="#F8F8F2"/>
-        <SolidColorBrush x:Key="Pine" Color="#193D34"/>
-        <SolidColorBrush x:Key="Mint" Color="#D1EBAC"/>
-        <SolidColorBrush x:Key="RailText" Color="#E3EEE7"/>
-        <SolidColorBrush x:Key="Line" Color="#CBD5CA"/>
+        <SolidColorBrush x:Key="Accent" Color="#086E66"/>
+        <SolidColorBrush x:Key="Ink" Color="#17303A"/>
+        <SolidColorBrush x:Key="Muted" Color="#46616B"/>
+        <SolidColorBrush x:Key="RailText" Color="#EFFAF8"/>
+        <SolidColorBrush x:Key="RailMuted" Color="#AECBD0"/>
+        <SolidColorBrush x:Key="Line" Color="#B9D1D3"/>
+        <SolidColorBrush x:Key="GlassPanel" Color="#DAF9FFFF"/>
+        <SolidColorBrush x:Key="SoftPanel" Color="#DFEDEF"/>
+        <SolidColorBrush x:Key="ControlSurface" Color="#EBF6F7"/>
+        <SolidColorBrush x:Key="NoticeSurface" Color="#FFF3DF"/>
+        <SolidColorBrush x:Key="NoticeLine" Color="#D8B989"/>
+        <SolidColorBrush x:Key="RiskSurface" Color="#F9E5E4"/>
+        <SolidColorBrush x:Key="RiskInk" Color="#8B2D38"/>
+        <SolidColorBrush x:Key="NavSelection" Color="#20505A"/>
+        <SolidColorBrush x:Key="NavSelectionEdge" Color="#6AAEAB"/>
+        <SolidColorBrush x:Key="FrameEdge" Color="#527B84"/>
+        <LinearGradientBrush x:Key="CanvasBrush" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#D6ECE9" Offset="0"/>
+            <GradientStop Color="#F0F7F7" Offset=".59"/>
+            <GradientStop Color="#DDE9F3" Offset="1"/>
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="FrameBrush" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#122D40" Offset="0"/>
+            <GradientStop Color="#0D2331" Offset=".53"/>
+            <GradientStop Color="#173746" Offset="1"/>
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="GemAction" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#138277" Offset="0"/>
+            <GradientStop Color="#075A57" Offset="1"/>
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="GemMark" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#D0F9DE" Offset="0"/>
+            <GradientStop Color="#64D3BC" Offset=".49"/>
+            <GradientStop Color="#168981" Offset=".51"/>
+            <GradientStop Color="#276B82" Offset="1"/>
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="OverviewSurface" StartPoint="0,0" EndPoint="1,.58">
+            <GradientStop Color="#FAFDFF" Offset="0"/>
+            <GradientStop Color="#EDF8F6" Offset=".58"/>
+            <GradientStop Color="#DAF1EC" Offset=".74"/>
+            <GradientStop Color="#EAF7F6" Offset="1"/>
+        </LinearGradientBrush>
         <Style x:Key="KeyboardFocus" TargetType="Control">
             <Setter Property="Template">
-                <Setter.Value><ControlTemplate><Rectangle Margin="-3" Stroke="#176450" StrokeThickness="2" StrokeDashArray="2 1"/></ControlTemplate></Setter.Value>
+                <Setter.Value><ControlTemplate><Rectangle Margin="-2" RadiusX="7" RadiusY="7" Stroke="#328F85" StrokeThickness="2" StrokeDashArray="2 1"/></ControlTemplate></Setter.Value>
             </Setter>
         </Style>
         <Style TargetType="Button">
-            <Setter Property="Padding" Value="16,10"/>
+            <Setter Property="Padding" Value="13,8"/>
             <Setter Property="Margin" Value="0,0,10,10"/>
-            <Setter Property="Background" Value="#F0F3ED"/>
+            <Setter Property="Background" Value="{StaticResource ControlSurface}"/>
             <Setter Property="Foreground" Value="{StaticResource Ink}"/>
-            <Setter Property="BorderBrush" Value="#B8C7BD"/>
+            <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="HorizontalContentAlignment" Value="Center"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
@@ -29,7 +63,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Surface" CornerRadius="7" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}"
+                        <Border x:Name="Surface" CornerRadius="9" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
                             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" RecognizesAccessKey="True"/>
                         </Border>
@@ -43,9 +77,15 @@
             </Setter>
         </Style>
         <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Background" Value="{StaticResource Accent}"/>
+            <Setter Property="Background" Value="{StaticResource GemAction}"/>
             <Setter Property="Foreground" Value="White"/>
             <Setter Property="BorderBrush" Value="{StaticResource Accent}"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style x:Key="Danger" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Foreground" Value="{StaticResource RiskInk}"/>
+            <Setter Property="Background" Value="{StaticResource RiskSurface}"/>
+            <Setter Property="BorderBrush" Value="#DDB7B6"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
         </Style>
         <Style TargetType="TextBox">
@@ -67,23 +107,24 @@
             <Setter Property="CanUserReorderColumns" Value="False"/>
             <Setter Property="HeadersVisibility" Value="Column"/>
             <Setter Property="GridLinesVisibility" Value="Horizontal"/>
-            <Setter Property="HorizontalGridLinesBrush" Value="#E3E9E1"/>
-            <Setter Property="BorderBrush" Value="#CCD6CD"/>
+            <Setter Property="HorizontalGridLinesBrush" Value="{StaticResource SoftPanel}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
             <Setter Property="RowHeight" Value="36"/>
-            <Setter Property="Background" Value="White"/>
+            <Setter Property="Background" Value="{StaticResource GlassPanel}"/>
             <Setter Property="Foreground" Value="{StaticResource Ink}"/>
-            <Setter Property="AlternatingRowBackground" Value="#F7F9F4"/>
+            <Setter Property="RowBackground" Value="#F7FBFC"/>
+            <Setter Property="AlternatingRowBackground" Value="#EDF6F8"/>
             <Setter Property="SelectionMode" Value="Single"/>
             <Setter Property="EnableRowVirtualization" Value="True"/>
             <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}"/>
         </Style>
         <Style TargetType="DataGridColumnHeader">
             <Setter Property="Padding" Value="10,9"/>
-            <Setter Property="Background" Value="#F0F3ED"/>
+            <Setter Property="Background" Value="{StaticResource SoftPanel}"/>
             <Setter Property="Foreground" Value="{StaticResource Ink}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="BorderThickness" Value="0,0,0,1"/>
-            <Setter Property="BorderBrush" Value="#CCD6CD"/>
+            <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
         </Style>
         <Style TargetType="DataGridCell">
             <Setter Property="Padding" Value="10,6"/>
@@ -104,6 +145,11 @@
             <Setter Property="FontSize" Value="18"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Margin" Value="0,20,0,10"/>
+        </Style>
+        <Style x:Key="PageTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="29"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
     </Application.Resources>
 </Application>

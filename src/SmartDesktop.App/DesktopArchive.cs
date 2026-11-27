@@ -21,6 +21,7 @@ internal sealed partial class DesktopArchive(DesktopPanelStore store, string? de
     internal Guid[] BoardOrder => DesktopBoardOrder.Normalize(_state.BoardOrder, _state.Panels, Widgets);
     internal string? DataRoot => store.DataRoot;
     internal DesktopPanel[] Panels => _state.Panels;
+    internal DesktopHistoryEntry[] History => _state.History ?? [];
     internal bool HasPending => _state.Pending is not null;
     internal bool HasSharedRecovery => _state.Pending?.Items.Any(item => IsOnSharedDesktop(item.OriginalPath)) == true;
 
@@ -120,7 +121,16 @@ internal sealed partial class DesktopArchive(DesktopPanelStore store, string? de
 
     /// <summary>收纳记录按原始路径索引，供候选收集与「已在分区」筛选使用。</summary>
     internal AiCandidateArchive[] Candidates() =>
-        [.. Items.Select(item => new AiCandidateArchive(item.OriginalPath, item.StoredPath))];
+        [.. Items.Where(item => item.ReplacementPath is null || Path.Exists(item.StoredPath))
+            .Select(item => new AiCandidateArchive(item.OriginalPath, item.StoredPath))];
+
+    internal void Relink(DesktopPanel[] panels, IReadOnlyDictionary<string, string> replacements)
+    {
+        EnsureReady();
+        var archive = Items.Select(item => replacements.TryGetValue(item.ReplacementPath ?? item.StoredPath, out var path)
+            ? item with { ReplacementPath = path } : item).ToArray();
+        SaveState(_state with { Panels = panels, Archive = archive, BoardOrder = DesktopBoardOrder.WithPanels(_state, panels) });
+    }
 
     internal void Save(DesktopPanel[] panels)
     {
@@ -138,15 +148,20 @@ internal sealed partial class DesktopArchive(DesktopPanelStore store, string? de
         return panels;
     }
 
-    internal void Apply(DesktopPanel[] panels, ArchivedDesktopItem[] archived)
+    internal void Apply(DesktopPanel[] panels, ArchivedDesktopItem[] archived, string? historyTitle = null)
     {
-        if (archived.Length == 0) { Save(panels); return; }
         EnsureReady();
+        var history = historyTitle is null ? _state.History : DesktopHistory.Append(_state, panels, archived, historyTitle);
+        if (archived.Length == 0)
+        {
+            SaveState(_state with { Panels = panels, History = history, BoardOrder = DesktopBoardOrder.WithPanels(_state, panels) });
+            return;
+        }
         if (archived.Any(item => item.BackupHash is null || !CanArchiveShortcut(item.OriginalPath)) ||
             archived.Select(item => item.OriginalPath).Distinct(Paths).Count() != archived.Length)
             throw new IOException("该操作包含不可收纳或重复的项目。真实文件和文件夹只能添加引用。");
         EnsureRecoveryLibrary();
-        Transition(panels, [.. Items, .. archived], new(false, archived));
+        Transition(panels, [.. Items, .. archived], new(false, archived), history);
     }
 
     internal void Restore(DesktopPanel[] panels, ArchivedDesktopItem[] returning)
@@ -154,10 +169,33 @@ internal sealed partial class DesktopArchive(DesktopPanelStore store, string? de
         if (returning.Length == 0 || returning.Any(item => !Items.Contains(item)))
             throw new IOException("收纳记录已变化，请重新选择。");
         var selected = returning.ToHashSet();
-        Transition(panels, [.. Items.Where(item => !selected.Contains(item))], new(true, returning));
+        Transition(panels, [.. Items.Where(item => !selected.Contains(item))], new(true, returning), _state.History);
     }
 
-    private void Transition(DesktopPanel[] panels, ArchivedDesktopItem[] archive, DesktopArchiveTransaction pending)
+    internal void UndoGrouping(Guid id)
+    {
+        EnsureReady();
+        var operation = History.FirstOrDefault(entry => entry.Id == id && !entry.Undone)
+            ?? throw new IOException("这次整理已撤销或不在记录中。");
+        var (panels, order) = DesktopHistory.UndoLayout(_state, operation);
+        var history = History.Select(entry => entry.Id == id ? entry with { Undone = true } : entry).ToArray();
+        if (operation.Archived.Length == 0)
+        {
+            SaveState(_state with { Panels = panels, History = history, BoardOrder = order });
+            return;
+        }
+        var returning = operation.Archived.ToHashSet();
+        var paths = returning.Select(item => item.StoredPath).ToHashSet(Paths);
+        if (returning.Any(item => !Items.Contains(item) ||
+                item.BackupHash is { } hash && Path.Exists(item.StoredPath) && !DesktopVerifiedCopy.Matches(item.StoredPath, hash)) ||
+            panels.Any(panel => panel.Paths.Any(paths.Contains)))
+            throw new IOException("快捷方式或关联分区在整理后发生了变化。请先处理冲突。");
+        Transition(panels, [.. Items.Where(item => !returning.Contains(item))],
+            new(true, operation.Archived), history, order);
+    }
+
+    private void Transition(DesktopPanel[] panels, ArchivedDesktopItem[] archive, DesktopArchiveTransaction pending,
+        DesktopHistoryEntry[]? history, Guid[]? order = null)
     {
         EnsureReady();
         if (pending.Items.Select(item => Direction(pending, item).To).Distinct(Paths).Count() != pending.Items.Length)
@@ -201,7 +239,8 @@ internal sealed partial class DesktopArchive(DesktopPanelStore store, string? de
                 if (expectedHash is not null && !DesktopVerifiedCopy.Matches(to, expectedHash))
                     throw new IOException("Windows 移动后的内容与已验证的快捷方式不一致。");
             }
-            SaveState(old with { Panels = panels, Archive = archive, BoardOrder = DesktopBoardOrder.WithPanels(old, panels) });
+            SaveState(old with { Panels = panels, Archive = archive, History = history,
+                BoardOrder = order ?? DesktopBoardOrder.WithPanels(old, panels) });
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or Win32Exception)
         {

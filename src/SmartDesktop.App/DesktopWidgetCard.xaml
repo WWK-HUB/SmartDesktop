@@ -6,13 +6,68 @@
         <Style TargetType="TextBlock">
             <Setter Property="Effect" Value="{DynamicResource PartitionTextEffect}"/>
         </Style>
-        <Style x:Key="CardAction" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Style x:Key="CardAction" TargetType="Button">
             <Setter Property="Foreground" Value="{DynamicResource PartitionInk}"/>
             <Setter Property="Background" Value="{DynamicResource PartitionControl}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource PartitionOutline}"/>
-            <Setter Property="Padding" Value="8,4"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="10,4"/>
             <Setter Property="Margin" Value="0"/>
-            <Setter Property="MinHeight" Value="25"/>
+            <Setter Property="MinHeight" Value="26"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Surface" CornerRadius="7" Padding="{TemplateBinding Padding}"
+                                Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource PartitionControlHover}"/>
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource PartitionEmphasis}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Surface" Property="Opacity" Value="0.78"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="PartitionCheckBox" TargetType="CheckBox">
+            <Setter Property="Foreground" Value="{DynamicResource PartitionInk}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Border x:Name="Box" Width="17" Height="17" CornerRadius="5"
+                                Background="{DynamicResource PartitionControl}" BorderBrush="{DynamicResource PartitionOutline}"
+                                BorderThickness="1.3" SnapsToDevicePixels="True">
+                            <Path x:Name="CheckMark" Data="M 3,7.8 L 6.1,11 L 12.2,4.2" Stroke="{DynamicResource PartitionAccentInk}"
+                                  StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  StrokeLineJoin="Round" Visibility="Collapsed"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource PartitionEmphasis}"/>
+                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource PartitionControlHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource PartitionEmphasis}"/>
+                                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource PartitionEmphasis}"/>
+                                <Setter TargetName="CheckMark" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
         <Style x:Key="Caption" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
             <Setter Property="Foreground" Value="{DynamicResource PartitionMuted}"/>
@@ -21,16 +76,20 @@
         </Style>
         <Style x:Key="Readout" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
             <Setter Property="FontFamily" Value="Cascadia Mono, Consolas"/>
-            <Setter Property="FontSize" Value="35"/>
+            <Setter Property="FontSize" Value="37"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
     </UserControl.Resources>
     <Border x:Name="Surface" Background="{DynamicResource PartitionBackground}" BorderBrush="{DynamicResource PartitionOutline}" BorderThickness="1"
-            CornerRadius="{DynamicResource PartitionRadius}" Padding="12,4,12,10">
+            CornerRadius="{DynamicResource PartitionRadius}" Padding="13,5,13,12">
         <StackPanel>
+            <!-- Subtle Top Specular Sheen -->
+            <Border Height="1" Margin="4,-4,4,2" Background="{DynamicResource PartitionSheen}" IsHitTestVisible="False"/>
+
+            <!-- Unified Widget Header -->
             <DockPanel Height="32">
-                <Button x:Name="MoreButton" DockPanel.Dock="Right" Content="⋯" Padding="7,0"
+                <Button x:Name="MoreButton" DockPanel.Dock="Right" Content="⋯" Padding="8,0"
                         Margin="4,2,0,2" Style="{StaticResource CardAction}" Click="ShowMenu"
                         AutomationProperties.Name="小组件操作">
                     <Button.ContextMenu>
@@ -47,94 +106,118 @@
                 <Border x:Name="TitleGrip" Background="Transparent" Cursor="SizeAll"
                         ToolTip="拖动标题调整桌面卡片顺序">
                     <DockPanel>
-                        <TextBlock Text="⠿" x:Name="DragGlyph" DockPanel.Dock="Right" VerticalAlignment="Center" Foreground="{DynamicResource PartitionMuted}"/>
-                        <Border x:Name="TitleMark" DockPanel.Dock="Left" Width="8" Height="8" CornerRadius="2"
-                                VerticalAlignment="Center" Margin="0,0,7,0" Background="{DynamicResource PartitionEmphasis}"/>
-                        <TextBlock x:Name="TitleText" VerticalAlignment="Center" FontWeight="SemiBold"
+                        <TextBlock Text="⠿" x:Name="DragGlyph" DockPanel.Dock="Right" VerticalAlignment="Center" Opacity="0.7"
+                                   Foreground="{DynamicResource PartitionMuted}" Margin="6,0,2,0"/>
+                        <Border x:Name="TitleMark" DockPanel.Dock="Left" Width="3.5" Height="13" CornerRadius="1.8"
+                                VerticalAlignment="Center" Margin="0,0,8,0" Background="{DynamicResource PartitionEmphasis}"/>
+                        <TextBlock x:Name="TitleText" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="13.5"
                                    TextTrimming="CharacterEllipsis"/>
                     </DockPanel>
                 </Border>
             </DockPanel>
 
-            <StackPanel x:Name="ClockBody" Visibility="Collapsed" MinHeight="76">
-                <TextBlock x:Name="TimeText" Style="{StaticResource Readout}"/>
-                <TextBlock x:Name="ClockDate" Style="{StaticResource Caption}"/>
-                <TextBlock x:Name="ZoneText" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+            <Border Height="1" Background="{DynamicResource PartitionDivider}" Margin="0,2,0,8" IsHitTestVisible="False"/>
+
+            <!-- 时钟 -->
+            <StackPanel x:Name="ClockBody" Visibility="Collapsed" MinHeight="74">
+                <TextBlock x:Name="TimeText" Style="{StaticResource Readout}" Margin="0,-2,0,2"/>
+                <TextBlock x:Name="ClockDate" Style="{StaticResource Caption}" FontSize="12.5"/>
+                <TextBlock x:Name="ZoneText" Style="{StaticResource Caption}" FontSize="11" Margin="0,3,0,0"
+                           Opacity="0.86" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
             </StackPanel>
 
-            <StackPanel x:Name="WeatherBody" Visibility="Collapsed" MinHeight="86">
-                <TextBlock x:Name="CityText" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis"/>
-                <DockPanel>
-                    <TextBlock x:Name="WeatherGlyph" DockPanel.Dock="Right" FontSize="27" Margin="4,0,2,0" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="Temperature" Style="{StaticResource Readout}"/>
+            <!-- 天气 -->
+            <StackPanel x:Name="WeatherBody" Visibility="Collapsed" MinHeight="88">
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
+                    <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE707;" FontSize="11" Margin="0,0,4,0"
+                               Foreground="{DynamicResource PartitionMuted}" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="CityText" Style="{StaticResource Caption}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+                <DockPanel Margin="0,2,0,2">
+                    <Border DockPanel.Dock="Right" Width="46" Height="46" CornerRadius="23"
+                            Background="{DynamicResource PartitionControl}" BorderBrush="{DynamicResource PartitionDivider}"
+                            BorderThickness="1" VerticalAlignment="Center" Margin="6,0,0,0">
+                        <TextBlock x:Name="WeatherGlyph" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <TextBlock x:Name="Temperature" Style="{StaticResource Readout}" VerticalAlignment="Center"/>
                 </DockPanel>
-                <TextBlock x:Name="Conditions" Style="{StaticResource Caption}"/>
-                <ItemsControl x:Name="ForecastDays" Margin="0,8,0,4" Visibility="Collapsed">
+                <TextBlock x:Name="Conditions" Style="{StaticResource Caption}" FontSize="12.5" Margin="0,2,0,0"/>
+                <ItemsControl x:Name="ForecastDays" Margin="0,10,0,4" Visibility="Collapsed">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate><UniformGrid Columns="3"/></ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Border Background="{DynamicResource PartitionControl}" CornerRadius="6" Padding="6,4" Margin="0,0,4,0">
-                                <TextBlock Text="{Binding}" Style="{StaticResource Caption}"/>
+                            <Border Background="{DynamicResource PartitionControl}" BorderBrush="{DynamicResource PartitionDivider}"
+                                    BorderThickness="1" CornerRadius="8" Padding="7,5" Margin="0,0,5,0">
+                                <TextBlock Text="{Binding}" Style="{StaticResource Caption}" FontSize="11.5"/>
                             </Border>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <DockPanel Margin="0,5,0,0">
+                <DockPanel Margin="0,7,0,0">
                     <Button x:Name="WeatherRetry" DockPanel.Dock="Right" Content="重试" Click="Retry_Click"
                             Visibility="Collapsed" Style="{StaticResource CardAction}" Margin="4,0,0,0"/>
-                    <TextBlock x:Name="WeatherUpdate" Style="{StaticResource Caption}" FontSize="10" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="WeatherUpdate" Style="{StaticResource Caption}" FontSize="10.5" Opacity="0.82" VerticalAlignment="Center"/>
                 </DockPanel>
-                <TextBlock FontSize="10" Margin="0,2,0,0">
+                <TextBlock FontSize="10" Margin="0,3,0,0" Opacity="0.88">
                     <Hyperlink x:Name="WeatherSource" Foreground="{DynamicResource PartitionEmphasis}" Click="Source_Click">天气数据 · Open-Meteo（CC BY 4.0）</Hyperlink>
                 </TextBlock>
             </StackPanel>
 
+            <!-- 月历 -->
             <StackPanel x:Name="CalendarBody" Visibility="Collapsed">
-                <DockPanel Margin="0,0,0,4">
+                <DockPanel Margin="0,0,0,7">
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                        <Button Content="‹" Click="PreviousMonth" Style="{StaticResource CardAction}" AutomationProperties.Name="上个月"/>
-                        <Button Content="今" Click="TodayMonth" Style="{StaticResource CardAction}" AutomationProperties.Name="回到今天" Margin="3,0"/>
-                        <Button Content="›" Click="NextMonth" Style="{StaticResource CardAction}" AutomationProperties.Name="下个月"/>
+                        <Button Content="‹" Click="PreviousMonth" Padding="7,1" MinHeight="23" Style="{StaticResource CardAction}" AutomationProperties.Name="上个月"/>
+                        <Button Content="今" Click="TodayMonth" Padding="7,1" MinHeight="23" FontSize="11.5" Style="{StaticResource CardAction}" AutomationProperties.Name="回到今天" Margin="3,0"/>
+                        <Button Content="›" Click="NextMonth" Padding="7,1" MinHeight="23" Style="{StaticResource CardAction}" AutomationProperties.Name="下个月"/>
                     </StackPanel>
-                    <TextBlock x:Name="MonthLabel" FontSize="14" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="MonthLabel" FontSize="14.5" VerticalAlignment="Center" FontWeight="SemiBold"/>
                 </DockPanel>
-                <UniformGrid Columns="7" TextBlock.TextAlignment="Center" TextBlock.Foreground="{DynamicResource PartitionMuted}" TextBlock.FontSize="11" Margin="0,0,0,2">
+                <UniformGrid Columns="7" TextBlock.TextAlignment="Center" TextBlock.Foreground="{DynamicResource PartitionMuted}"
+                             TextBlock.FontSize="11" TextBlock.FontWeight="SemiBold" Margin="0,0,0,4">
                     <TextBlock Text="一"/><TextBlock Text="二"/><TextBlock Text="三"/><TextBlock Text="四"/>
                     <TextBlock Text="五"/><TextBlock Text="六"/><TextBlock Text="日"/>
                 </UniformGrid>
-                <UniformGrid x:Name="CalendarDays" Columns="7" Rows="6" Height="126"/>
-                <TextBlock x:Name="CalendarEvent" Style="{StaticResource Caption}" Foreground="{DynamicResource PartitionWarm}" Height="17"
-                           TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Visibility="Hidden"/>
+                <UniformGrid x:Name="CalendarDays" Columns="7" Rows="6" Height="130"/>
+                <TextBlock x:Name="CalendarEvent" Style="{StaticResource Caption}" Foreground="{DynamicResource PartitionWarm}" Height="18"
+                           Margin="0,3,0,0" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Visibility="Hidden"/>
             </StackPanel>
 
-            <StackPanel x:Name="CountdownBody" Visibility="Collapsed" MinHeight="86">
-                <TextBlock x:Name="DaysLeft" FontSize="25" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,2"/>
-                <TextBlock x:Name="EventTitle" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+            <!-- 倒数日 -->
+            <StackPanel x:Name="CountdownBody" Visibility="Collapsed" MinHeight="84">
+                <TextBlock x:Name="DaysLeft" FontSize="27" FontWeight="Bold" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                <Border Width="28" Height="2.5" CornerRadius="1.25" HorizontalAlignment="Left"
+                        Background="{DynamicResource PartitionEmphasis}" Opacity="0.7" Margin="0,0,0,7"/>
+                <TextBlock x:Name="EventTitle" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis"/>
                 <TextBlock x:Name="EventDate" Style="{StaticResource Caption}" Margin="0,3,0,0"/>
             </StackPanel>
 
+            <!-- 专注计时 -->
             <StackPanel x:Name="FocusBody" Visibility="Collapsed">
-                <Grid Width="104" Height="94">
-                    <Ellipse Stroke="{DynamicResource PartitionOutline}" StrokeThickness="4" Width="82" Height="82"/>
-                    <Path x:Name="FocusProgress" Stroke="{DynamicResource PartitionEmphasis}" StrokeThickness="4"
+                <Grid Width="104" Height="104" Margin="0,0,0,8">
+                    <Ellipse Stroke="{DynamicResource PartitionDivider}" StrokeThickness="5" Width="88" Height="88"/>
+                    <Path x:Name="FocusProgress" Stroke="{DynamicResource PartitionEmphasis}" StrokeThickness="5"
                           StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                     <StackPanel VerticalAlignment="Center">
                         <TextBlock x:Name="FocusTime" FontFamily="Cascadia Mono, Consolas" FontSize="19"
                                    FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                        <TextBlock x:Name="FocusPhaseLabel" FontSize="11" Foreground="{DynamicResource PartitionMuted}" HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="FocusPhaseLabel" FontSize="11" Foreground="{DynamicResource PartitionMuted}"
+                                   HorizontalAlignment="Center" Margin="0,1,0,0"/>
                     </StackPanel>
                 </Grid>
                 <WrapPanel HorizontalAlignment="Center">
-                    <Button x:Name="FocusToggle" Content="开始" Click="FocusToggle_Click" Style="{StaticResource CardAction}"/>
-                    <Button Content="重置" Click="FocusReset_Click" Style="{StaticResource CardAction}" Margin="6,0,0,0"/>
+                    <Button x:Name="FocusToggle" Content="开始" Click="FocusToggle_Click" Padding="14,4" Style="{StaticResource CardAction}"/>
+                    <Button Content="重置" Click="FocusReset_Click" Padding="12,4" Style="{StaticResource CardAction}" Margin="7,0,0,0"/>
                 </WrapPanel>
             </StackPanel>
+
+            <!-- 待办 -->
             <StackPanel x:Name="TodoBody" Visibility="Collapsed">
-                <DockPanel Margin="0,1,0,5">
-                    <Button x:Name="TodoEdit" DockPanel.Dock="Right" Content="编辑" Style="{StaticResource CardAction}"
-                            Click="Edit_Click" AutomationProperties.Name="编辑待办清单"/>
+                <DockPanel Margin="0,0,0,7">
+                    <Button x:Name="TodoEdit" DockPanel.Dock="Right" Content="编辑" Padding="9,2" MinHeight="24" FontSize="12"
+                            Style="{StaticResource CardAction}" Click="Edit_Click" AutomationProperties.Name="编辑待办清单"/>
                     <TextBlock x:Name="TodoSummary" Style="{StaticResource Caption}" VerticalAlignment="Center"/>
                 </DockPanel>
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MaxHeight="165"
@@ -142,52 +225,55 @@
                     <ItemsControl x:Name="TodoTasks">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Grid Margin="0,2">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                    <CheckBox x:Name="CompleteTask" VerticalAlignment="Top" Margin="1,3,7,0" Foreground="{DynamicResource PartitionInk}"
-                                              IsChecked="{Binding Task.Completed, Mode=OneWay}" AutomationProperties.Name="{Binding Task.Title}" Click="TodoCompleted_Click"/>
-                                    <StackPanel Grid.Column="1" Margin="0,2,2,3">
-                                        <TextBlock Text="{Binding Task.Title}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Task.Title}">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                <Border Background="{DynamicResource PartitionControl}" CornerRadius="8" Padding="7,5" Margin="0,0,0,5">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <CheckBox x:Name="CompleteTask" Style="{StaticResource PartitionCheckBox}" VerticalAlignment="Top" Margin="0,1,8,0"
+                                                  IsChecked="{Binding Task.Completed, Mode=OneWay}" AutomationProperties.Name="{Binding Task.Title}" Click="TodoCompleted_Click"/>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Task.Title}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Task.Title}">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Task.Completed}" Value="True">
+                                                                <Setter Property="TextDecorations" Value="Strikethrough"/>
+                                                                <Setter Property="Foreground" Value="{DynamicResource PartitionMuted}"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                            <TextBlock Text="{Binding DateText}" FontSize="10.5" Margin="0,2,0,0">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding DateText}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                                            <DataTrigger Binding="{Binding Overdue}" Value="True"><Setter Property="Foreground" Value="{DynamicResource PartitionWarm}"/></DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </StackPanel>
+                                        <Button Grid.Column="2" Content="打开" Padding="7,1" MinHeight="22" FontSize="11" Margin="6,0,0,0" VerticalAlignment="Center"
+                                                ToolTip="{Binding Task.Attachment}" AutomationProperties.Name="{Binding OpenLabel}" Click="TodoAttachment_Click">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource CardAction}">
                                                     <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding Task.Completed}" Value="True">
-                                                            <Setter Property="TextDecorations" Value="Strikethrough"/>
-                                                            <Setter Property="Foreground" Value="{DynamicResource PartitionMuted}"/>
-                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Task.Attachment}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
-                                        <TextBlock Text="{Binding DateText}" FontSize="10">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock" BasedOn="{StaticResource Caption}">
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding DateText}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
-                                                        <DataTrigger Binding="{Binding Overdue}" Value="True"><Setter Property="Foreground" Value="{DynamicResource PartitionWarm}"/></DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
-                                    </StackPanel>
-                                    <Button Grid.Column="2" Content="打开" Padding="4,0" Margin="3,0,1,0" VerticalAlignment="Top"
-                                            ToolTip="{Binding Task.Attachment}" AutomationProperties.Name="{Binding OpenLabel}" Click="TodoAttachment_Click">
-                                        <Button.Style>
-                                            <Style TargetType="Button" BasedOn="{StaticResource CardAction}">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding Task.Attachment}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Button.Style>
-                                    </Button>
-                                </Grid>
+                                            </Button.Style>
+                                        </Button>
+                                    </Grid>
+                                </Border>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </ScrollViewer>
             </StackPanel>
-            <TextBlock x:Name="ErrorText" Foreground="{DynamicResource PartitionWarm}" TextWrapping="Wrap" FontSize="11" Visibility="Collapsed"
-                       AutomationProperties.LiveSetting="Polite"/>
+
+            <TextBlock x:Name="ErrorText" Foreground="{DynamicResource PartitionWarm}" TextWrapping="Wrap" FontSize="11.5"
+                       Margin="0,5,0,0" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
         </StackPanel>
     </Border>
 </UserControl>

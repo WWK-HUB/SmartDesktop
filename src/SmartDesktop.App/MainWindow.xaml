@@ -11,20 +11,75 @@
         SourceInitialized="Window_SourceInitialized" SizeChanged="Window_SizeChanged" StateChanged="Window_StateChanged"
         PreviewKeyDown="Window_PreviewKeyDown">
     <shell:WindowChrome.WindowChrome>
-        <shell:WindowChrome CaptionHeight="45" ResizeBorderThickness="7" CornerRadius="12"
+        <shell:WindowChrome CaptionHeight="46" ResizeBorderThickness="7" CornerRadius="12"
                             GlassFrameThickness="1" UseAeroCaptionButtons="False"/>
     </shell:WindowChrome.WindowChrome>
     <Window.Resources>
+        <!-- Modern Rounded Accordion Expander -->
         <Style x:Key="PartitionMenu" TargetType="Expander">
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
             <Setter Property="Background" Value="{StaticResource GlassPanel}"/>
             <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="12,9"/>
-            <Setter Property="Margin" Value="0,10,0,0"/>
+            <Setter Property="Padding" Value="16,12"/>
+            <Setter Property="Margin" Value="0,12,0,0"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Expander">
+                        <Border x:Name="Card" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="14"
+                                Effect="{StaticResource CardShadow}" SnapsToDevicePixels="True">
+                            <StackPanel>
+                                <ToggleButton x:Name="HeaderToggle" IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                              Cursor="Hand" FocusVisualStyle="{StaticResource KeyboardFocus}">
+                                    <ToggleButton.Template>
+                                        <ControlTemplate TargetType="ToggleButton">
+                                            <Border x:Name="HeaderBar" Background="Transparent" CornerRadius="13" Padding="16,13">
+                                                <DockPanel LastChildFill="True">
+                                                    <Border x:Name="ChevronPill" DockPanel.Dock="Right" Width="26" Height="26" CornerRadius="7"
+                                                            Background="{StaticResource SoftPanel}" VerticalAlignment="Center" Margin="10,0,0,0">
+                                                        <TextBlock x:Name="Chevron" FontFamily="Segoe MDL2 Assets" Text="&#xE70D;" FontSize="11"
+                                                                   Foreground="{StaticResource Muted}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+                                                    <ContentPresenter ContentSource="Content" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                                                </DockPanel>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="HeaderBar" Property="Background" Value="#F2F8F9"/>
+                                                    <Setter TargetName="ChevronPill" Property="Background" Value="{StaticResource AccentSoft}"/>
+                                                    <Setter TargetName="Chevron" Property="Foreground" Value="{StaticResource Accent}"/>
+                                                </Trigger>
+                                                <Trigger Property="IsChecked" Value="True">
+                                                    <Setter TargetName="Chevron" Property="Text" Value="&#xE70E;"/>
+                                                    <Setter TargetName="ChevronPill" Property="Background" Value="{StaticResource AccentSoft}"/>
+                                                    <Setter TargetName="Chevron" Property="Foreground" Value="{StaticResource Accent}"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </ToggleButton.Template>
+                                    <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"/>
+                                </ToggleButton>
+                                <Border x:Name="BodyDivider" Height="1" Background="{StaticResource SoftPanel}" Margin="16,0" Visibility="Collapsed"/>
+                                <ContentPresenter x:Name="ExpandSite" Visibility="Collapsed" Margin="16,10,16,15"/>
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsExpanded" Value="True">
+                                <Setter TargetName="BodyDivider" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="ExpandSite" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="Card" Property="BorderBrush" Value="{StaticResource LineStrong}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
-        <Style x:Key="ChromeButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Margin" Value="0"/>
+
+        <!-- Custom Window Chrome Buttons -->
+        <Style x:Key="ChromeButton" TargetType="Button">
+            <Setter Property="Margin" Value="2,0,0,0"/>
             <Setter Property="Width" Value="34"/>
             <Setter Property="Height" Value="30"/>
             <Setter Property="Padding" Value="0"/>
@@ -32,552 +87,825 @@
             <Setter Property="BorderBrush" Value="Transparent"/>
             <Setter Property="Foreground" Value="{StaticResource RailText}"/>
             <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
-            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontSize" Value="10.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Surface" CornerRadius="7" Background="{TemplateBinding Background}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Surface" Property="Background" Value="{StaticResource ChromeHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Surface" Property="Opacity" Value="0.72"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
-        <Style x:Key="NavButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Padding" Value="11,8"/>
+        <Style x:Key="CloseChromeButton" TargetType="Button" BasedOn="{StaticResource ChromeButton}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Surface" CornerRadius="7" Background="{TemplateBinding Background}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Surface" Property="Background" Value="{StaticResource CloseHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Surface" Property="Opacity" Value="0.80"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Titlebar Subtle Action Button -->
+        <Style x:Key="TitleGhostButton" TargetType="Button">
+            <Setter Property="Padding" Value="11,5"/>
+            <Setter Property="Margin" Value="0,0,7,0"/>
+            <Setter Property="Background" Value="#14FFFFFF"/>
+            <Setter Property="BorderBrush" Value="{StaticResource FrameEdge}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Foreground" Value="{StaticResource RailText}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Surface" CornerRadius="8" Padding="{TemplateBinding Padding}"
+                                Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Surface" Property="Background" Value="#24FFFFFF"/>
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="{StaticResource NavSelectionEdge}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Surface" Property="Opacity" Value="0.78"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Left Navigation Rail Button -->
+        <Style x:Key="NavButton" TargetType="Button">
+            <Setter Property="Padding" Value="11,9"/>
             <Setter Property="Margin" Value="0,0,0,5"/>
             <Setter Property="HorizontalContentAlignment" Value="Left"/>
-            <Setter Property="MinHeight" Value="38"/>
+            <Setter Property="MinHeight" Value="40"/>
+            <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Foreground" Value="{StaticResource RailMuted}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Surface" CornerRadius="10" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                                SnapsToDevicePixels="True">
+                            <Grid>
+                                <Border Width="3" Height="16" CornerRadius="1.5" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                        Margin="3,0,0,0" Background="{TemplateBinding BorderBrush}"/>
+                                <ContentPresenter Margin="{TemplateBinding Padding}"
+                                                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Surface" Property="Background" Value="{StaticResource NavHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Surface" Property="Opacity" Value="0.80"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
             <Setter Property="ContentTemplate">
                 <Setter.Value>
                     <DataTemplate>
-                        <StackPanel Orientation="Horizontal">
+                        <StackPanel Orientation="Horizontal" Margin="2,0,0,0">
                             <TextBlock FontFamily="Segoe MDL2 Assets" Text="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}"
-                                       Margin="0,0,9,0" FontSize="14" VerticalAlignment="Center"/>
+                                       Margin="0,0,10,0" FontSize="14.5" VerticalAlignment="Center"/>
                             <TextBlock Text="{Binding}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </DataTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <!-- Elevated Settings & Content Cards -->
         <Style x:Key="SettingsCard" TargetType="Border">
             <Setter Property="Background" Value="{StaticResource GlassPanel}"/>
             <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="12"/>
-            <Setter Property="Padding" Value="15,12"/>
-            <Setter Property="Margin" Value="0,10,0,0"/>
+            <Setter Property="CornerRadius" Value="14"/>
+            <Setter Property="Padding" Value="18,16"/>
+            <Setter Property="Margin" Value="0,12,0,0"/>
+            <Setter Property="Effect" Value="{StaticResource CardShadow}"/>
+        </Style>
+        <Style x:Key="RowDivider" TargetType="Border">
+            <Setter Property="Height" Value="1"/>
+            <Setter Property="Background" Value="{StaticResource SoftPanel}"/>
+            <Setter Property="Margin" Value="0,12"/>
+        </Style>
+        <Style x:Key="SectionIconBadge" TargetType="Border">
+            <Setter Property="Width" Value="30"/>
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Background" Value="{StaticResource AccentSoft}"/>
+            <Setter Property="Margin" Value="0,0,10,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="CompactAction" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Padding" Value="10,4.5"/>
+            <Setter Property="Margin" Value="5,0,0,0"/>
+            <Setter Property="FontSize" Value="12.5"/>
         </Style>
     </Window.Resources>
+
     <Border x:Name="WindowFrame" Background="{StaticResource FrameBrush}" BorderBrush="{StaticResource FrameEdge}" BorderThickness="1" CornerRadius="11">
-    <Grid x:Name="WorkspaceLayout">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="51"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition x:Name="NavColumn" Width="168"/>
-            <ColumnDefinition Width="*"/>
-        </Grid.ColumnDefinitions>
+        <Grid x:Name="WorkspaceLayout">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="52"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="NavColumn" Width="168"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
 
-        <DockPanel Grid.ColumnSpan="2" Margin="16,5,7,1">
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0" shell:WindowChrome.IsHitTestVisibleInChrome="True">
-                    <Button x:Name="GuideButton" Content="新手教程" Click="Guide_Click" Padding="10,5" Margin="0,0,6,0"
-                            Background="Transparent" BorderBrush="{StaticResource FrameEdge}" Foreground="{StaticResource RailText}"
-                            ToolTip="F1" AutomationProperties.Name="新手教程"/>
-                    <Button x:Name="NewPanelButton" Content="新建分区" Click="NewPanel_Click" Padding="10,5"
-                            Style="{StaticResource Primary}" Margin="0" AutomationProperties.Name="新建分区"/>
+            <!-- Custom Titlebar -->
+            <DockPanel Grid.ColumnSpan="2" Margin="16,4,8,2">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                        <Button x:Name="GuideButton" Content="新手教程" Click="Guide_Click" Style="{StaticResource TitleGhostButton}"
+                                ToolTip="F1" AutomationProperties.Name="新手教程"/>
+                        <Button x:Name="NewPanelButton" Content="新建分区" Click="NewPanel_Click" Padding="12,5.5"
+                                Style="{StaticResource Primary}" Margin="0" AutomationProperties.Name="新建分区">
+                            <Button.ContentTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE710;" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                        <TextBlock Text="{Binding}" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </Button.ContentTemplate>
+                        </Button>
+                    </StackPanel>
+                    <Button x:Name="MinimizeButton" Content="&#xE921;" Style="{StaticResource ChromeButton}" Click="Minimize_Click"
+                            shell:WindowChrome.IsHitTestVisibleInChrome="True" AutomationProperties.Name="最小化" ToolTip="最小化"/>
+                    <Button x:Name="MaximizeButton" Content="&#xE922;" Style="{StaticResource ChromeButton}" Click="Maximize_Click"
+                            shell:WindowChrome.IsHitTestVisibleInChrome="True" AutomationProperties.Name="最大化" ToolTip="最大化"/>
+                    <Button x:Name="CloseWindowButton" Content="&#xE8BB;" Style="{StaticResource CloseChromeButton}" Click="CloseWindow_Click"
+                            shell:WindowChrome.IsHitTestVisibleInChrome="True" AutomationProperties.Name="关闭窗口" ToolTip="关闭窗口"/>
                 </StackPanel>
-                <Button x:Name="MinimizeButton" Content="&#xE921;" Style="{StaticResource ChromeButton}" Click="Minimize_Click"
-                        shell:WindowChrome.IsHitTestVisibleInChrome="True" AutomationProperties.Name="最小化" ToolTip="最小化"/>
-                <Button x:Name="MaximizeButton" Content="&#xE922;" Style="{StaticResource ChromeButton}" Click="Maximize_Click"
-                        shell:WindowChrome.IsHitTestVisibleInChrome="True" AutomationProperties.Name="最大化" ToolTip="最大化"/>
-                <Button x:Name="CloseWindowButton" Content="&#xE8BB;" Style="{StaticResource ChromeButton}" Click="CloseWindow_Click"
-                        shell:WindowChrome.IsHitTestVisibleInChrome="True" AutomationProperties.Name="关闭窗口" ToolTip="关闭窗口"/>
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <Border Width="18" Height="18" Background="{StaticResource GemMark}" CornerRadius="4"
-                        RenderTransformOrigin=".5,.5" Margin="3,0,13,0">
-                    <Border.RenderTransform><RotateTransform Angle="45"/></Border.RenderTransform>
-                </Border>
-                <TextBlock Text="SmartDesktop" Foreground="{StaticResource RailText}" FontSize="17"
-                           FontFamily="Segoe UI Variable Text, Segoe UI" FontWeight="SemiBold" VerticalAlignment="Center"/>
-            </StackPanel>
-        </DockPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Grid Width="26" Height="26" Margin="0,0,11,0">
+                        <Border Width="18" Height="18" Background="{StaticResource GemMark}" CornerRadius="5"
+                                RenderTransformOrigin=".5,.5" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Border.RenderTransform><RotateTransform Angle="45"/></Border.RenderTransform>
+                        </Border>
+                        <Border Width="7" Height="7" CornerRadius="2" Background="#D8FFF0" Opacity="0.92"
+                                RenderTransformOrigin=".5,.5" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Border.RenderTransform><RotateTransform Angle="45"/></Border.RenderTransform>
+                        </Border>
+                    </Grid>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="SmartDesktop" Foreground="{StaticResource RailText}" FontSize="16"
+                                   FontFamily="Segoe UI Variable Text, Segoe UI" FontWeight="SemiBold"/>
+                    </StackPanel>
+                </StackPanel>
+            </DockPanel>
 
-        <Border x:Name="NavRail" Grid.Row="1" Grid.RowSpan="2" Padding="10,12">
-            <WrapPanel x:Name="NavStrip" Orientation="Vertical" ItemWidth="146" VerticalAlignment="Top">
-                <Button x:Name="PanelsNav" Content="分区" Click="PanelsNav_Click" Style="{StaticResource NavButton}"
-                        Tag="&#xE80A;" AutomationProperties.Name="分区" ToolTip="Alt+1"/>
-                <Button x:Name="OrganizeNav" Content="智能整理" Click="OrganizeNav_Click" Style="{StaticResource NavButton}"
-                        Tag="&#xE945;" AutomationProperties.Name="智能整理" ToolTip="Alt+2"/>
-                <Button x:Name="WidgetsNav" Content="小组件" Click="WidgetsNav_Click" Style="{StaticResource NavButton}"
-                        Tag="&#xECA5;" AutomationProperties.Name="小组件" ToolTip="Alt+4"/>
-                <Button x:Name="PersonalizationNav" Content="个性化" Click="PersonalizationNav_Click" Style="{StaticResource NavButton}"
-                        Tag="&#xE790;" AutomationProperties.Name="个性化" ToolTip="Alt+5"/>
-                <Button x:Name="SettingsNav" Content="设置" Click="SettingsNav_Click" Style="{StaticResource NavButton}"
-                        Tag="&#xE713;" AutomationProperties.Name="设置" ToolTip="Alt+3"/>
-            </WrapPanel>
-        </Border>
+            <!-- Navigation Rail -->
+            <Border x:Name="NavRail" Grid.Row="1" Grid.RowSpan="2" Padding="10,10,10,10">
+                <WrapPanel x:Name="NavStrip" Orientation="Vertical" ItemWidth="146" VerticalAlignment="Top">
+                    <Button x:Name="PanelsNav" Content="分区" Click="PanelsNav_Click" Style="{StaticResource NavButton}"
+                            Tag="&#xE80A;" AutomationProperties.Name="分区" ToolTip="Alt+1"/>
+                    <Button x:Name="OrganizeNav" Content="智能整理" Click="OrganizeNav_Click" Style="{StaticResource NavButton}"
+                            Tag="&#xE945;" AutomationProperties.Name="智能整理" ToolTip="Alt+2"/>
+                    <Button x:Name="WidgetsNav" Content="小组件" Click="WidgetsNav_Click" Style="{StaticResource NavButton}"
+                            Tag="&#xECA5;" AutomationProperties.Name="小组件" ToolTip="Alt+4"/>
+                    <Button x:Name="PersonalizationNav" Content="个性化" Click="PersonalizationNav_Click" Style="{StaticResource NavButton}"
+                            Tag="&#xE790;" AutomationProperties.Name="个性化" ToolTip="Alt+5"/>
+                    <Button x:Name="SettingsNav" Content="设置" Click="SettingsNav_Click" Style="{StaticResource NavButton}"
+                            Tag="&#xE713;" AutomationProperties.Name="设置" ToolTip="Alt+3"/>
+                </WrapPanel>
+            </Border>
 
-        <Border x:Name="ContentFrame" Grid.Row="2" Grid.Column="1" Margin="0,0,8,0" Background="{StaticResource CanvasBrush}"
-                CornerRadius="14" BorderBrush="{StaticResource FrameEdge}" BorderThickness="1">
-        <Grid x:Name="ContentPane" Margin="1" ClipToBounds="True">
-            <!-- 页面一：分区列表、收纳恢复、取消所有分区 -->
-            <ScrollViewer x:Name="PanelsPage" VerticalScrollBarVisibility="Auto" Padding="21,18">
-                <StackPanel>
-                    <Border Background="{StaticResource OverviewSurface}" BorderBrush="White" BorderThickness="1"
-                            CornerRadius="13" Padding="17,13,16,14">
-                        <Grid ClipToBounds="True">
-                        <Path Data="M 106,0 L 207,0 L 207,57 L 156,112 L 0,112 Z" Fill="#369ACCCA"
-                              Width="192" Height="100" Stretch="Fill" HorizontalAlignment="Right" VerticalAlignment="Bottom" IsHitTestVisible="False"/>
-                        <Path Data="M 85,0 L 154,0 L 96,100 L 0,100 Z" Fill="#36FFFFFF" Stretch="Fill"
-                              Width="143" Height="100" HorizontalAlignment="Right" VerticalAlignment="Bottom" IsHitTestVisible="False"/>
+            <!-- Main Content Canvas -->
+            <Border x:Name="ContentFrame" Grid.Row="2" Grid.Column="1" Margin="0,0,9,0" Background="{StaticResource CanvasBrush}"
+                    CornerRadius="15" BorderBrush="{StaticResource FrameEdge}" BorderThickness="1">
+                <Grid x:Name="ContentPane" Margin="1" ClipToBounds="True">
+                    <!-- 页面一：分区列表、收纳恢复、取消所有分区 -->
+                    <ScrollViewer x:Name="PanelsPage" VerticalScrollBarVisibility="Auto" Padding="22,20">
                         <StackPanel>
-                            <TextBlock x:Name="PanelsHeading" Text="桌面分区" Style="{StaticResource PageTitle}"/>
-                            <TextBlock x:Name="PanelsHint" Style="{StaticResource Body}" Margin="0,3,0,0"
-                                       Text="在桌面右侧拖拽整理，点击图标打开项目。"/>
-                            <WrapPanel Margin="0,9,0,0">
-                                <Button x:Name="RevealBoardButton" Content="显示桌面分区" Click="RevealBoardButton_Click"
-                                        Style="{StaticResource Primary}" Margin="0,0,7,3"/>
-                                <Button x:Name="ScanPanelButton" Content="重新扫描桌面" Click="ScanPanelButton_Click" Margin="0,0,7,3"/>
-                                <Button Content="批量重新关联" Click="BatchRelink_Click" Margin="0,0,7,3"/>
-                                <Button x:Name="RetryRecoveryButton" Content="重新连接恢复目录" Visibility="Collapsed"
-                                        Click="RetryRecovery_Click" Margin="0,0,7,3"/>
-                            </WrapPanel>
-                        </StackPanel>
-                        </Grid>
-                    </Border>
-
-                    <Border x:Name="StartupReminder" Visibility="Collapsed" Background="{StaticResource NoticeSurface}" BorderBrush="{StaticResource NoticeLine}"
-                            BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,12,0,0">
-                        <StackPanel>
-                            <TextBlock Text="让桌面分区在登录后自动回来" FontWeight="SemiBold"/>
-                            <TextBlock x:Name="StartupReminderText" Style="{StaticResource Body}" Margin="0,4,0,0"/>
-                            <Button x:Name="ReminderAutoStartButton" Content="开启登录自启动" Click="EnableAutoStart_Click"
-                                    HorizontalAlignment="Left" Margin="0,8,0,0"/>
-                        </StackPanel>
-                    </Border>
-
-                    <Border x:Name="ArchiveHealthNotice" Visibility="Collapsed" Background="{StaticResource NoticeSurface}" BorderBrush="{StaticResource NoticeLine}"
-                            BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,12,0,0">
-                        <StackPanel>
-                            <TextBlock x:Name="ArchiveHealthHeading" Text="部分收纳项目不可用" FontWeight="SemiBold"/>
-                            <TextBlock x:Name="ArchiveHealthText" Style="{StaticResource Body}" Margin="0,4,0,0"
-                                       AutomationProperties.LiveSetting="Polite"/>
-                            <WrapPanel Margin="0,8,0,0">
-                                <Button Content="查看收纳路径" Click="ArchiveHealthDetails_Click" Padding="10,4" Margin="0,0,6,0"/>
-                                <Button Content="重新检查" Click="CheckArchiveHealth_Click" Padding="10,4" Margin="0"/>
-                            </WrapPanel>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- 同页命名：新建与改名都在这块里完成，不再弹独立窗口 -->
-                    <Border x:Name="NamePanel" Visibility="Collapsed" Background="{StaticResource GlassPanel}" CornerRadius="10"
-                            Padding="12" Margin="0,12,0,0">
-                        <DockPanel>
-                            <TextBlock x:Name="NameLabel" DockPanel.Dock="Left" VerticalAlignment="Center"
-                                       Margin="0,0,10,0" Text="分区名称"/>
-                            <Button x:Name="NameConfirmButton" DockPanel.Dock="Right" Content="确定"
-                                    Click="NameConfirm_Click" Style="{StaticResource Primary}" Margin="6,0,0,0"/>
-                            <Button x:Name="NameCancelButton" DockPanel.Dock="Right" Content="取消"
-                                    Click="NameCancel_Click" Margin="6,0,0,0"/>
-                            <TextBox x:Name="NameBox" MaxLength="48" AutomationProperties.Name="分区名称"
-                                     KeyDown="NameBox_KeyDown"/>
-                        </DockPanel>
-                    </Border>
-
-                    <!-- 同页确认：删除分区、取消所有分区等不可撤销操作都在页面里二次确认 -->
-                    <Border x:Name="ConfirmPanel" Visibility="Collapsed" Background="{StaticResource RiskSurface}" CornerRadius="10"
-                            Padding="12" Margin="0,12,0,0">
-                        <DockPanel>
-                            <Button x:Name="ConfirmAcceptButton" DockPanel.Dock="Right" Content="确定"
-                                    Click="ConfirmAccept_Click" Style="{StaticResource Primary}" Margin="6,0,0,0"
-                                    AutomationProperties.Name="确认执行"/>
-                            <Button x:Name="ConfirmCancelButton" DockPanel.Dock="Right" Content="取消"
-                                    Click="ConfirmCancel_Click" Margin="6,0,0,0"
-                                    AutomationProperties.Name="取消执行"/>
-                            <TextBlock x:Name="ConfirmLabel" Style="{StaticResource Body}"
-                                       Foreground="{StaticResource Ink}" VerticalAlignment="Center"
-                                       AutomationProperties.LiveSetting="Polite"/>
-                        </DockPanel>
-                    </Border>
-
-                    <TextBlock x:Name="PanelsSummary" Style="{StaticResource Body}" Visibility="Collapsed" Margin="0,12,0,0"
-                               AutomationProperties.LiveSetting="Polite"/>
-                    <TextBlock x:Name="ArchiveActionReport" Style="{StaticResource Body}" Visibility="Collapsed" Margin="0,12,0,0"
-                               AutomationProperties.LiveSetting="Polite"/>
-                    <Border x:Name="RelinkEditor" Visibility="Collapsed" Background="{StaticResource GlassPanel}" CornerRadius="12" Padding="14" Margin="0,12,0,0">
-                        <StackPanel>
-                            <TextBlock Text="重新关联项目" FontSize="18" FontWeight="SemiBold"/>
-                            <CheckBox x:Name="RelinkBatchBox" Content="按相对路径批量替换目录" Margin="0,8,0,6"
-                                      Checked="RelinkInputChanged" Unchecked="RelinkInputChanged"/>
-                            <Label Content="原路径" Target="{Binding ElementName=RelinkSourceBox}" Padding="0,4"/>
-                            <TextBox x:Name="RelinkSourceBox" AutomationProperties.Name="原路径" TextChanged="RelinkInputChanged"/>
-                            <Label Content="新路径" Target="{Binding ElementName=RelinkDestinationBox}" Padding="0,4"/>
-                            <TextBox x:Name="RelinkDestinationBox" AutomationProperties.Name="新路径" TextChanged="RelinkInputChanged"/>
-                            <WrapPanel Margin="0,8,0,0">
-                                <Button Content="浏览文件" Click="BrowseRelinkFile_Click" Padding="10,4"/>
-                                <Button Content="浏览文件夹" Click="BrowseRelinkFolder_Click" Padding="10,4"/>
-                                <Button Content="预览匹配" Click="PreviewRelink_Click" Padding="10,4"/>
-                                <Button x:Name="ApplyRelinkButton" Content="应用选中匹配" Click="ApplyRelink_Click" IsEnabled="False"
-                                        Style="{StaticResource Primary}" Padding="10,4"/>
-                                <Button Content="关闭" Click="CloseRelink_Click" Padding="10,4"/>
-                            </WrapPanel>
-                            <TextBlock x:Name="RelinkResult" Style="{StaticResource Body}" AutomationProperties.LiveSetting="Polite"/>
-                            <ListBox x:Name="RelinkMatches" MaxHeight="240" Background="Transparent" BorderThickness="0"
-                                     AutomationProperties.Name="重新关联匹配" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                                <ListBox.ItemContainerStyle>
-                                    <Style TargetType="ListBoxItem">
-                                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                                    </Style>
-                                </ListBox.ItemContainerStyle>
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate>
-                                        <DockPanel Margin="0,4">
-                                            <CheckBox DockPanel.Dock="Left" Margin="0,3,8,0" IsEnabled="{Binding CanApply}"
-                                                      IsChecked="{Binding Selected}" AutomationProperties.Name="{Binding Source}"/>
-                                            <StackPanel>
-                                                <TextBlock Text="{Binding Source}" Style="{StaticResource Body}"/>
-                                                <TextBlock Text="{Binding Target}" Style="{StaticResource Body}"/>
-                                                <TextBlock Text="{Binding Status}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                            </StackPanel>
-                                        </DockPanel>
-                                    </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
-                        </StackPanel>
-                    </Border>
-
-                    <Expander x:Name="ExistingPanelsMenu" Style="{StaticResource PartitionMenu}" IsExpanded="False">
-                        <Expander.Header>
-                            <TextBlock x:Name="ExistingPanelsHeading" Text="现有分区" FontSize="16" FontWeight="SemiBold"/>
-                        </Expander.Header>
-                        <StackPanel Margin="0,8,0,0">
-                            <ItemsControl x:Name="PanelList">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border Background="{StaticResource GlassPanel}" BorderBrush="{StaticResource Line}" BorderThickness="1"
-                                                CornerRadius="8" Padding="12,8" Margin="0,0,0,8">
-                                            <DockPanel>
-                                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <Button Content="上移" Click="PanelUp_Click" Margin="4,0,0,0" Padding="10,4"/>
-                                                    <Button Content="下移" Click="PanelDown_Click" Margin="4,0,0,0" Padding="10,4"/>
-                                                    <Button Content="定位" Click="PanelReveal_Click" Margin="4,0,0,0" Padding="10,4"/>
-                                                    <Button Content="改名" Click="PanelRename_Click" Margin="4,0,0,0" Padding="10,4"/>
-                                                    <Button Content="删除" Click="PanelDelete_Click" Margin="4,0,0,0" Padding="10,4"/>
-                                                </StackPanel>
-                                                <StackPanel VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="15"/>
-                                                    <TextBlock Text="{Binding Summary}" Style="{StaticResource Body}"/>
-                                                </StackPanel>
-                                            </DockPanel>
+                            <!-- Architectural Hero Card -->
+                            <Border Background="{StaticResource OverviewSurface}" BorderBrush="#FFFFFF" BorderThickness="1"
+                                    CornerRadius="16" Padding="22,18" Effect="{StaticResource HeroShadow}">
+                                <Grid ClipToBounds="True">
+                                    <!-- Subtle Decorative Rings -->
+                                    <Ellipse Width="180" Height="180" Stroke="#24108A7E" StrokeThickness="1.5" Fill="#0D149487"
+                                             HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-64,-42,0" IsHitTestVisible="False"/>
+                                    <Ellipse Width="118" Height="118" Stroke="#30149487" StrokeThickness="1" Fill="#1238B5A6"
+                                             HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,34,-46" IsHitTestVisible="False"/>
+                                    <StackPanel>
+                                        <Border Style="{StaticResource EyebrowPill}" Margin="0,0,0,8">
+                                            <TextBlock Text="桌面工作区" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Accent}"/>
                                         </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            <TextBlock x:Name="PanelsEmpty" Style="{StaticResource Body}" Visibility="Collapsed"
-                                       Text="还没有分区。点「新建分区」开始，或到「智能整理」让模型按你的要求分组。"/>
-                        </StackPanel>
-                    </Expander>
+                                        <TextBlock x:Name="PanelsHeading" Text="桌面分区" Style="{StaticResource PageTitle}"/>
+                                        <TextBlock x:Name="PanelsHint" Style="{StaticResource Body}" Margin="0,5,0,0"
+                                                   Text="在桌面右侧拖拽整理，点击图标打开项目。"/>
+                                        <WrapPanel Margin="0,14,0,0">
+                                            <Button x:Name="RevealBoardButton" Content="显示桌面分区" Click="RevealBoardButton_Click"
+                                                    Style="{StaticResource Primary}" Margin="0,0,8,4"/>
+                                            <Button x:Name="ScanPanelButton" Content="重新扫描桌面" Click="ScanPanelButton_Click" Margin="0,0,8,4"/>
+                                            <Button Content="批量重新关联" Click="BatchRelink_Click" Margin="0,0,8,4"/>
+                                            <Button x:Name="RetryRecoveryButton" Content="重新连接恢复目录" Visibility="Collapsed"
+                                                    Click="RetryRecovery_Click" Margin="0,0,8,4"/>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
 
-                    <Expander x:Name="ArchivedItemsMenu" Style="{StaticResource PartitionMenu}" IsExpanded="False">
-                        <Expander.Header>
-                            <TextBlock x:Name="ArchiveHeading" Text="已收纳项目" FontSize="16" FontWeight="SemiBold"/>
-                        </Expander.Header>
-                        <StackPanel Margin="0,8,0,0">
-                            <TextBlock x:Name="ArchiveHint" Style="{StaticResource Body}"
-                                       Text="恢复时从分区移除对应图标，并收起空的智能分区。恢复后的桌面位置由 Windows 安排。"/>
-                            <WrapPanel Margin="0,6,0,0">
-                                <Button x:Name="RestoreAllButton" Content="恢复可用项目到桌面" Click="RestoreAll_Click" Margin="0,0,6,0"/>
-                                <Button x:Name="MigrateLegacyButton" Content="迁移旧版收纳" Click="MigrateLegacy_Click"
-                                        Visibility="Collapsed" Margin="0"/>
-                            </WrapPanel>
-                            <Border x:Name="LegacyLocationEditor" Visibility="Collapsed" Background="{StaticResource SoftPanel}" CornerRadius="10"
-                                    Padding="12" Margin="0,8,0,0">
+                            <Border x:Name="StartupReminder" Visibility="Collapsed" Background="{StaticResource NoticeSurface}" BorderBrush="{StaticResource NoticeLine}"
+                                    BorderThickness="1" CornerRadius="12" Padding="15,12" Margin="0,12,0,0">
                                 <StackPanel>
-                                    <TextBlock x:Name="LegacyLocationTitle" FontWeight="SemiBold"/>
-                                    <TextBox x:Name="LegacyLocationBox" AutomationProperties.Name="迁移目标目录" Margin="0,6,0,6"/>
-                                    <WrapPanel>
-                                        <Button Content="继续" Click="MigrateToLocation_Click" Margin="0,0,6,0" Padding="10,4"/>
-                                        <Button Content="取消" Click="CancelLegacyLocation_Click" Margin="0" Padding="10,4"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE946;" Foreground="{StaticResource NoticeInk}" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                        <TextBlock Text="让桌面分区在登录后自动回来" FontWeight="SemiBold" Foreground="{StaticResource NoticeInk}"/>
+                                    </StackPanel>
+                                    <TextBlock x:Name="StartupReminderText" Style="{StaticResource Body}" Margin="0,5,0,0"/>
+                                    <Button x:Name="ReminderAutoStartButton" Content="开启登录自启动" Click="EnableAutoStart_Click"
+                                            HorizontalAlignment="Left" Margin="0,10,0,0"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border x:Name="ArchiveHealthNotice" Visibility="Collapsed" Background="{StaticResource NoticeSurface}" BorderBrush="{StaticResource NoticeLine}"
+                                    BorderThickness="1" CornerRadius="12" Padding="15,12" Margin="0,12,0,0">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE7BA;" Foreground="{StaticResource NoticeInk}" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                        <TextBlock x:Name="ArchiveHealthHeading" Text="部分收纳项目不可用" FontWeight="SemiBold" Foreground="{StaticResource NoticeInk}"/>
+                                    </StackPanel>
+                                    <TextBlock x:Name="ArchiveHealthText" Style="{StaticResource Body}" Margin="0,5,0,0"
+                                               AutomationProperties.LiveSetting="Polite"/>
+                                    <WrapPanel Margin="0,10,0,0">
+                                        <Button Content="查看收纳路径" Click="ArchiveHealthDetails_Click" Padding="11,5" Margin="0,0,8,0"/>
+                                        <Button Content="重新检查" Click="CheckArchiveHealth_Click" Padding="11,5" Margin="0"/>
                                     </WrapPanel>
                                 </StackPanel>
                             </Border>
-                            <ItemsControl x:Name="ArchiveList" Margin="0,6,0,0">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border Background="{StaticResource GlassPanel}" BorderBrush="{StaticResource Line}" BorderThickness="1"
-                                                CornerRadius="8" Padding="12,8" Margin="0,0,0,8">
-                                            <DockPanel>
-                                                <Button DockPanel.Dock="Right" Content="恢复到桌面" Click="RestoreOne_Click"
-                                                        Margin="6,0,0,0" Padding="10,4" IsEnabled="{Binding Available}"/>
-                                                <StackPanel VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
-                                                    <TextBlock Text="{Binding OriginalPath}" Style="{StaticResource Body}"/>
-                                                    <WrapPanel Margin="0,4,0,0">
-                                                        <WrapPanel.Style>
-                                                            <Style TargetType="WrapPanel">
-                                                                <Setter Property="Visibility" Value="Collapsed"/>
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding CanMigrate}" Value="True">
-                                                                        <Setter Property="Visibility" Value="Visible"/>
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </WrapPanel.Style>
-                                                        <Button Content="迁移并保留分区" Click="MigrateOne_Click" Margin="0,0,6,0" Padding="10,4"/>
-                                                        <Button Content="选其他位置" Click="ChooseLegacyLocation_Click" Margin="0" Padding="10,4"/>
-                                                    </WrapPanel>
-                                                    <TextBlock Text="{Binding Problem}" Foreground="{StaticResource RiskInk}" TextWrapping="Wrap"/>
-                                                    <Button Content="重新关联…" Click="ArchiveRelink_Click" HorizontalAlignment="Left" Margin="0,4,0,0" Padding="10,4">
-                                                        <Button.Style>
-                                                            <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-                                                                <Setter Property="Visibility" Value="Collapsed"/>
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding Available}" Value="False">
-                                                                        <Setter Property="Visibility" Value="Visible"/>
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </Button.Style>
-                                                    </Button>
-                                                    <TextBox Text="{Binding StoredPath, Mode=OneWay}" IsReadOnly="True" Margin="0,4,0,0"
-                                                             AutomationProperties.Name="收纳路径"/>
-                                                </StackPanel>
-                                            </DockPanel>
+
+                            <!-- 同页命名：新建与改名都在这块里完成 -->
+                            <Border x:Name="NamePanel" Visibility="Collapsed" Background="{StaticResource GlassPanel}" BorderBrush="{StaticResource AccentBorder}"
+                                    BorderThickness="1.2" CornerRadius="13" Padding="15,12" Margin="0,12,0,0" Effect="{StaticResource CardShadow}">
+                                <DockPanel>
+                                    <TextBlock x:Name="NameLabel" DockPanel.Dock="Left" VerticalAlignment="Center" FontWeight="SemiBold"
+                                               Margin="0,0,12,0" Text="分区名称"/>
+                                    <Button x:Name="NameConfirmButton" DockPanel.Dock="Right" Content="确定"
+                                            Click="NameConfirm_Click" Style="{StaticResource Primary}" Margin="8,0,0,0"/>
+                                    <Button x:Name="NameCancelButton" DockPanel.Dock="Right" Content="取消"
+                                            Click="NameCancel_Click" Margin="8,0,0,0"/>
+                                    <TextBox x:Name="NameBox" MaxLength="48" AutomationProperties.Name="分区名称"
+                                             KeyDown="NameBox_KeyDown"/>
+                                </DockPanel>
+                            </Border>
+
+                            <!-- 同页确认：删除分区、取消所有分区等不可撤销操作都在页面里二次确认 -->
+                            <Border x:Name="ConfirmPanel" Visibility="Collapsed" Background="{StaticResource RiskSurface}" BorderBrush="{StaticResource RiskLine}"
+                                    BorderThickness="1.2" CornerRadius="13" Padding="15,12" Margin="0,12,0,0" Effect="{StaticResource CardShadow}">
+                                <DockPanel>
+                                    <Button x:Name="ConfirmAcceptButton" DockPanel.Dock="Right" Content="确定"
+                                            Click="ConfirmAccept_Click" Style="{StaticResource Danger}" Margin="8,0,0,0"
+                                            AutomationProperties.Name="确认执行"/>
+                                    <Button x:Name="ConfirmCancelButton" DockPanel.Dock="Right" Content="取消"
+                                            Click="ConfirmCancel_Click" Margin="8,0,0,0"
+                                            AutomationProperties.Name="取消执行"/>
+                                    <TextBlock x:Name="ConfirmLabel" Style="{StaticResource Body}"
+                                               Foreground="{StaticResource Ink}" FontWeight="SemiBold" VerticalAlignment="Center"
+                                               AutomationProperties.LiveSetting="Polite"/>
+                                </DockPanel>
+                            </Border>
+
+                            <TextBlock x:Name="PanelsSummary" Style="{StaticResource Body}" Visibility="Collapsed" Margin="0,12,0,0"
+                                       AutomationProperties.LiveSetting="Polite"/>
+                            <TextBlock x:Name="ArchiveActionReport" Style="{StaticResource Body}" Visibility="Collapsed" Margin="0,10,0,0"
+                                       AutomationProperties.LiveSetting="Polite"/>
+
+                            <Border x:Name="RelinkEditor" Visibility="Collapsed" Style="{StaticResource SettingsCard}">
+                                <StackPanel>
+                                    <TextBlock Text="重新关联项目" FontSize="17" FontWeight="SemiBold"/>
+                                    <CheckBox x:Name="RelinkBatchBox" Content="按相对路径批量替换目录" Margin="0,10,0,8"
+                                              Checked="RelinkInputChanged" Unchecked="RelinkInputChanged"/>
+                                    <Label Content="原路径" Target="{Binding ElementName=RelinkSourceBox}" Padding="0,4" Foreground="{StaticResource Muted}"/>
+                                    <TextBox x:Name="RelinkSourceBox" AutomationProperties.Name="原路径" TextChanged="RelinkInputChanged"/>
+                                    <Label Content="新路径" Target="{Binding ElementName=RelinkDestinationBox}" Padding="0,8,0,4" Foreground="{StaticResource Muted}"/>
+                                    <TextBox x:Name="RelinkDestinationBox" AutomationProperties.Name="新路径" TextChanged="RelinkInputChanged"/>
+                                    <WrapPanel Margin="0,12,0,0">
+                                        <Button Content="浏览文件" Click="BrowseRelinkFile_Click" Padding="11,5" Margin="0,0,8,6"/>
+                                        <Button Content="浏览文件夹" Click="BrowseRelinkFolder_Click" Padding="11,5" Margin="0,0,8,6"/>
+                                        <Button Content="预览匹配" Click="PreviewRelink_Click" Padding="11,5" Margin="0,0,8,6"/>
+                                        <Button x:Name="ApplyRelinkButton" Content="应用选中匹配" Click="ApplyRelink_Click" IsEnabled="False"
+                                                Style="{StaticResource Primary}" Padding="12,5" Margin="0,0,8,6"/>
+                                        <Button Content="关闭" Click="CloseRelink_Click" Padding="11,5" Margin="0,0,0,6"/>
+                                    </WrapPanel>
+                                    <TextBlock x:Name="RelinkResult" Style="{StaticResource Body}" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite"/>
+                                    <ListBox x:Name="RelinkMatches" MaxHeight="240" Background="Transparent" BorderThickness="0" Margin="0,6,0,0"
+                                             AutomationProperties.Name="重新关联匹配" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                        <ListBox.ItemContainerStyle>
+                                            <Style TargetType="ListBoxItem">
+                                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                            </Style>
+                                        </ListBox.ItemContainerStyle>
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="{StaticResource SoftPanel}" CornerRadius="9" Padding="10,8" Margin="0,3">
+                                                    <DockPanel>
+                                                        <CheckBox DockPanel.Dock="Left" Margin="0,2,10,0" IsEnabled="{Binding CanApply}"
+                                                                  IsChecked="{Binding Selected}" AutomationProperties.Name="{Binding Source}"/>
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding Source}" Style="{StaticResource Body}"/>
+                                                            <TextBlock Text="{Binding Target}" Style="{StaticResource Body}"/>
+                                                            <TextBlock Text="{Binding Status}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                </StackPanel>
+                            </Border>
+
+                            <Expander x:Name="ExistingPanelsMenu" Style="{StaticResource PartitionMenu}" IsExpanded="False">
+                                <Expander.Header>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border Width="26" Height="26" CornerRadius="7" Background="{StaticResource AccentSoft}" Margin="0,0,10,0">
+                                            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE80A;" FontSize="12.5" Foreground="{StaticResource Accent}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                         </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            <TextBlock x:Name="ArchiveEmpty" Style="{StaticResource Body}" Visibility="Collapsed"
-                                       Text="没有已收纳的项目。"/>
-                        </StackPanel>
-                    </Expander>
-                    <Expander x:Name="HistoryMenu" Style="{StaticResource PartitionMenu}" IsExpanded="False">
-                        <Expander.Header>
-                            <TextBlock x:Name="HistoryHeading" Text="整理历史" FontSize="16" FontWeight="SemiBold"/>
-                        </Expander.Header>
-                        <StackPanel Margin="0,8,0,0">
-                            <TextBlock x:Name="HistoryEmpty" Style="{StaticResource Body}" Text="还没有整理记录。"/>
-                            <ItemsControl x:Name="HistoryList">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border Background="{StaticResource GlassPanel}" BorderBrush="{StaticResource Line}" BorderThickness="1"
-                                                CornerRadius="8" Padding="12,8" Margin="0,0,0,8">
-                                            <DockPanel>
-                                                <Button DockPanel.Dock="Right" Content="撤销这次" Click="UndoGrouping_Click"
-                                                        IsEnabled="{Binding CanUndo}" Padding="10,4" Margin="8,0,0,0"/>
-                                                <StackPanel>
-                                                    <StackPanel Orientation="Horizontal">
-                                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold"/>
-                                                        <TextBlock Text="{Binding TimeText}" Foreground="{StaticResource Muted}" Margin="10,0,0,0"/>
-                                                    </StackPanel>
-                                                    <Expander Header="{Binding Detail}" Margin="0,4,0,0">
-                                                        <ItemsControl ItemsSource="{Binding AffectedPanels}">
-                                                            <ItemsControl.ItemTemplate>
-                                                                <DataTemplate>
-                                                                    <TextBlock Text="{Binding}" Style="{StaticResource Body}" Margin="8,3,0,0"/>
-                                                                </DataTemplate>
-                                                            </ItemsControl.ItemTemplate>
-                                                        </ItemsControl>
-                                                    </Expander>
-                                                </StackPanel>
-                                            </DockPanel>
+                                        <TextBlock x:Name="ExistingPanelsHeading" Text="现有分区" FontSize="15.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Expander.Header>
+                                <StackPanel>
+                                    <ItemsControl x:Name="PanelList">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="#F7FBFC" BorderBrush="{StaticResource Line}" BorderThickness="1"
+                                                        CornerRadius="11" Padding="14,10" Margin="0,0,0,8">
+                                                    <DockPanel>
+                                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                            <Button Content="上移" Click="PanelUp_Click" Style="{StaticResource CompactAction}"/>
+                                                            <Button Content="下移" Click="PanelDown_Click" Style="{StaticResource CompactAction}"/>
+                                                            <Button Content="定位" Click="PanelReveal_Click" Style="{StaticResource CompactAction}"/>
+                                                            <Button Content="改名" Click="PanelRename_Click" Style="{StaticResource CompactAction}"/>
+                                                            <Button Content="删除" Click="PanelDelete_Click" Style="{StaticResource CompactAction}"
+                                                                    Foreground="{StaticResource RiskInk}" BorderBrush="{StaticResource RiskLine}" Background="{StaticResource RiskSurface}"/>
+                                                        </StackPanel>
+                                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                            <Border Width="4" Height="26" CornerRadius="2" Background="{StaticResource Accent}" Margin="0,0,11,0"/>
+                                                            <StackPanel VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="14.5"/>
+                                                                <TextBlock Text="{Binding Summary}" Style="{StaticResource Body}" FontSize="12.5"/>
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock x:Name="PanelsEmpty" Style="{StaticResource Body}" Visibility="Collapsed"
+                                               Text="还没有分区。点「新建分区」开始，或到「智能整理」让模型按你的要求分组。"/>
+                                </StackPanel>
+                            </Expander>
+
+                            <Expander x:Name="ArchivedItemsMenu" Style="{StaticResource PartitionMenu}" IsExpanded="False">
+                                <Expander.Header>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border Width="26" Height="26" CornerRadius="7" Background="{StaticResource AccentSoft}" Margin="0,0,10,0">
+                                            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE7B8;" FontSize="12.5" Foreground="{StaticResource Accent}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                         </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
-                    </Expander>
-                    <Button x:Name="ResetAllButton" Content="取消所有分区并恢复桌面" Click="ResetAll_Click"
-                            HorizontalAlignment="Left" Style="{StaticResource Danger}" Margin="0,15,0,0"/>
-                    <TextBlock x:Name="ResetSummaryText" Style="{StaticResource Body}" Margin="0,6,0,0"
-                               AutomationProperties.LiveSetting="Polite"/>
-                </StackPanel>
-            </ScrollViewer>
+                                        <TextBlock x:Name="ArchiveHeading" Text="已收纳项目" FontSize="15.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Expander.Header>
+                                <StackPanel>
+                                    <TextBlock x:Name="ArchiveHint" Style="{StaticResource Body}"
+                                               Text="恢复时从分区移除对应图标，并收起空的智能分区。恢复后的桌面位置由 Windows 安排。"/>
+                                    <WrapPanel Margin="0,10,0,0">
+                                        <Button x:Name="RestoreAllButton" Content="恢复可用项目到桌面" Click="RestoreAll_Click" Margin="0,0,8,0"/>
+                                        <Button x:Name="MigrateLegacyButton" Content="迁移旧版收纳" Click="MigrateLegacy_Click"
+                                                Visibility="Collapsed" Margin="0"/>
+                                    </WrapPanel>
+                                    <Border x:Name="LegacyLocationEditor" Visibility="Collapsed" Background="{StaticResource SoftPanel}" CornerRadius="11"
+                                            Padding="13" Margin="0,10,0,0">
+                                        <StackPanel>
+                                            <TextBlock x:Name="LegacyLocationTitle" FontWeight="SemiBold"/>
+                                            <TextBox x:Name="LegacyLocationBox" AutomationProperties.Name="迁移目标目录" Margin="0,8,0,8"/>
+                                            <WrapPanel>
+                                                <Button Content="继续" Click="MigrateToLocation_Click" Style="{StaticResource Primary}" Margin="0,0,8,0" Padding="12,5"/>
+                                                <Button Content="取消" Click="CancelLegacyLocation_Click" Margin="0" Padding="12,5"/>
+                                            </WrapPanel>
+                                        </StackPanel>
+                                    </Border>
+                                    <ItemsControl x:Name="ArchiveList" Margin="0,10,0,0">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="#F7FBFC" BorderBrush="{StaticResource Line}" BorderThickness="1"
+                                                        CornerRadius="11" Padding="14,10" Margin="0,0,0,8">
+                                                    <DockPanel>
+                                                        <Button DockPanel.Dock="Right" Content="恢复到桌面" Click="RestoreOne_Click"
+                                                                Margin="10,0,0,0" Padding="11,5" VerticalAlignment="Top" IsEnabled="{Binding Available}"/>
+                                                        <StackPanel VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="14.5"/>
+                                                            <TextBlock Text="{Binding OriginalPath}" Style="{StaticResource Body}" FontSize="12.5"/>
+                                                            <WrapPanel Margin="0,6,0,0">
+                                                                <WrapPanel.Style>
+                                                                    <Style TargetType="WrapPanel">
+                                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding CanMigrate}" Value="True">
+                                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </WrapPanel.Style>
+                                                                <Button Content="迁移并保留分区" Click="MigrateOne_Click" Margin="0,0,6,0" Padding="10,4"/>
+                                                                <Button Content="选其他位置" Click="ChooseLegacyLocation_Click" Margin="0" Padding="10,4"/>
+                                                            </WrapPanel>
+                                                            <TextBlock Text="{Binding Problem}" Foreground="{StaticResource RiskInk}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                                            <Button Content="重新关联…" Click="ArchiveRelink_Click" HorizontalAlignment="Left" Margin="0,5,0,0" Padding="10,4">
+                                                                <Button.Style>
+                                                                    <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding Available}" Value="False">
+                                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Button.Style>
+                                                            </Button>
+                                                            <TextBox Text="{Binding StoredPath, Mode=OneWay}" IsReadOnly="True" Margin="0,6,0,0"
+                                                                     FontSize="12" MinHeight="30" Padding="8,4" AutomationProperties.Name="收纳路径"/>
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock x:Name="ArchiveEmpty" Style="{StaticResource Body}" Visibility="Collapsed"
+                                               Text="没有已收纳的项目。"/>
+                                </StackPanel>
+                            </Expander>
 
-            <!-- 页面二：智能整理（原独立窗口，现在是同页三步） -->
-            <Grid x:Name="OrganizePage" Visibility="Collapsed">
-                <Border x:Name="OrganizeIntro" Margin="21,18" VerticalAlignment="Top" Padding="17,14"
-                        CornerRadius="13" Background="{StaticResource GlassPanel}" BorderBrush="White" BorderThickness="1">
-                <StackPanel>
-                    <TextBlock Text="智能整理" Style="{StaticResource PageTitle}"/>
-                    <TextBlock Style="{StaticResource Body}" Margin="0,4,0,0"
-                               Text="在一页里完成：选择图标与需求 → 编辑方案 → 确认应用。候选可以来自桌面、已有分区和已收纳项目。"/>
-                    <WrapPanel Margin="0,12,0,0">
-                        <Button x:Name="StartOrganizeButton" Content="开始整理" Click="StartOrganize_Click"
-                                Style="{StaticResource Primary}" Margin="0,0,6,0"/>
-                        <Button x:Name="OrganizeSettingsButton" Content="模型连接" Click="OrganizeSettings_Click" Margin="0,0,6,0"/>
-                    </WrapPanel>
-                    <TextBlock x:Name="OrganizeStateText" Style="{StaticResource Body}" Margin="0,10,0,0"
-                               AutomationProperties.LiveSetting="Polite"/>
-                </StackPanel>
-                </Border>
-                <ContentControl x:Name="OrganizeHost" Visibility="Collapsed" Margin="21,18"/>
-            </Grid>
+                            <Expander x:Name="HistoryMenu" Style="{StaticResource PartitionMenu}" IsExpanded="False">
+                                <Expander.Header>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border Width="26" Height="26" CornerRadius="7" Background="{StaticResource AccentSoft}" Margin="0,0,10,0">
+                                            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE81C;" FontSize="12.5" Foreground="{StaticResource Accent}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <TextBlock x:Name="HistoryHeading" Text="整理历史" FontSize="15.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Expander.Header>
+                                <StackPanel>
+                                    <TextBlock x:Name="HistoryEmpty" Style="{StaticResource Body}" Text="还没有整理记录。"/>
+                                    <ItemsControl x:Name="HistoryList">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="#F7FBFC" BorderBrush="{StaticResource Line}" BorderThickness="1"
+                                                        CornerRadius="11" Padding="14,10" Margin="0,0,0,8">
+                                                    <DockPanel>
+                                                        <Button DockPanel.Dock="Right" Content="撤销这次" Click="UndoGrouping_Click"
+                                                                IsEnabled="{Binding CanUndo}" Padding="11,5" Margin="10,0,0,0" VerticalAlignment="Top"/>
+                                                        <StackPanel>
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold"/>
+                                                                <TextBlock Text="{Binding TimeText}" Foreground="{StaticResource Subtle}" FontSize="12.5" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                                                            </StackPanel>
+                                                            <Expander Header="{Binding Detail}" Margin="0,6,0,0" Foreground="{StaticResource Muted}">
+                                                                <ItemsControl ItemsSource="{Binding AffectedPanels}">
+                                                                    <ItemsControl.ItemTemplate>
+                                                                        <DataTemplate>
+                                                                            <TextBlock Text="{Binding}" Style="{StaticResource Body}" Margin="10,3,0,0"/>
+                                                                        </DataTemplate>
+                                                                    </ItemsControl.ItemTemplate>
+                                                                </ItemsControl>
+                                                            </Expander>
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Expander>
 
-            <!-- 页面三：设置（运行环境、数据位置、AI 授权状态） -->
-            <ScrollViewer x:Name="SettingsPage" VerticalScrollBarVisibility="Auto" Padding="21,18"
-                          Visibility="Collapsed">
-                <StackPanel>
-                    <TextBlock Text="设置" Style="{StaticResource PageTitle}"/>
-                    <Border Style="{StaticResource SettingsCard}">
-                    <StackPanel>
-                    <TextBlock Text="启动与显示" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,9"/>
-                    <CheckBox x:Name="AutoStartBox" Checked="AutoStart_Changed" Unchecked="AutoStart_Changed"
-                              Content="登录 Windows 后自动启动" Margin="0,0,0,6"/>
-                    <TextBlock x:Name="AutoStartHint" Style="{StaticResource Body}"/>
-                    <CheckBox x:Name="KeepBoardOnTopBox" Checked="KeepBoardOnTop_Changed" Unchecked="KeepBoardOnTop_Changed"
-                              Content="桌面分区置顶" Margin="0,9,0,6"/>
-                    <TextBlock Style="{StaticResource Body}"
-                               Text="开启后，桌面侧栏及其中的小组件会浮在普通窗口上方。也可以从系统托盘菜单关闭置顶。"/>
-                    </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource SettingsCard}">
-                    <StackPanel>
-                    <TextBlock Text="数据位置" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                    <TextBlock x:Name="StorageText" Style="{StaticResource Body}"/>
-                    <StackPanel x:Name="RecoverySettings" Visibility="Collapsed">
-                        <TextBlock Text="收纳与恢复" Style="{StaticResource Section}"/>
-                        <TextBlock x:Name="RecoveryLocationText" Style="{StaticResource Body}"/>
-                        <TextBox x:Name="RecoveryFolderBox" AutomationProperties.Name="收纳与恢复的上级目录" Margin="0,6,0,6"/>
-                        <WrapPanel>
-                            <Button x:Name="ConfigureRecoveryButton" Content="使用此目录" Click="ConfigureRecovery_Click" Margin="0,0,6,6"/>
-                            <Button x:Name="ImportRecoveryButton" Content="导入恢复清单" Click="ImportRecovery_Click" Margin="0,0,6,6"/>
-                            <Button x:Name="OpenRecoveryWorkingButton" Content="打开收纳目录" Click="OpenRecoveryWorking_Click" Margin="0,0,6,6"/>
-                            <Button x:Name="OpenRecoveryBackupButton" Content="打开恢复备份" Click="OpenRecoveryBackup_Click" Margin="0,0,6,6"/>
-                        </WrapPanel>
-                    </StackPanel>
-                    <TextBlock Text="公用桌面" Style="{StaticResource Section}"/>
-                    <CheckBox x:Name="IncludeSharedDesktopBox" Checked="IncludeSharedDesktop_Changed"
-                              Unchecked="IncludeSharedDesktop_Changed" Margin="0,0,0,6">
-                        <TextBlock Text="整理公用桌面快捷方式" TextWrapping="Wrap"/>
-                    </CheckBox>
-                    <TextBlock x:Name="SharedDesktopHint" Style="{StaticResource Body}"
-                               Text="收纳选中的公用快捷方式后，同机所有账户的桌面都会少掉这些图标。恢复会将它们放回公用桌面。Windows 可能要求管理员确认。智能整理按模型授权发送所选快捷方式的元数据。"/>
-                    </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource SettingsCard}">
-                    <StackPanel>
-                    <TextBlock Text="模型与授权" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                    <TextBlock x:Name="AiStateText" Style="{StaticResource Body}"/>
-                    <WrapPanel Margin="0,8,0,0">
-                        <Button x:Name="OpenModelButton" Content="打开模型连接" Click="OrganizeSettings_Click" Margin="0,0,6,0"/>
-                        <Button x:Name="RescanButton" Content="重新扫描桌面" Click="ScanPanelButton_Click" Margin="0,0,6,0"/>
-                    </WrapPanel>
-                    </StackPanel>
-                    </Border>
-                    <Expander Header="运行环境" Style="{StaticResource PartitionMenu}">
-                        <StackPanel Margin="0,6,0,0">
-                            <TextBlock x:Name="AdapterText" Style="{StaticResource Body}"/>
-                            <TextBlock x:Name="AvailabilityText" Style="{StaticResource Body}"/>
+                            <!-- Danger Reset Strip -->
+                            <Border Background="#FBF5F5" BorderBrush="{StaticResource RiskLine}" BorderThickness="1"
+                                    CornerRadius="14" Padding="16,13" Margin="0,16,0,4">
+                                <DockPanel>
+                                    <Button x:Name="ResetAllButton" DockPanel.Dock="Right" Content="取消所有分区并恢复桌面" Click="ResetAll_Click"
+                                            Style="{StaticResource Danger}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="一键还原桌面" FontWeight="SemiBold" Foreground="{StaticResource RiskInk}" FontSize="14.5"/>
+                                        <TextBlock x:Name="ResetSummaryText" Style="{StaticResource Body}" FontSize="12.5" Margin="0,3,0,0"
+                                                   AutomationProperties.LiveSetting="Polite"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
                         </StackPanel>
-                    </Expander>
-                    <Border Style="{StaticResource SettingsCard}">
-                    <StackPanel>
-                    <TextBlock Text="退出与卸载" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                    <TextBlock Style="{StaticResource Body}"
-                               Text="有分区或随 Windows 启动时，关闭管理窗口会保留托盘图标。通过托盘菜单可重新打开或退出。"/>
-                    <Button x:Name="UninstallButton" Content="恢复桌面并卸载…" Click="Uninstall_Click"
-                            Style="{StaticResource Danger}" HorizontalAlignment="Left" Margin="0,12,0,4"/>
-                    <TextBlock x:Name="UninstallAvailability" Style="{StaticResource Body}"/>
-                    <Border x:Name="UninstallConfirm" Visibility="Collapsed" Margin="0,8,0,0" Padding="12"
-                            Background="{StaticResource RiskSurface}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="11">
+                    </ScrollViewer>
+
+                    <!-- 页面二：智能整理 -->
+                    <Grid x:Name="OrganizePage" Visibility="Collapsed">
+                        <Border x:Name="OrganizeIntro" Margin="22,20" VerticalAlignment="Top" Padding="24,20"
+                                CornerRadius="16" Background="{StaticResource OverviewSurface}" BorderBrush="#FFFFFF"
+                                BorderThickness="1" Effect="{StaticResource HeroShadow}">
+                            <Grid ClipToBounds="True">
+                                <Ellipse Width="190" Height="190" Stroke="#24108A7E" StrokeThickness="1.5" Fill="#0D149487"
+                                         HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-72,-54,0" IsHitTestVisible="False"/>
+                                <StackPanel>
+                                    <Border Style="{StaticResource EyebrowPill}" Margin="0,0,0,8">
+                                        <TextBlock Text="AI 辅助规划" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Accent}"/>
+                                    </Border>
+                                    <TextBlock Text="智能整理" Style="{StaticResource PageTitle}"/>
+                                    <TextBlock Style="{StaticResource Body}" Margin="0,6,0,0"
+                                               Text="在一页里完成：选择图标与需求 → 编辑方案 → 确认应用。候选可以来自桌面、已有分区和已收纳项目。"/>
+                                    <WrapPanel Margin="0,14,0,0">
+                                        <Border Background="#FFFFFF" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="9" Padding="11,6" Margin="0,0,8,6">
+                                            <TextBlock Text="① 选择图标与需求" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource Ink}"/>
+                                        </Border>
+                                        <Border Background="#FFFFFF" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="9" Padding="11,6" Margin="0,0,8,6">
+                                            <TextBlock Text="② 编辑分组方案" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource Muted}"/>
+                                        </Border>
+                                        <Border Background="#FFFFFF" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="9" Padding="11,6" Margin="0,0,0,6">
+                                            <TextBlock Text="③ 确认应用到桌面" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource Muted}"/>
+                                        </Border>
+                                    </WrapPanel>
+                                    <WrapPanel Margin="0,10,0,0">
+                                        <Button x:Name="StartOrganizeButton" Content="开始整理" Click="StartOrganize_Click"
+                                                Style="{StaticResource Primary}" Margin="0,0,8,0"/>
+                                        <Button x:Name="OrganizeSettingsButton" Content="模型连接" Click="OrganizeSettings_Click" Margin="0,0,8,0"/>
+                                    </WrapPanel>
+                                    <Border Background="{StaticResource GlassPanel}" BorderBrush="{StaticResource Line}" BorderThickness="1"
+                                            CornerRadius="10" Padding="12,9" Margin="0,14,0,0">
+                                        <TextBlock x:Name="OrganizeStateText" Style="{StaticResource Body}" FontSize="13"
+                                                   AutomationProperties.LiveSetting="Polite"/>
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                        <ContentControl x:Name="OrganizeHost" Visibility="Collapsed" Margin="22,18"/>
+                    </Grid>
+
+                    <!-- 页面三：设置 -->
+                    <ScrollViewer x:Name="SettingsPage" VerticalScrollBarVisibility="Auto" Padding="22,20"
+                                  Visibility="Collapsed">
                         <StackPanel>
-                            <TextBlock Text="恢复桌面并卸载 SmartDesktop" FontWeight="SemiBold" FontSize="17"/>
-                            <TextBlock Style="{StaticResource Body}" Margin="0,5,0,8"
-                                       Text="收纳项目回到原桌面，其他分区引用在当前桌面生成快捷方式。应用会移除自己的自启动和程序文件，保留恢复备份与应用设置。公用桌面写入可能需要 Windows 确认。"/>
-                            <WrapPanel>
-                                <Button x:Name="ConfirmUninstallButton" Content="恢复并卸载" Click="ConfirmUninstall_Click"
-                                        Style="{StaticResource Danger}" Margin="0,0,6,0"/>
-                                <Button x:Name="CancelUninstallButton" Content="取消" Click="CancelUninstall_Click" Margin="0"/>
-                            </WrapPanel>
-                        </StackPanel>
-                    </Border>
-                    <TextBlock x:Name="UninstallStatus" Style="{StaticResource Body}" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite"/>
-                    </StackPanel>
-                    </Border>
-                </StackPanel>
-            </ScrollViewer>
+                            <Border Style="{StaticResource EyebrowPill}" Margin="0,0,0,6">
+                                <TextBlock Text="偏好与安全" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Accent}"/>
+                            </Border>
+                            <TextBlock Text="设置" Style="{StaticResource PageTitle}"/>
+                            <TextBlock Style="{StaticResource Body}" Margin="0,4,0,4"
+                                       Text="管理自启动、桌面显示行为、收纳备份目录以及模型授权。"/>
 
-            <!-- 页面四：小组件 -->
-            <ScrollViewer x:Name="WidgetsPage" VerticalScrollBarVisibility="Auto" Padding="21,18" Visibility="Collapsed">
-                <StackPanel>
-                    <TextBlock Text="小组件" Style="{StaticResource PageTitle}"/>
-                    <TextBlock Style="{StaticResource Body}" Margin="0,4,0,0"
-                               Text="选择组件添加到桌面右侧。拖动桌面卡片的标题，可与文件分区一起重新排序。"/>
-                    <WrapPanel x:Name="WidgetsStrip" Margin="0,14,0,0" TextElement.FontSize="13"
-                               SizeChanged="WidgetStrip_SizeChanged"/>
-                    <Border x:Name="WidgetEditorHost" Visibility="Collapsed" Margin="0,8,0,0" Padding="12"
-                            Background="{StaticResource GlassPanel}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="11">
+                            <Border Style="{StaticResource SettingsCard}">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                                        <Border Style="{StaticResource SectionIconBadge}">
+                                            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE7E8;" FontSize="14" Foreground="{StaticResource Accent}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <TextBlock Text="启动与显示" FontSize="16.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                    <CheckBox x:Name="AutoStartBox" Style="{StaticResource ToggleSwitch}" Checked="AutoStart_Changed" Unchecked="AutoStart_Changed"
+                                              Content="登录 Windows 后自动启动" Margin="0,0,0,4"/>
+                                    <TextBlock x:Name="AutoStartHint" Style="{StaticResource Body}" FontSize="13"/>
+                                    <Border Style="{StaticResource RowDivider}"/>
+                                    <CheckBox x:Name="KeepBoardOnTopBox" Style="{StaticResource ToggleSwitch}" Checked="KeepBoardOnTop_Changed" Unchecked="KeepBoardOnTop_Changed"
+                                              Content="桌面分区置顶" Margin="0,0,0,4"/>
+                                    <TextBlock Style="{StaticResource Body}" FontSize="13"
+                                               Text="开启后，桌面侧栏及其中的小组件会浮在普通窗口上方。也可以从系统托盘菜单关闭置顶。"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource SettingsCard}">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                                        <Border Style="{StaticResource SectionIconBadge}">
+                                            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8B7;" FontSize="14" Foreground="{StaticResource Accent}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <TextBlock Text="数据位置" FontSize="16.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                    <TextBlock x:Name="StorageText" Style="{StaticResource Body}" FontSize="13"/>
+                                    <StackPanel x:Name="RecoverySettings" Visibility="Collapsed">
+                                        <Border Style="{StaticResource RowDivider}"/>
+                                        <TextBlock Text="收纳与恢复" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                                        <TextBlock x:Name="RecoveryLocationText" Style="{StaticResource Body}" FontSize="13"/>
+                                        <TextBox x:Name="RecoveryFolderBox" AutomationProperties.Name="收纳与恢复的上级目录" Margin="0,8,0,10"/>
+                                        <WrapPanel>
+                                            <Button x:Name="ConfigureRecoveryButton" Content="使用此目录" Style="{StaticResource Primary}" Click="ConfigureRecovery_Click" Margin="0,0,8,6"/>
+                                            <Button x:Name="ImportRecoveryButton" Content="导入恢复清单" Click="ImportRecovery_Click" Margin="0,0,8,6"/>
+                                            <Button x:Name="OpenRecoveryWorkingButton" Content="打开收纳目录" Click="OpenRecoveryWorking_Click" Margin="0,0,8,6"/>
+                                            <Button x:Name="OpenRecoveryBackupButton" Content="打开恢复备份" Click="OpenRecoveryBackup_Click" Margin="0,0,8,6"/>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                    <Border Style="{StaticResource RowDivider}"/>
+                                    <CheckBox x:Name="IncludeSharedDesktopBox" Style="{StaticResource ToggleSwitch}" Checked="IncludeSharedDesktop_Changed"
+                                              Unchecked="IncludeSharedDesktop_Changed" Margin="0,0,0,4">
+                                        <TextBlock Text="整理公用桌面快捷方式" TextWrapping="Wrap"/>
+                                    </CheckBox>
+                                    <TextBlock x:Name="SharedDesktopHint" Style="{StaticResource Body}" FontSize="13"
+                                               Text="收纳选中的公用快捷方式后，同机所有账户的桌面都会少掉这些图标。恢复会将它们放回公用桌面。Windows 可能要求管理员确认。智能整理按模型授权发送所选快捷方式的元数据。"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource SettingsCard}">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                        <Border Style="{StaticResource SectionIconBadge}">
+                                            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE945;" FontSize="14" Foreground="{StaticResource Accent}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <TextBlock Text="模型与授权" FontSize="16.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                    <TextBlock x:Name="AiStateText" Style="{StaticResource Body}" FontSize="13"/>
+                                    <WrapPanel Margin="0,12,0,0">
+                                        <Button x:Name="OpenModelButton" Content="打开模型连接" Click="OrganizeSettings_Click" Margin="0,0,8,0"/>
+                                        <Button x:Name="RescanButton" Content="重新扫描桌面" Click="ScanPanelButton_Click" Margin="0,0,8,0"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Expander Style="{StaticResource PartitionMenu}">
+                                <Expander.Header>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border Width="26" Height="26" CornerRadius="7" Background="{StaticResource AccentSoft}" Margin="0,0,10,0">
+                                            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE9D9;" FontSize="12.5" Foreground="{StaticResource Accent}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <TextBlock Text="运行环境" FontSize="15.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Expander.Header>
+                                <StackPanel>
+                                    <TextBlock x:Name="AdapterText" Style="{StaticResource Body}" FontSize="13"/>
+                                    <TextBlock x:Name="AvailabilityText" Style="{StaticResource Body}" FontSize="13" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </Expander>
+
+                            <Border Style="{StaticResource SettingsCard}" BorderBrush="{StaticResource RiskLine}">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                        <Border Width="30" Height="30" CornerRadius="8" Background="{StaticResource RiskSurface}" Margin="0,0,10,0">
+                                            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE74D;" FontSize="14" Foreground="{StaticResource RiskInk}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <TextBlock Text="退出与卸载" FontSize="16.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                    <TextBlock Style="{StaticResource Body}" FontSize="13"
+                                               Text="有分区或随 Windows 启动时，关闭管理窗口会保留托盘图标。通过托盘菜单可重新打开或退出。"/>
+                                    <Button x:Name="UninstallButton" Content="恢复桌面并卸载…" Click="Uninstall_Click"
+                                            Style="{StaticResource Danger}" HorizontalAlignment="Left" Margin="0,12,0,4"/>
+                                    <TextBlock x:Name="UninstallAvailability" Style="{StaticResource Body}" FontSize="13"/>
+                                    <Border x:Name="UninstallConfirm" Visibility="Collapsed" Margin="0,10,0,0" Padding="15"
+                                            Background="{StaticResource RiskSurface}" BorderBrush="{StaticResource RiskLine}" BorderThickness="1.2" CornerRadius="12">
+                                        <StackPanel>
+                                            <TextBlock Text="恢复桌面并卸载 SmartDesktop" FontWeight="SemiBold" FontSize="16" Foreground="{StaticResource RiskInk}"/>
+                                            <TextBlock Style="{StaticResource Body}" Margin="0,6,0,10" FontSize="13"
+                                                       Text="收纳项目回到原桌面，其他分区引用在当前桌面生成快捷方式。应用会移除自己的自启动和程序文件，保留恢复备份与应用设置。公用桌面写入可能需要 Windows 确认。"/>
+                                            <WrapPanel>
+                                                <Button x:Name="ConfirmUninstallButton" Content="恢复并卸载" Click="ConfirmUninstall_Click"
+                                                        Style="{StaticResource Danger}" Margin="0,0,8,0"/>
+                                                <Button x:Name="CancelUninstallButton" Content="取消" Click="CancelUninstall_Click" Margin="0"/>
+                                            </WrapPanel>
+                                        </StackPanel>
+                                    </Border>
+                                    <TextBlock x:Name="UninstallStatus" Style="{StaticResource Body}" FontSize="13" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- 页面四：小组件 -->
+                    <ScrollViewer x:Name="WidgetsPage" VerticalScrollBarVisibility="Auto" Padding="22,20" Visibility="Collapsed">
                         <StackPanel>
-                            <TextBlock x:Name="WidgetEditorTitle" FontWeight="SemiBold" FontSize="16" Margin="0,0,0,6"/>
-                            <StackPanel x:Name="WidgetFields"/>
-                            <CheckBox x:Name="WidgetWideBox" Content="宽屏时横跨两列" Margin="0,8,0,0"/>
-                            <TextBlock x:Name="WidgetEditorStatus" Style="{StaticResource Body}" AutomationProperties.LiveSetting="Polite" Margin="0,4,0,0"/>
-                            <WrapPanel Margin="0,6,0,0">
-                                <Button x:Name="SaveWidgetButton" Content="保存" Style="{StaticResource Primary}" Click="SaveWidget_Click" Margin="0,0,6,0"/>
-                                <Button Content="取消" Click="CloseWidgetEditor_Click" Margin="0"/>
-                            </WrapPanel>
+                            <Border Style="{StaticResource EyebrowPill}" Margin="0,0,0,6">
+                                <TextBlock Text="桌面组件库" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Accent}"/>
+                            </Border>
+                            <TextBlock Text="小组件" Style="{StaticResource PageTitle}"/>
+                            <TextBlock Style="{StaticResource Body}" Margin="0,4,0,0"
+                                       Text="选择组件添加到桌面右侧。拖动桌面卡片的标题，可与文件分区一起重新排序。"/>
+                            <WrapPanel x:Name="WidgetsStrip" Margin="0,16,0,0" TextElement.FontSize="13"
+                                       SizeChanged="WidgetStrip_SizeChanged"/>
+                            <Border x:Name="WidgetEditorHost" Visibility="Collapsed" Style="{StaticResource SettingsCard}" Margin="0,10,0,6">
+                                <StackPanel>
+                                    <TextBlock x:Name="WidgetEditorTitle" FontWeight="SemiBold" FontSize="17" Margin="0,0,0,10"/>
+                                    <StackPanel x:Name="WidgetFields"/>
+                                    <CheckBox x:Name="WidgetWideBox" Style="{StaticResource ToggleSwitch}" Content="宽屏时横跨两列" Margin="0,12,0,0"/>
+                                    <TextBlock x:Name="WidgetEditorStatus" Style="{StaticResource Body}" AutomationProperties.LiveSetting="Polite" Margin="0,6,0,0"/>
+                                    <WrapPanel Margin="0,12,0,0">
+                                        <Button x:Name="SaveWidgetButton" Content="保存" Style="{StaticResource Primary}" Click="SaveWidget_Click" Margin="0,0,8,0"/>
+                                        <Button Content="取消" Click="CloseWidgetEditor_Click" Margin="0"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
-                    </Border>
-                </StackPanel>
-            </ScrollViewer>
+                    </ScrollViewer>
 
-            <ScrollViewer x:Name="PersonalizationPage" VerticalScrollBarVisibility="Auto" Padding="21,18" Visibility="Collapsed">
-                <local:PersonalizationView x:Name="AppearanceEditor"/>
-            </ScrollViewer>
+                    <!-- 页面五：个性化 -->
+                    <ScrollViewer x:Name="PersonalizationPage" VerticalScrollBarVisibility="Auto" Padding="22,20" Visibility="Collapsed">
+                        <local:PersonalizationView x:Name="AppearanceEditor"/>
+                    </ScrollViewer>
 
-            <!-- 新手教程：同页覆盖层，F1 打开 -->
-            <Border x:Name="GuidePanel" Visibility="Collapsed" Background="{StaticResource CanvasBrush}" CornerRadius="13"
-                    Padding="24" KeyboardNavigation.TabNavigation="Cycle">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
-                    <StackPanel Grid.Row="0">
-                        <DockPanel>
-                            <TextBlock x:Name="GuideStepCounter" DockPanel.Dock="Right" Foreground="{StaticResource Muted}"
-                                       VerticalAlignment="Center" Margin="12,0,0,0"/>
-                            <TextBlock Text="新手教程" Style="{StaticResource PageTitle}"/>
-                        </DockPanel>
-                        <ProgressBar x:Name="GuideProgress" Height="4" Margin="0,12,0,0"
-                                     Foreground="{StaticResource Accent}" Background="{StaticResource SoftPanel}"
-                                     AutomationProperties.Name="教程进度"/>
-                    </StackPanel>
-                    <Border Grid.Row="1" Margin="0,16,0,0" Padding="16" CornerRadius="12"
-                            Background="{StaticResource GlassPanel}" BorderThickness="1" BorderBrush="White"
-                            VerticalAlignment="Top">
-                        <ScrollViewer VerticalScrollBarVisibility="Auto">
-                            <StackPanel x:Name="GuideContent">
-                                <TextBlock x:Name="GuideTitle" FontSize="23" FontWeight="SemiBold" TextWrapping="Wrap"
-                                           AutomationProperties.LiveSetting="Polite"/>
-                                <TextBlock x:Name="GuideBody" Style="{StaticResource Body}" Margin="0,10,0,0"/>
-                                <TextBlock x:Name="GuideHint" Style="{StaticResource Body}" Margin="0,10,0,0"/>
-                                <TextBlock x:Name="GuideAutoStartStatus" Style="{StaticResource Body}" Margin="0,10,0,0"
-                                           Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+                    <!-- 新手教程：同页覆盖层，F1 打开 -->
+                    <Border x:Name="GuidePanel" Visibility="Collapsed" Background="{StaticResource CanvasBrush}" CornerRadius="14"
+                            Padding="26,22" KeyboardNavigation.TabNavigation="Cycle">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <StackPanel Grid.Row="0">
+                                <DockPanel>
+                                    <Border DockPanel.Dock="Right" Background="{StaticResource AccentSoft}" BorderBrush="{StaticResource AccentBorder}"
+                                            BorderThickness="1" CornerRadius="12" Padding="11,4" VerticalAlignment="Center" Margin="12,0,0,0">
+                                        <TextBlock x:Name="GuideStepCounter" Foreground="{StaticResource Accent}" FontWeight="SemiBold" FontSize="12.5"/>
+                                    </Border>
+                                    <StackPanel>
+                                        <TextBlock Text="快速上手" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Margin="0,0,0,2"/>
+                                        <TextBlock Text="新手教程" Style="{StaticResource PageTitle}"/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <ProgressBar x:Name="GuideProgress" Height="6" Margin="0,14,0,0"
+                                             AutomationProperties.Name="教程进度"/>
                             </StackPanel>
-                        </ScrollViewer>
+                            <Border Grid.Row="1" Margin="0,18,0,0" Padding="24,20" CornerRadius="16"
+                                    Background="{StaticResource GlassPanel}" BorderThickness="1" BorderBrush="#FFFFFF"
+                                    VerticalAlignment="Top" Effect="{StaticResource HeroShadow}">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <StackPanel x:Name="GuideContent">
+                                        <Border Width="36" Height="4" CornerRadius="2" Background="{StaticResource GemAction}" HorizontalAlignment="Left" Margin="0,0,0,14"/>
+                                        <TextBlock x:Name="GuideTitle" FontSize="22" FontWeight="Bold" Foreground="{StaticResource Ink}" TextWrapping="Wrap"
+                                                   AutomationProperties.LiveSetting="Polite"/>
+                                        <TextBlock x:Name="GuideBody" Style="{StaticResource Body}" FontSize="14.5" LineHeight="24" Margin="0,12,0,0"/>
+                                        <Border Background="{StaticResource SoftPanel}" CornerRadius="10" Padding="13,10" Margin="0,14,0,0">
+                                            <TextBlock x:Name="GuideHint" Style="{StaticResource Body}" FontSize="13.5"/>
+                                        </Border>
+                                        <TextBlock x:Name="GuideAutoStartStatus" Style="{StaticResource Body}" Margin="0,10,0,0"
+                                                   Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </Border>
+                            <WrapPanel Grid.Row="2" Margin="0,16,0,0">
+                                <Button x:Name="GuideBackButton" Content="上一步" Click="GuideBack_Click" Margin="0,0,8,0"/>
+                                <Button x:Name="GuideAutoStartButton" Content="开启登录自启动" Click="EnableAutoStart_Click"
+                                        Visibility="Collapsed" Style="{StaticResource Primary}" Margin="0,0,8,0"/>
+                                <Button x:Name="GuideNextButton" Content="下一步" Click="GuideNext_Click"
+                                        Style="{StaticResource Primary}" Margin="0,0,8,0"/>
+                                <Button x:Name="GuideCloseButton" Content="关闭" Click="GuideClose_Click" Margin="0"/>
+                            </WrapPanel>
+                        </Grid>
                     </Border>
-                    <WrapPanel Grid.Row="2" Margin="0,12,0,0">
-                        <Button x:Name="GuideBackButton" Content="上一步" Click="GuideBack_Click" Margin="0,0,6,0"/>
-                        <Button x:Name="GuideAutoStartButton" Content="开启登录自启动" Click="EnableAutoStart_Click"
-                                Visibility="Collapsed" Style="{StaticResource Primary}" Margin="0,0,6,0"/>
-                        <Button x:Name="GuideNextButton" Content="下一步" Click="GuideNext_Click"
-                                Style="{StaticResource Primary}" Margin="0,0,6,0"/>
-                        <Button x:Name="GuideCloseButton" Content="关闭" Click="GuideClose_Click" Margin="0"/>
-                    </WrapPanel>
                 </Grid>
             </Border>
-        </Grid>
-        </Border>
 
-        <!-- 状态栏 -->
-        <Border Grid.Row="3" Grid.ColumnSpan="2" Padding="16,7">
-            <DockPanel>
-                <TextBlock x:Name="AdapterBadge" DockPanel.Dock="Right" Foreground="{StaticResource RailMuted}" FontSize="11"/>
-                <TextBlock x:Name="StatusText" Foreground="{StaticResource RailText}" FontSize="12"
-                           TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
-            </DockPanel>
-        </Border>
-    </Grid>
+            <!-- 状态栏 -->
+            <Border Grid.Row="3" Grid.ColumnSpan="2" Padding="16,7,14,8">
+                <DockPanel>
+                    <Border DockPanel.Dock="Right" Background="#16FFFFFF" BorderBrush="{StaticResource FrameEdge}" BorderThickness="1"
+                            CornerRadius="8" Padding="8,2" VerticalAlignment="Center" Margin="10,0,0,0">
+                        <TextBlock x:Name="AdapterBadge" Foreground="{StaticResource RailMuted}" FontSize="11"/>
+                    </Border>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Ellipse Width="6" Height="6" Fill="#46D6B9" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="StatusText" Foreground="{StaticResource RailText}" FontSize="12" Opacity="0.92"
+                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+        </Grid>
     </Border>
 </Window>

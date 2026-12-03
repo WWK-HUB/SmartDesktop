@@ -127,9 +127,19 @@ public partial class OrganizeView : UserControl
         Step2Panel.Visibility = step == Step.Draft ? Visibility.Visible : Visibility.Collapsed;
         Step3Panel.Visibility = step == Step.Review ? Visibility.Visible : Visibility.Collapsed;
         SettingsPanel.Visibility = step == Step.Settings ? Visibility.Visible : Visibility.Collapsed;
-        Step1Button.FontWeight = step == Step.Choose ? FontWeights.SemiBold : FontWeights.Normal;
-        Step2Button.FontWeight = step == Step.Draft ? FontWeights.SemiBold : FontWeights.Normal;
-        Step3Button.FontWeight = step == Step.Review ? FontWeights.SemiBold : FontWeights.Normal;
+        foreach (var (button, active) in new[]
+        {
+            (Step1Button, step == Step.Choose),
+            (Step2Button, step == Step.Draft),
+            (Step3Button, step == Step.Review),
+            (SettingsButton, step == Step.Settings)
+        })
+        {
+            button.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
+            button.Background = (Brush)FindResource(active ? "AccentSoft" : "GlassPanel");
+            button.BorderBrush = (Brush)FindResource(active ? "Accent" : "Line");
+            button.Foreground = (Brush)FindResource(active ? "Accent" : "Muted");
+        }
         Step2Button.IsEnabled = _groups.Count > 0 || _suggestions.Count > 0;
         Step3Button.IsEnabled = _pending is not null;
         if (step == Step.Choose) Intent.Focus();

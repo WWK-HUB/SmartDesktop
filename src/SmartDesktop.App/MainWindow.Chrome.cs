@@ -28,8 +28,8 @@ public partial class MainWindow
         Grid.SetColumnSpan(NavRail, compact ? 2 : 1);
         NavStrip.Orientation = compact ? Orientation.Horizontal : Orientation.Vertical;
         NavStrip.ItemWidth = compact ? double.NaN : 146;
-        NavRail.Padding = compact ? new Thickness(9, 4, 9, 2) : new Thickness(10, 12, 10, 10);
-        ContentFrame.Margin = compact ? new Thickness(8, 0, 8, 0) : new Thickness(0, 0, 8, 0);
+        NavRail.Padding = compact ? new Thickness(10, 4, 10, 4) : new Thickness(10, 10, 10, 10);
+        ContentFrame.Margin = compact ? new Thickness(9, 0, 9, 0) : new Thickness(0, 0, 9, 0);
     }
 
     private void Window_StateChanged(object? sender, EventArgs e)

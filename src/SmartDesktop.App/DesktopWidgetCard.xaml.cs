@@ -145,7 +145,7 @@ internal partial class DesktopWidgetCard : UserControl, IDesktopBoardCard
             };
             var cell = new Border
             {
-                Width = 20, Height = 20, CornerRadius = new(10),
+                Width = 21, Height = 21, CornerRadius = new(10.5),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Child = number
             };
@@ -155,6 +155,11 @@ internal partial class DesktopWidgetCard : UserControl, IDesktopBoardCard
             {
                 number.Effect = null;
                 cell.SetResourceReference(Border.BackgroundProperty, "PartitionEmphasis");
+            }
+            else if (isEvent)
+            {
+                cell.BorderThickness = new Thickness(1);
+                cell.SetResourceReference(Border.BorderBrushProperty, "PartitionWarm");
             }
             var date = day.ToString("yyyy年M月d日 dddd", Chinese);
             AutomationProperties.SetName(cell, isEvent ? $"{date} · {countdown!.EventName}" : date);
@@ -216,11 +221,13 @@ internal partial class DesktopWidgetCard : UserControl, IDesktopBoardCard
     private static Geometry ProgressGeometry(double fraction)
     {
         if (fraction <= 0) return Geometry.Empty;
-        if (fraction >= 1) return new EllipseGeometry(new(52, 47), 41, 41);
+        const double center = 52;
+        const double radius = 41.5;
+        if (fraction >= 1) return new EllipseGeometry(new(center, center), radius, radius);
         var angle = 2 * Math.PI * fraction;
-        var end = new Point(52 + 41 * Math.Sin(angle), 47 - 41 * Math.Cos(angle));
-        return new PathGeometry([new PathFigure(new Point(52, 6),
-            [new ArcSegment(end, new Size(41, 41), 0, fraction > 0.5, SweepDirection.Clockwise, true)], false)]);
+        var end = new Point(center + radius * Math.Sin(angle), center - radius * Math.Cos(angle));
+        return new PathGeometry([new PathFigure(new Point(center, center - radius),
+            [new ArcSegment(end, new Size(radius, radius), 0, fraction > 0.5, SweepDirection.Clockwise, true)], false)]);
     }
 
     private void FocusToggle_Click(object sender, RoutedEventArgs e) => ChangeTimer(FocusAction.Toggle);

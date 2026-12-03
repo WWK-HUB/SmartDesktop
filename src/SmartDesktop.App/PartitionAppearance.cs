@@ -35,6 +35,8 @@ internal sealed record PartitionAppearance(int Rgb = 0x1C2B27, int Transparency 
         resources["PartitionControl"] = Brush(SurfaceTint(color, alpha, light, 0.14));
         resources["PartitionControlHover"] = Brush(SurfaceTint(color, alpha, light, 0.26));
         resources["PartitionOutline"] = Brush(light ? 0x70204939u : 0x708EAB98u);
+        resources["PartitionDivider"] = Brush(light ? 0x24152820u : 0x2AFFFFFFu);
+        resources["PartitionSheen"] = Brush(light ? 0x48FFFFFFu : 0x24FFFFFFu);
         resources["PartitionHover"] = Brush(light ? 0x22166450u : 0x337EA48Cu);
         resources["PartitionSelected"] = Brush(light ? 0x33166450u : 0x407EA48Cu);
     }

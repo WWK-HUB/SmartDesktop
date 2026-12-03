@@ -8,7 +8,7 @@ namespace SmartDesktop.App;
 
 public partial class MainWindow
 {
-    private sealed record WidgetButtons(Button Primary, Button Locate, Button Remove);
+    private sealed record WidgetButtons(Button Primary, Button Locate, Button Remove, Border Badge);
     private sealed record ZoneOption(string Label, string? Id);
     private readonly Dictionary<WidgetKind, WidgetButtons> _widgetButtons = [];
     private (WidgetKind Kind, Guid Id, Func<DesktopWidget, DesktopWidget?> Read)? _widgetEditor;
@@ -18,8 +18,8 @@ public partial class MainWindow
     {
         var available = e.NewSize.Width;
         if (available <= 10) return;
-        var columns = Math.Clamp((int)(available / 192), 1, 3);
-        var width = Math.Floor(available / columns) - 10;
+        var columns = Math.Clamp((int)(available / 220), 1, 3);
+        var width = Math.Floor(available / columns) - 12;
         foreach (var card in WidgetsStrip.Children.OfType<Border>()) card.Width = width;
     }
 
@@ -33,13 +33,24 @@ public partial class MainWindow
             var configured = _desktopPanels.Widgets.Any(widget => widget.Kind == kind);
             buttons.Primary.Content = configured ? "设置" : "添加";
             AutomationProperties.SetName(buttons.Primary, (configured ? "设置" : "添加") + WidgetDisplay.Title(kind));
-            buttons.Locate.Visibility = buttons.Remove.Visibility = configured ? Visibility.Visible : Visibility.Collapsed;
+            buttons.Locate.Visibility = buttons.Remove.Visibility = buttons.Badge.Visibility =
+                configured ? Visibility.Visible : Visibility.Collapsed;
         }
     }
 
     private void AddWidgetPreview(WidgetKind kind)
     {
         var title = WidgetDisplay.Title(kind);
+        var subtitle = kind switch
+        {
+            WidgetKind.Weather => "自选城市实况与三日预报",
+            WidgetKind.Clock => "大字号时钟与多时区显示",
+            WidgetKind.Calendar => "月视图联动倒数日标记",
+            WidgetKind.Countdown => "关键日程与临近提醒",
+            WidgetKind.Focus => "番茄专注与休息环形计时",
+            WidgetKind.Todo => "截止日期与本地文件附件",
+            _ => "桌面卡片组件"
+        };
         var sample = new DesktopWidget(Guid.NewGuid(), kind) with
         {
             City = kind == WidgetKind.Weather ? DesktopWeather.SampleCity : null,
@@ -48,18 +59,53 @@ public partial class MainWindow
             Tasks = kind == WidgetKind.Todo ?
                 [new(Guid.NewGuid(), "整理课件", null, null), new(Guid.NewGuid(), "提交作业", DateOnly.FromDateTime(DateTime.Today), null)] : null
         };
-        var preview = new DesktopWidgetCard(sample) { Width = 224 };
-        var body = new StackPanel();
-        body.Children.Add(new Viewbox
+        var preview = new DesktopWidgetCard(sample) { Width = 232 };
+        var stage = new Border
         {
-            Height = 112, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Center,
-            IsHitTestVisible = false, Child = preview
+            Height = 108,
+            CornerRadius = new(10),
+            Padding = new Thickness(10, 8, 10, 8),
+            Background = (Brush)FindResource("WidgetStageBrush"),
+            ClipToBounds = true,
+            Child = new Viewbox
+            {
+                Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false, Child = preview
+            }
+        };
+        var badge = new Border
+        {
+            Visibility = Visibility.Collapsed,
+            Background = (Brush)FindResource("AccentSoft"),
+            BorderBrush = (Brush)FindResource("AccentBorder"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new(8),
+            Padding = new Thickness(7, 1.5, 7, 1.5),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new TextBlock
+            {
+                Text = "已添加", FontSize = 11, FontWeight = FontWeights.SemiBold,
+                Foreground = (Brush)FindResource("Accent")
+            }
+        };
+        DockPanel.SetDock(badge, Dock.Right);
+        var header = new DockPanel { Margin = new Thickness(2, 8, 2, 0) };
+        header.Children.Add(badge);
+        header.Children.Add(new TextBlock
+        {
+            Text = title, FontSize = 14.5, FontWeight = FontWeights.SemiBold,
+            Foreground = (Brush)FindResource("Ink"), VerticalAlignment = VerticalAlignment.Center
         });
-        var actions = new WrapPanel { Margin = new Thickness(0, 7, 0, 0) };
-        var primary = new Button { Padding = new Thickness(10, 4, 10, 4), MinHeight = 32, Margin = new Thickness(0, 0, 5, 3) };
+        var caption = new TextBlock
+        {
+            Text = subtitle, FontSize = 11.5, Foreground = (Brush)FindResource("Muted"),
+            Margin = new Thickness(2, 2, 2, 0), TextTrimming = TextTrimming.CharacterEllipsis
+        };
+        var actions = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+        var primary = new Button { Padding = new Thickness(12, 4, 12, 4), MinHeight = 30, Margin = new Thickness(0, 0, 6, 0) };
         primary.Style = (Style)FindResource("Primary");
         primary.Click += (_, _) => AddOrEditWidget(kind);
-        var locate = new Button { Content = "定位", Padding = new Thickness(9, 4, 9, 4), MinHeight = 32, Margin = new Thickness(0, 0, 5, 3) };
+        var locate = new Button { Content = "定位", Padding = new Thickness(10, 4, 10, 4), MinHeight = 30, Margin = new Thickness(0, 0, 6, 0) };
         AutomationProperties.SetName(locate, "定位" + title);
         locate.Click += (_, _) =>
         {
@@ -67,7 +113,7 @@ public partial class MainWindow
             _desktopPanels.Reveal(widget.Id);
             WindowState = WindowState.Minimized;
         };
-        var remove = new Button { Content = "移除", Padding = new Thickness(9, 4, 9, 4), MinHeight = 32, Margin = new Thickness(0, 0, 0, 3) };
+        var remove = new Button { Content = "移除", Padding = new Thickness(10, 4, 10, 4), MinHeight = 30, Margin = new Thickness(0) };
         AutomationProperties.SetName(remove, "移除" + title);
         remove.Click += (_, _) =>
         {
@@ -78,14 +124,20 @@ public partial class MainWindow
         actions.Children.Add(primary);
         actions.Children.Add(locate);
         actions.Children.Add(remove);
+        var body = new StackPanel();
+        body.Children.Add(stage);
+        body.Children.Add(header);
+        body.Children.Add(caption);
         body.Children.Add(actions);
         WidgetsStrip.Children.Add(new Border
         {
-            Width = 200, Padding = new Thickness(10), Margin = new Thickness(0, 0, 10, 10), CornerRadius = new(12),
+            Width = 228, Padding = new Thickness(10), Margin = new Thickness(0, 0, 10, 10), CornerRadius = new(14),
             BorderBrush = (Brush)FindResource("Line"), BorderThickness = new Thickness(1),
-            Background = (Brush)FindResource("GlassPanel"), Child = body
+            Background = (Brush)FindResource("GlassPanel"),
+            Effect = (System.Windows.Media.Effects.Effect)FindResource("CardShadow"),
+            Child = body
         });
-        _widgetButtons.Add(kind, new(primary, locate, remove));
+        _widgetButtons.Add(kind, new(primary, locate, remove, badge));
     }
 
     private void AddOrEditWidget(WidgetKind kind)

@@ -28,8 +28,8 @@ internal partial class PersonalizationView : UserControl
             var color = new PartitionAppearance(preset.Rgb).Color;
             var swatch = new Button
             {
-                Padding = new Thickness(2), Margin = new Thickness(0, 0, 6, 0), Background = Brushes.White,
-                Content = new Border { Width = 19, Height = 19, CornerRadius = new(4), Background = PartitionAppearance.Brush(color) },
+                Padding = new Thickness(3), Margin = new Thickness(0, 0, 7, 0), Background = Brushes.White,
+                Content = new Border { Width = 22, Height = 22, CornerRadius = new(11), Background = PartitionAppearance.Brush(color) },
                 ToolTip = preset.Name
             };
             AutomationProperties.SetName(swatch, preset.Name);
